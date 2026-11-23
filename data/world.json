@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "world_id": "village-and-cave",
+  "world_version": 1,
+  "map": [
+    "###########",
+    "#....#....#",
+    "#.........#",
+    "#....#....#",
+    "###########"
+  ],
+  "legend": {"#": "wall", ".": "floor"},
+  "zones": {
+    "village": {"x": [1, 4]},
+    "cave": {"x": [6, 9]}
+  },
+  "rules": {"hit_die": 20, "player_hits_on": 8, "monster_hits_on": 11},
+  "player_start": {
+    "pos": [1, 3],
+    "hp": 10,
+    "max_hp": 10,
+    "base_attack": 1,
+    "speed": 4,
+    "inventory": ["gold"]
+  },
+  "items": {
+    "gold": {"effect": {"type": "trade"}, "description": "A heavy bag of gold coins."},
+    "sword": {"effect": {"type": "equip", "attack_bonus": 2}, "description": "A short, well-kept sword."}
+  },
+  "entities": {
+    "merchant": {
+      "kind": "npc",
+      "pos": [3, 1],
+      "sells": {"sword": "gold"},
+      "dialogue": "A goblin lairs past the gate. My sword is yours for that bag of gold."
+    },
+    "gate": {"kind": "gate", "pos": [5, 2], "open": false},
+    "goblin": {
+      "kind": "monster",
+      "pos": [8, 2],
+      "hp": 5,
+      "max_hp": 5,
+      "attack": 1,
+      "speed": 2,
+      "behavior": "chase",
+      "home_zone": "cave"
+    }
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "$defs": {
+    "GateState": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "gate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "open": {
+          "title": "Open",
+          "type": "boolean"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "pos",
+        "open"
+      ],
+      "title": "GateState",
+      "type": "object"
+    },
+    "MonsterState": {
+      "additionalProperties": false,
+      "properties": {
+        "hp": {
+          "minimum": 0,
+          "title": "Hp",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "monster",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "pos",
+        "hp"
+      ],
+      "title": "MonsterState",
+      "type": "object"
+    },
+    "NpcState": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "npc",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "stock": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stock",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "pos"
+      ],
+      "title": "NpcState",
+      "type": "object"
+    },
+    "PlayerState": {
+      "additionalProperties": false,
+      "properties": {
+        "base_attack": {
+          "minimum": 0,
+          "title": "Base Attack",
+          "type": "integer"
+        },
+        "equipped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equipped"
+        },
+        "hp": {
+          "minimum": 0,
+          "title": "Hp",
+          "type": "integer"
+        },
+        "inventory": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Inventory",
+          "type": "array"
+        },
+        "max_hp": {
+          "exclusiveMinimum": 0,
+          "title": "Max Hp",
+          "type": "integer"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pos",
+        "hp",
+        "max_hp",
+        "base_attack"
+      ],
+      "title": "PlayerState",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "entities": {
+      "additionalProperties": {
+        "discriminator": {
+          "mapping": {
+            "gate": "#/$defs/GateState",
+            "monster": "#/$defs/MonsterState",
+            "npc": "#/$defs/NpcState"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/NpcState"
+          },
+          {
+            "$ref": "#/$defs/GateState"
+          },
+          {
+            "$ref": "#/$defs/MonsterState"
+          }
+        ]
+      },
+      "title": "Entities",
+      "type": "object"
+    },
+    "player": {
+      "$ref": "#/$defs/PlayerState"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "turn": {
+      "description": "Number of legal player actions so far.",
+      "minimum": 0,
+      "title": "Turn",
+      "type": "integer"
+    },
+    "world_id": {
+      "title": "World Id",
+      "type": "string"
+    },
+    "world_version": {
+      "title": "World Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "world_id",
+    "world_version",
+    "session_id",
+    "turn",
+    "player",
+    "entities"
+  ],
+  "title": "GameState",
+  "type": "object"
+}

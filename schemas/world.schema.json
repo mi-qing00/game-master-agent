@@ -1,0 +1,427 @@
+{
+  "$defs": {
+    "Behavior": {
+      "enum": [
+        "chase"
+      ],
+      "title": "Behavior",
+      "type": "string"
+    },
+    "EquipEffect": {
+      "additionalProperties": false,
+      "description": "The item can be equipped and adds to the holder's attack.",
+      "properties": {
+        "attack_bonus": {
+          "minimum": 0,
+          "title": "Attack Bonus",
+          "type": "integer"
+        },
+        "type": {
+          "const": "equip",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "attack_bonus"
+      ],
+      "title": "EquipEffect",
+      "type": "object"
+    },
+    "GateDef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "gate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "open": {
+          "default": false,
+          "title": "Open",
+          "type": "boolean"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "pos"
+      ],
+      "title": "GateDef",
+      "type": "object"
+    },
+    "ItemDef": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "effect": {
+          "discriminator": {
+            "mapping": {
+              "equip": "#/$defs/EquipEffect",
+              "trade": "#/$defs/TradeEffect"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TradeEffect"
+            },
+            {
+              "$ref": "#/$defs/EquipEffect"
+            }
+          ],
+          "title": "Effect"
+        }
+      },
+      "required": [
+        "effect"
+      ],
+      "title": "ItemDef",
+      "type": "object"
+    },
+    "MonsterDef": {
+      "additionalProperties": false,
+      "properties": {
+        "attack": {
+          "minimum": 0,
+          "title": "Attack",
+          "type": "integer"
+        },
+        "behavior": {
+          "$ref": "#/$defs/Behavior"
+        },
+        "home_zone": {
+          "title": "Home Zone",
+          "type": "string"
+        },
+        "hp": {
+          "exclusiveMinimum": 0,
+          "title": "Hp",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "monster",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_hp": {
+          "exclusiveMinimum": 0,
+          "title": "Max Hp",
+          "type": "integer"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "speed": {
+          "exclusiveMinimum": 0,
+          "title": "Speed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "pos",
+        "hp",
+        "max_hp",
+        "attack",
+        "speed",
+        "behavior",
+        "home_zone"
+      ],
+      "title": "MonsterDef",
+      "type": "object"
+    },
+    "NpcDef": {
+      "additionalProperties": false,
+      "properties": {
+        "dialogue": {
+          "title": "Dialogue",
+          "type": "string"
+        },
+        "kind": {
+          "const": "npc",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "sells": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Item sold -> item accepted as payment.",
+          "title": "Sells",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "pos",
+        "dialogue"
+      ],
+      "title": "NpcDef",
+      "type": "object"
+    },
+    "PlayerStart": {
+      "additionalProperties": false,
+      "properties": {
+        "base_attack": {
+          "minimum": 0,
+          "title": "Base Attack",
+          "type": "integer"
+        },
+        "hp": {
+          "exclusiveMinimum": 0,
+          "title": "Hp",
+          "type": "integer"
+        },
+        "inventory": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Inventory",
+          "type": "array"
+        },
+        "max_hp": {
+          "exclusiveMinimum": 0,
+          "title": "Max Hp",
+          "type": "integer"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "speed": {
+          "exclusiveMinimum": 0,
+          "title": "Speed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pos",
+        "hp",
+        "max_hp",
+        "base_attack",
+        "speed"
+      ],
+      "title": "PlayerStart",
+      "type": "object"
+    },
+    "Rules": {
+      "additionalProperties": false,
+      "properties": {
+        "hit_die": {
+          "default": 20,
+          "exclusiveMinimum": 1,
+          "title": "Hit Die",
+          "type": "integer"
+        },
+        "monster_hits_on": {
+          "description": "Minimum roll for a monster to hit.",
+          "title": "Monster Hits On",
+          "type": "integer"
+        },
+        "player_hits_on": {
+          "description": "Minimum roll for the player to hit.",
+          "title": "Player Hits On",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "player_hits_on",
+        "monster_hits_on"
+      ],
+      "title": "Rules",
+      "type": "object"
+    },
+    "Terrain": {
+      "enum": [
+        "wall",
+        "floor"
+      ],
+      "title": "Terrain",
+      "type": "string"
+    },
+    "TradeEffect": {
+      "additionalProperties": false,
+      "description": "The item is currency: give it to an NPC who sells something for it.",
+      "properties": {
+        "type": {
+          "const": "trade",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "TradeEffect",
+      "type": "object"
+    },
+    "Zone": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "description": "Inclusive range of columns in this zone.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "X",
+          "type": "array"
+        }
+      },
+      "required": [
+        "x"
+      ],
+      "title": "Zone",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "entities": {
+      "additionalProperties": {
+        "discriminator": {
+          "mapping": {
+            "gate": "#/$defs/GateDef",
+            "monster": "#/$defs/MonsterDef",
+            "npc": "#/$defs/NpcDef"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/NpcDef"
+          },
+          {
+            "$ref": "#/$defs/GateDef"
+          },
+          {
+            "$ref": "#/$defs/MonsterDef"
+          }
+        ]
+      },
+      "title": "Entities",
+      "type": "object"
+    },
+    "items": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ItemDef"
+      },
+      "title": "Items",
+      "type": "object"
+    },
+    "legend": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Terrain"
+      },
+      "title": "Legend",
+      "type": "object"
+    },
+    "map": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Map",
+      "type": "array"
+    },
+    "player_start": {
+      "$ref": "#/$defs/PlayerStart"
+    },
+    "rules": {
+      "$ref": "#/$defs/Rules"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "world_id": {
+      "title": "World Id",
+      "type": "string"
+    },
+    "world_version": {
+      "title": "World Version",
+      "type": "integer"
+    },
+    "zones": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Zone"
+      },
+      "title": "Zones",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "world_id",
+    "world_version",
+    "map",
+    "legend",
+    "zones",
+    "rules",
+    "player_start",
+    "items",
+    "entities"
+  ],
+  "title": "World",
+  "type": "object"
+}
