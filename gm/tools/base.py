@@ -1,0 +1,38 @@
+"""The contract every tool follows.
+
+validate: is the argument well formed?           (shape only, no state)
+check:    is the action legal right now?          (reads state, never writes)
+apply:    carry it out.                           (writes state; only called after check passed)
+
+Keeping `check` read-only is what makes "an illegal action leaves the state
+unchanged" true by construction rather than by careful coding in every tool.
+"""
+
+from typing import Any, ClassVar
+
+from pydantic import BaseModel, ValidationError
+
+from gm.dice import Dice
+from gm.models import GameState, Result, World
+
+
+class Tool:
+    name: ClassVar[str]
+    Args: ClassVar[type[BaseModel]]
+    guide: ClassVar[str]
+    """Example argument and one-line description, inserted into the model's prompt."""
+
+    def validate(self, argument: dict[str, Any]) -> tuple[BaseModel | None, str]:
+        try:
+            return self.Args.model_validate(argument), ""
+        except ValidationError as exc:
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in err['loc']) or 'argument'}: {err['msg']}" for err in exc.errors()
+            )
+            return None, problems
+
+    def check(self, world: World, state: GameState, actor: str, args: Any) -> Result:
+        raise NotImplementedError
+
+    def apply(self, world: World, state: GameState, actor: str, args: Any, dice: Dice) -> Result:
+        raise NotImplementedError

@@ -1,0 +1,421 @@
+{
+  "$defs": {
+    "GameState": {
+      "additionalProperties": false,
+      "properties": {
+        "entities": {
+          "additionalProperties": {
+            "discriminator": {
+              "mapping": {
+                "gate": "#/$defs/GateState",
+                "monster": "#/$defs/MonsterState",
+                "npc": "#/$defs/NpcState"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/NpcState"
+              },
+              {
+                "$ref": "#/$defs/GateState"
+              },
+              {
+                "$ref": "#/$defs/MonsterState"
+              }
+            ]
+          },
+          "title": "Entities",
+          "type": "object"
+        },
+        "player": {
+          "$ref": "#/$defs/PlayerState"
+        },
+        "schema_version": {
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "turn": {
+          "description": "Number of legal player actions so far.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "world_id": {
+          "title": "World Id",
+          "type": "string"
+        },
+        "world_version": {
+          "title": "World Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "world_id",
+        "world_version",
+        "session_id",
+        "turn",
+        "player",
+        "entities"
+      ],
+      "title": "GameState",
+      "type": "object"
+    },
+    "GateState": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "gate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "open": {
+          "title": "Open",
+          "type": "boolean"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "pos",
+        "open"
+      ],
+      "title": "GateState",
+      "type": "object"
+    },
+    "MonsterState": {
+      "additionalProperties": false,
+      "properties": {
+        "hp": {
+          "minimum": 0,
+          "title": "Hp",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "monster",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "pos",
+        "hp"
+      ],
+      "title": "MonsterState",
+      "type": "object"
+    },
+    "NpcState": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "npc",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "stock": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stock",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "pos"
+      ],
+      "title": "NpcState",
+      "type": "object"
+    },
+    "PlayerState": {
+      "additionalProperties": false,
+      "properties": {
+        "base_attack": {
+          "minimum": 0,
+          "title": "Base Attack",
+          "type": "integer"
+        },
+        "equipped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equipped"
+        },
+        "hp": {
+          "minimum": 0,
+          "title": "Hp",
+          "type": "integer"
+        },
+        "inventory": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Inventory",
+          "type": "array"
+        },
+        "max_hp": {
+          "exclusiveMinimum": 0,
+          "title": "Max Hp",
+          "type": "integer"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pos",
+        "hp",
+        "max_hp",
+        "base_attack"
+      ],
+      "title": "PlayerState",
+      "type": "object"
+    },
+    "ReasonCode": {
+      "description": "Why the engine rejected a proposal. Tests and the GUI match on these.",
+      "enum": [
+        "malformed_proposal",
+        "unknown_action",
+        "unknown_target",
+        "gate_closed",
+        "no_path",
+        "tile_blocked",
+        "target_not_adjacent",
+        "target_not_hostile",
+        "target_defeated",
+        "not_interactable",
+        "already_open",
+        "item_not_in_inventory",
+        "invalid_item_target",
+        "actor_defeated"
+      ],
+      "title": "ReasonCode",
+      "type": "string"
+    },
+    "Result": {
+      "additionalProperties": false,
+      "description": "The envelope every tool returns, legal or not.",
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasonCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "ok",
+        "message"
+      ],
+      "title": "Result",
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "monsters": {
+          "items": {
+            "$ref": "#/$defs/ToolCall"
+          },
+          "title": "Monsters",
+          "type": "array"
+        },
+        "player": {
+          "$ref": "#/$defs/ToolCall"
+        },
+        "state_after": {
+          "$ref": "#/$defs/GameState"
+        },
+        "state_before": {
+          "$ref": "#/$defs/GameState"
+        }
+      },
+      "required": [
+        "player",
+        "state_before",
+        "state_after"
+      ],
+      "title": "Step",
+      "type": "object"
+    },
+    "ToolCall": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "proposal": {
+          "additionalProperties": true,
+          "description": "Raw proposal, kept even when malformed.",
+          "title": "Proposal",
+          "type": "object"
+        },
+        "result": {
+          "$ref": "#/$defs/Result"
+        },
+        "rolls": {
+          "description": "Every die value used, in order.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Rolls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "actor",
+        "proposal",
+        "result"
+      ],
+      "title": "ToolCall",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "index": {
+      "description": "Position of this event in the log.",
+      "minimum": 0,
+      "title": "Index",
+      "type": "integer"
+    },
+    "narration": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Narration"
+    },
+    "observation": {
+      "additionalProperties": true,
+      "title": "Observation",
+      "type": "object"
+    },
+    "player_input": {
+      "title": "Player Input",
+      "type": "string"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "timestamp": {
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "trace": {
+      "additionalProperties": true,
+      "description": "Model calls: latency, tokens, raw replies.",
+      "title": "Trace",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "session_id",
+    "index",
+    "timestamp",
+    "player_input"
+  ],
+  "title": "Event",
+  "type": "object"
+}
