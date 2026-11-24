@@ -20,7 +20,10 @@ class Tool:
     name: ClassVar[str]
     Args: ClassVar[type[BaseModel]]
     guide: ClassVar[str]
-    """Example argument and one-line description, inserted into the model's prompt."""
+    """One-line description, inserted into the planner's prompt."""
+    use_when: ClassVar[str] = ""
+    avoid_when: ClassVar[str] = ""
+    examples: ClassVar[list[tuple[dict[str, Any], str]]] = []
 
     def validate(self, argument: dict[str, Any]) -> tuple[BaseModel | None, str]:
         try:

@@ -15,17 +15,17 @@ from gm.models.enums import (
     ReasonCode,
     Terrain,
 )
-from gm.models.event import Event, Notice, Step, ToolCall
+from gm.models.event import DialogueLine, Event, Notice, Step, ToolCall, WorldEvent
 from gm.models.protocol import AttackArgs, DeclineArgs, InteractArgs, MoveArgs, Proposal, Result, UseItemArgs
-from gm.models.state import GameState, GateState, MonsterState, NpcState, PlayerState
+from gm.models.state import GameState, GateState, JournalEntry, MemoryEntry, MonsterState, NpcState, PlayerState
 from gm.models.world import EquipEffect, GateDef, Hint, MonsterDef, NpcDef, NpcFact, TradeEffect, When, World
 
 __all__ = [
     "SCHEMA_VERSION", "Pos", "StrictModel", "PLAYER", "DECLINE",
     "ActionName", "Behavior", "Condition", "DeclineReason", "Direction", "EntityKind", "HpTag", "ItemEffectType",
     "Mode", "NoticeKind", "ReasonCode", "Terrain",
-    "Event", "Notice", "Step", "ToolCall",
+    "DialogueLine", "Event", "Notice", "Step", "ToolCall", "WorldEvent",
     "AttackArgs", "DeclineArgs", "InteractArgs", "MoveArgs", "Proposal", "Result", "UseItemArgs",
-    "GameState", "GateState", "MonsterState", "NpcState", "PlayerState",
+    "GameState", "GateState", "JournalEntry", "MemoryEntry", "MonsterState", "NpcState", "PlayerState",
     "EquipEffect", "GateDef", "Hint", "MonsterDef", "NpcDef", "NpcFact", "TradeEffect", "When", "World",
 ]

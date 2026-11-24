@@ -18,10 +18,14 @@ class Plan:
 class MoveTool(Tool):
     name = "move"
     Args = MoveArgs
-    guide = (
-        '{"to": "merchant"} or {"direction": "east", "steps": 2} : walk towards an entity or zone '
-        "(the engine finds the path and stops next to it), or walk in a direction"
-    )
+    guide = "Walk towards a known entity or a zone (the engine finds the path and stops next to it), or in a direction."
+    use_when = "The player goes somewhere, or must get next to something before acting on it."
+    avoid_when = "The player is already next to the target."
+    examples = [
+        ({"to": "merchant"}, 'player: "go see the merchant"'),
+        ({"to": "cave"}, 'player: "head into the cave"'),
+        ({"direction": "north", "steps": 1}, 'player: "take a step north"'),
+    ]
 
     def _plan(self, world: World, state: GameState, actor: str, args: MoveArgs) -> Plan | Result:
         grid = Grid(world)

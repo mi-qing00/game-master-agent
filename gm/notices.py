@@ -7,6 +7,7 @@ comparing the state before and after a step, so every tool gets them for free.
 
 from gm.models import (
     PLAYER,
+    EquipEffect,
     GameState,
     GateState,
     Mode,
@@ -48,6 +49,9 @@ def step_notices(
             add(NoticeKind.REFUSAL, result.message[:1].upper() + result.message[1:])
         return notices
 
+    if after.mode == Mode.COMBAT and before.mode != Mode.COMBAT:
+        add(NoticeKind.MODE, "Combat begins. One action per turn.")
+
     for name in after.player.known:
         if name not in before.player.known:
             add(NoticeKind.DISCOVERY, f"You spot the {name}.")
@@ -65,6 +69,11 @@ def step_notices(
         old = before.entities[name]
         if isinstance(entity, GateState) and isinstance(old, GateState) and entity.open and not old.open:
             add(NoticeKind.WORLD, f"The {name} is now open.")
+
+    sheathed = [i for i in after.player.inventory if isinstance(world.items[i].effect, EquipEffect)]
+    fighting = after.mode == Mode.COMBAT or player.proposal.get("action") == "attack"
+    if fighting and after.player.equipped is None and sheathed and after.player.hp > 0:
+        add(NoticeKind.COMBAT, f"You are fighting bare-handed; your {sheathed[0]} is still sheathed.")
 
     for call in [player, *monsters]:
         if call.result.ok and call.proposal.get("action") == "attack":
@@ -86,7 +95,7 @@ def step_notices(
 
     if after.mode != before.mode:
         if after.mode == Mode.COMBAT:
-            add(NoticeKind.MODE, "Combat begins. One action per turn.")
+            pass  # announced first, above
         elif after.mode == Mode.EXPLORATION:
             add(NoticeKind.MODE, "Combat is over.")
         elif after.player.hp <= 0:

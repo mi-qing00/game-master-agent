@@ -151,16 +151,17 @@ def test_interacting_with_gate_opens_it(world, state):
     assert game.act({"action": "move", "argument": {"to": "cave"}}).player.result.ok
 
 
-def test_talking_to_merchant_returns_briefing_and_changes_only_the_turn(world, state):
+def test_talking_to_merchant_returns_briefing_and_changes_only_memory(world, state):
     move_to(state, "player", NEXT_TO_MERCHANT)
     step = make_game(world, state).act({"action": "interact", "argument": {"target": "merchant", "say": "hello"}})
     data = step.player.result.data
     assert data["player_said"] == "hello"
-    assert data["offers"] == {"sword": "gold"}
-    assert any("trade his sword" in fact for fact in data["facts"])
+    assert data["briefing"]["offers"] == {"sword": "gold"}
+    assert data["briefing"]["first_meeting"] is True
     after = step.state_after.model_copy(deep=True)
-    after.turn = step.state_before.turn
-    assert after == step.state_before
+    after.turn, after.journal = step.state_before.turn, []
+    after.entities["merchant"].memory = []
+    assert after == step.state_before, "talking only adds to memories and the journal"
 
 
 def test_attack_hit_uses_derived_attack(world, state):

@@ -32,6 +32,11 @@
     "GateDef": {
       "additionalProperties": false,
       "properties": {
+        "appearance": {
+          "default": "",
+          "title": "Appearance",
+          "type": "string"
+        },
         "kind": {
           "const": "gate",
           "title": "Kind",
@@ -131,6 +136,11 @@
     "MonsterDef": {
       "additionalProperties": false,
       "properties": {
+        "appearance": {
+          "default": "",
+          "title": "Appearance",
+          "type": "string"
+        },
         "attack": {
           "minimum": 0,
           "title": "Attack",
@@ -194,6 +204,17 @@
     "NpcDef": {
       "additionalProperties": false,
       "properties": {
+        "appearance": {
+          "default": "",
+          "description": "What anyone can see. Given to the narrator.",
+          "title": "Appearance",
+          "type": "string"
+        },
+        "display_name": {
+          "description": "Name the NPC is known by once met, e.g. Odo.",
+          "title": "Display Name",
+          "type": "string"
+        },
         "facts": {
           "items": {
             "$ref": "#/$defs/NpcFact"
@@ -207,7 +228,7 @@
           "type": "string"
         },
         "persona": {
-          "description": "How the NPC talks and what they care about. The model voices them.",
+          "description": "How the NPC talks and what they care about. Given only to the NPC's voice.",
           "title": "Persona",
           "type": "string"
         },
@@ -237,6 +258,7 @@
       "required": [
         "kind",
         "pos",
+        "display_name",
         "persona"
       ],
       "title": "NpcDef",
@@ -244,10 +266,20 @@
     },
     "NpcFact": {
       "additionalProperties": false,
+      "description": "One thing an NPC knows. It is only given to the NPC's voice when the player\nasks about its topic (or, for topic \"greeting\", on first meeting), and only\nwhile `when` holds. Unasked facts stay hidden.",
       "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
         "text": {
           "description": "Something the NPC knows or feels, true while `when` holds.",
           "title": "Text",
+          "type": "string"
+        },
+        "topic": {
+          "description": "What the player must ask about to unlock it; \"greeting\" = first meeting.",
+          "title": "Topic",
           "type": "string"
         },
         "when": {
@@ -255,6 +287,8 @@
         }
       },
       "required": [
+        "id",
+        "topic",
         "text"
       ],
       "title": "NpcFact",
@@ -544,6 +578,14 @@
       },
       "title": "Legend",
       "type": "object"
+    },
+    "lore": {
+      "description": "Public background the narrator may use. Never put secrets here: the narrator can reveal it.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Lore",
+      "type": "array"
     },
     "map": {
       "items": {

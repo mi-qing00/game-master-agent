@@ -1,16 +1,13 @@
-"""The agent loop: the model decides, the engine executes, the model reads the result.
+"""The agent loop: three model roles, each with its own context, around one rules engine.
 
-For one player input:
-  1. Send the model what the character perceives (OBSERVATION) and what the player typed.
-  2. The model replies with a tool call, a decline, or narration.
-  3. A tool call or decline goes to the engine. The result, the monsters' replies, the
-     player-facing notices and a fresh observation go back to the model, which picks again.
-  4. The engine's mode sets the budget: up to 3 tool calls in exploration, 1 in combat,
-     0 once the game has ended. Past the budget the model is told to narrate.
-  5. Save state after every tool call; log one event and one readable transcript entry.
-
-When the game ends (victory or defeat) the CLI calls `epilogue()`, which narrates a closing
-scene from a summary the engine builds out of the event log.
+For one player message:
+  1. PLANNER (tool-calling loop). Sees a compact state, the recent journal and generated tool docs.
+     Each reply is one tool call, a decline, or "done". After each call it gets only what changed.
+     The engine's mode sets the budget: 3 calls in exploration, 1 in combat, 0 once ended.
+  2. NPC VOICE (only if the player talked to someone). Sees that NPC's persona, memory, and the
+     facts unlocked by the topic asked about. Its line is recorded by the engine as fact.
+  3. NARRATOR. Sees lore, the scene, this turn's story beats and NPC lines to quote. Writes prose.
+State is saved after every tool call; one event line and one transcript entry per message.
 """
 
 import datetime
@@ -18,26 +15,36 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from gm.conditions import holds
 from gm.dice import Dice
 from gm.engine import Game
 from gm.llm import (
-    EPILOGUE_PROMPT,
+    DONE,
     NARRATE,
     LLMClient,
     ModelReply,
-    build_system_prompt,
-    observation_message,
+    build_epilogue_prompt,
+    build_narrator_prompt,
+    build_npc_prompt,
+    build_planner_prompt,
+    narrator_message,
+    npc_message,
     parse_action,
-    tool_result_message,
+    planner_result_message,
+    planner_turn_message,
 )
-from gm.models import SCHEMA_VERSION, Event, GameState, Mode, Notice, Step, World
+from gm.models import SCHEMA_VERSION, DialogueLine, Event, GameState, Mode, Notice, NpcDef, Step, World
 from gm.modes import tool_budget
 from gm.scene import describe_scene
 from gm.storage import SessionFiles, append_event, read_events
+from gm.tools.interact import npc_briefing
 from gm.transcript import append_transcript
+from gm.views import narrator_scene, planner_view, result_payload, story_beats
+from gm.witness import render
 
 MAX_FORMAT_RETRIES = 2
-RECENT_EXCHANGES = 3
+PLANNER_JOURNAL_LINES = 6
+NARRATOR_JOURNAL_LINES = 6
 EPILOGUE_INPUT = "(epilogue)"
 
 
@@ -53,11 +60,12 @@ class TurnOutcome:
         return [notice for step in self.event.steps for notice in step.notices]
 
 
-def fallback_narration(steps: list[Step]) -> str:
-    """Plain text built from the engine's own words, used when the model fails to narrate."""
+def fallback_narration(steps: list[Step], dialogue: list[DialogueLine], world: World) -> str:
+    """Plain text from the engine's own words and recorded NPC lines, used when the narrator fails."""
     lines = []
     for step in steps:
         lines += [n.text for n in step.notices] or [step.player.result.message]
+    lines += [f'{world.display_name(d.npc)}: "{d.line}"' for d in dialogue]
     return " ".join(lines) if lines else "Nothing happens."
 
 
@@ -76,7 +84,9 @@ class Agent:
         self.max_tool_calls = max_tool_calls
         state, self.resumed = files.open(world)
         self.game = Game(world, state, dice)
-        self.system_prompt = build_system_prompt(world, max_tool_calls)
+        self.planner_prompt = build_planner_prompt(world, max_tool_calls)
+        self.narrator_prompt = build_narrator_prompt(world)
+        self._last_atmosphere: list[str] | None = None  # resend atmosphere only when it changes
 
     # ------------------------------------------------------------ helpers
 
@@ -88,6 +98,11 @@ class Agent:
     def ended(self) -> bool:
         return self.state.mode == Mode.ENDED
 
+    @property
+    def system_prompt(self) -> str:
+        """The prompts shown once at the top of the transcript."""
+        return f"=== PLANNER ===\n{self.planner_prompt}\n\n=== NARRATOR ===\n{self.narrator_prompt}"
+
     def opening_scene(self) -> str:
         """Step 0: templated from saved state, no model call."""
         return describe_scene(self.game.observe(), resumed=self.resumed)
@@ -95,22 +110,30 @@ class Agent:
     def budget(self) -> int:
         return tool_budget(self.state.mode, self.max_tool_calls)
 
-    def _recent(self) -> list[str]:
-        events = [e for e in read_events(self.files.events_path) if e.player_input != EPILOGUE_INPUT]
-        recent = [e for e in events[-RECENT_EXCHANGES:] if e.narration]
-        return [f"Player: {e.player_input}\nGame master: {e.narration}" for e in recent]
+    def _journal(self, lines: int) -> list[str]:
+        return [f"[turn {e.turn}] {e.text}" for e in self.state.journal[-lines:]]
 
-    def _call_model(self, messages: list[dict[str, str]], sent: int, trace: list[dict[str, Any]]) -> ModelReply:
-        """Call the model and record exactly what it was given (the messages added since its last call)."""
-        reply = self.llm.reply(messages)
+    def _last_narration(self) -> str | None:
+        for event in reversed(read_events(self.files.events_path)):
+            if event.player_input != EPILOGUE_INPUT and event.narration:
+                return event.narration
+        return None
+
+    def _call(self, role: str, messages: list[dict[str, str]], sent: int, trace: list[dict[str, Any]],
+              **label: Any) -> ModelReply:
+        """Call the model for one role and record exactly what it was given."""
+        reply = self.llm.reply(messages, role=role)
         trace.append(
             {
+                "role": role,
+                **label,
                 "input_messages": [dict(m) for m in messages[sent:]],
                 "latency_ms": reply.latency_ms,
                 "prompt_tokens": reply.prompt_tokens,
                 "completion_tokens": reply.completion_tokens,
                 "reasoning": reply.reasoning,
                 "raw": reply.text,
+                **reply.extra,
             }
         )
         return reply
@@ -123,70 +146,68 @@ class Agent:
 
     def run_turn(self, player_input: str) -> TurnOutcome:
         observation = self.game.observe() | {"tool_budget": self.budget()}
-        messages = [
-            {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": observation_message(observation, player_input, self._recent())},
-        ]
-        sent = 0
         steps: list[Step] = []
+        dialogue: list[DialogueLine] = []
         trace: list[dict[str, Any]] = []
-        format_errors = 0
-        refusals = 0
         narration: str | None = None
         source = "model"
-
         try:
-            while narration is None:
-                reply = self._call_model(messages, sent, trace)
-                messages.append({"role": "assistant", "content": reply.text})
-                sent = len(messages)
-                proposal, problem = parse_action(reply.text)
-
-                if proposal is None:
-                    format_errors += 1
-                    trace[-1]["format_error"] = problem
-                    if format_errors > MAX_FORMAT_RETRIES:
-                        narration, source = fallback_narration(steps), "fallback"
-                        break
-                    messages.append(
-                        {"role": "user", "content": f"FORMAT ERROR: {problem} Reply with one JSON object only."}
-                    )
-                    continue
-
-                if proposal["action"] == NARRATE:
-                    text = proposal["argument"].get("text")
-                    if isinstance(text, str) and text.strip():
-                        narration = text.strip()
-                    else:
-                        narration, source = fallback_narration(steps), "fallback"
-                    break
-
-                if len(steps) >= self.budget():
-                    refusals += 1
-                    trace[-1]["refused"] = f"over budget in {self.state.mode.value} mode"
-                    if refusals > 1:
-                        narration, source = fallback_narration(steps), "fallback"
-                        break
-                    messages.append({"role": "user", "content": self._limit_message()})
-                    continue
-
-                step = self.game.act(proposal)
-                self.files.save(self.game.state)
-                steps.append(step)
-                payload = self._result_payload(step, used=len(steps))
-                messages.append({"role": "user", "content": tool_result_message(payload)})
-
+            self._plan(player_input, steps, trace)
+            dialogue = self._voice_npcs(steps, trace)
+            narration = self._narrate(player_input, steps, dialogue, trace)
+            if narration is None:
+                narration, source = fallback_narration(steps, dialogue, self.world), "fallback"
         except Exception as exc:  # network failure, rate limit after retries, bad key...
             narration = (
                 f"(The game master could not reach the model: {type(exc).__name__}. "
-                "Nothing else happened; your progress is saved.) " + (fallback_narration(steps) if steps else "")
+                "Your progress is saved.) " + fallback_narration(steps, dialogue, self.world)
             ).strip()
             source = "model_error"
-            trace.append({"error": f"{type(exc).__name__}: {exc}"})
+            trace.append({"role": "error", "error": f"{type(exc).__name__}: {exc}"})
 
-        event = self._event(player_input, observation, steps, narration, source, trace)
+        event = self._event(player_input, observation, steps, dialogue, narration, source, trace)
         self._log(event)
         return TurnOutcome(event=event, narration=narration, narration_source=source, trace=trace)
+
+    # ------------------------------------------------------------ role 1: planner
+
+    def _plan(self, player_input: str, steps: list[Step], trace: list[dict[str, Any]]) -> None:
+        view = planner_view(self.game.observe(), self.budget())
+        messages = [
+            {"role": "system", "content": self.planner_prompt},
+            {"role": "user", "content": planner_turn_message(player_input, view, self._journal(PLANNER_JOURNAL_LINES))},
+        ]
+        sent, format_errors, refusals = 0, 0, 0
+        while True:
+            reply = self._call("planner", messages, sent, trace)
+            messages.append({"role": "assistant", "content": reply.text})
+            sent = len(messages)
+            proposal, problem = parse_action(reply.text)
+
+            if proposal is None:
+                format_errors += 1
+                trace[-1]["format_error"] = problem
+                if format_errors > MAX_FORMAT_RETRIES:
+                    return
+                messages.append({"role": "user", "content": f"FORMAT ERROR: {problem} Reply with one JSON object."})
+                continue
+            if proposal["action"] in (DONE, NARRATE):
+                return
+            if len(steps) >= self.budget():
+                refusals += 1
+                trace[-1]["refused"] = f"over budget in {self.state.mode.value} mode"
+                if refusals > 1:
+                    return
+                messages.append({"role": "user", "content": self._limit_message()})
+                continue
+
+            before_view = planner_view(self.game.observe(), self.budget() - len(steps))
+            step = self.game.act(proposal)
+            self.files.save(self.game.state)
+            steps.append(step)
+            after_view = planner_view(self.game.observe(), max(0, self.budget() - len(steps)))
+            payload = result_payload(step, before_view, after_view)
+            messages.append({"role": "user", "content": planner_result_message(payload)})
 
     def _limit_message(self) -> str:
         mode = self.state.mode
@@ -195,39 +216,63 @@ class Agent:
         elif mode == Mode.ENDED:
             why = "The adventure has ended."
         else:
-            why = f"You have used {self.max_tool_calls} tools for this message."
-        narrate = f'{{"action": "{NARRATE}", "argument": {{"text": "..."}}}}'
-        return f"TOOL LIMIT: {why} Do not call a tool. Reply now with {narrate}."
+            why = f"You have used all {self.max_tool_calls} actions for this message."
+        return f'LIMIT: {why} Reply {{"action": "{DONE}"}}.'
 
-    def _result_payload(self, step: Step, used: int) -> dict[str, Any]:
-        result = step.player.result
+    # ------------------------------------------------------------ role 2: NPC voice
+
+    def _voice_npcs(self, steps: list[Step], trace: list[dict[str, Any]]) -> list[DialogueLine]:
+        """One reply per NPC the player talked to this turn (the last conversation with each)."""
+        talks: dict[str, Step] = {}
+        for step in steps:
+            data = step.player.result.data
+            if step.player.result.ok and "briefing" in data:
+                talks[data["target"]] = step
+        lines = []
+        for npc, step in talks.items():
+            definition = self.world.entities[npc]
+            assert isinstance(definition, NpcDef)
+            data = step.player.result.data
+            # Recompute with the current state: later actions this turn (a trade) may have changed the facts.
+            briefing = npc_briefing(self.world, self.state, npc, data.get("topic"))
+            seen = render(self.world, step.events[0], npc) if step.events else "The traveler approaches you."
+            messages = [
+                {"role": "system", "content": build_npc_prompt(definition.display_name, definition.persona)},
+                {"role": "user", "content": npc_message(briefing, data.get("player_said"), seen)},
+            ]
+            reply = self._call("npc", messages, 0, trace, npc=npc)
+            line = reply.text.strip().strip('"').strip()
+            if not line:
+                continue
+            self.game.record_speech(npc, line, briefing["fact_ids"])
+            self.files.save(self.game.state)
+            lines.append(DialogueLine(npc=npc, line=line, topic=data.get("topic"), facts_given=briefing["fact_ids"]))
+        return lines
+
+    # ------------------------------------------------------------ role 3: narrator
+
+    def _narrate(self, player_input: str, steps: list[Step], dialogue: list[DialogueLine],
+                 trace: list[dict[str, Any]]) -> str | None:
         observation = self.game.observe()
-        budget = self.budget()
-        return {
-            "ok": result.ok,
-            "reason": result.reason,
-            "message": result.message,
-            "data": result.data,
-            "monsters": [
-                {"actor": c.actor, "action": c.proposal.get("action"), "ok": c.result.ok, "message": c.result.message,
-                 "data": c.result.data}
-                for c in step.monsters
-            ],
-            "notices_shown_to_player": [n.text for n in step.notices],
-            "mode": observation["mode"],
-            "tool_calls_left": max(0, budget - used),
-            "observation": observation,
-        }
+        atmosphere = observation.get("atmosphere", [])
+        include_atmosphere = atmosphere != self._last_atmosphere
+        self._last_atmosphere = atmosphere
+        scene = narrator_scene(self.world, observation, include_atmosphere)
+        npc_lines = [{"who": self.world.display_name(d.npc), "line": d.line} for d in dialogue]
+        messages = [
+            {"role": "system", "content": self.narrator_prompt},
+            {"role": "user", "content": narrator_message(
+                player_input, story_beats(self.world, steps), npc_lines, scene,
+                self._journal(NARRATOR_JOURNAL_LINES), self._last_narration())},
+        ]
+        reply = self._call("narrator", messages, 0, trace)
+        text = reply.text.strip()
+        return text or None
 
-    def _event(
-        self,
-        player_input: str,
-        observation: dict[str, Any],
-        steps: list[Step],
-        narration: str,
-        source: str,
-        trace: list[dict[str, Any]],
-    ) -> Event:
+    # ------------------------------------------------------------ logging
+
+    def _event(self, player_input: str, observation: dict[str, Any], steps: list[Step],
+               dialogue: list[DialogueLine], narration: str, source: str, trace: list[dict[str, Any]]) -> Event:
         return Event(
             schema_version=SCHEMA_VERSION,
             session_id=self.files.session_id,
@@ -236,6 +281,7 @@ class Agent:
             player_input=player_input,
             observation=observation,
             steps=steps,
+            dialogue=dialogue,
             narration=narration,
             trace={"model": self.llm.model, "narration_source": source, "calls": trace},
         )
@@ -243,64 +289,57 @@ class Agent:
     # ------------------------------------------------------------ the ending
 
     def summary(self) -> dict[str, Any]:
-        """Facts for the epilogue, computed by the engine from the event log, not remembered by the model."""
+        """Facts for the epilogue, from the engine's journal and log, never from model memory."""
         events = [e for e in read_events(self.files.events_path) if e.player_input != EPILOGUE_INPUT]
         steps = [s for e in events for s in e.steps]
-        dealt = taken = hits = misses = 0
-        talked_to, refused = [], 0
+        dealt = taken = hits = misses = refused = 0
         for step in steps:
             if not step.player.result.ok:
                 refused += 1
-            action = step.player.proposal.get("action")
             data = step.player.result.data
-            if step.player.result.ok and action == "attack":
+            if step.player.result.ok and step.player.proposal.get("action") == "attack":
                 dealt += data["damage"]
                 hits, misses = hits + data["hit"], misses + (not data["hit"])
-            if step.player.result.ok and action == "interact" and "persona" in data:
-                talked_to.append(data["target"])
             for call in step.monsters:
                 if call.result.ok and call.proposal.get("action") == "attack":
                     taken += call.result.data["damage"]
-        defeated = [n for n, e in self.state.entities.items() if getattr(e, "hp", 1) <= 0]
+        feelings = {}
+        for name, definition in self.world.entities.items():
+            if isinstance(definition, NpcDef) and any(m.kind == "said" for m in self.state.entities[name].memory):
+                feelings[definition.display_name] = [
+                    f.text for f in definition.facts if f.topic != "greeting" and holds(self.state, f.when, npc=name)
+                ]
         return {
             "outcome": "victory" if self.state.player.hp > 0 else "defeat",
+            "health_left": f"{self.state.player.hp}/{self.state.player.max_hp}",
             "player_messages": len(events),
-            "actions_taken": self.state.turn,
             "requests_refused": refused,
-            "talked_to": sorted(set(talked_to)),
-            "items_held": self.state.player.inventory,
-            "equipped": self.state.player.equipped,
-            "monsters_defeated": defeated,
             "attacks": {"hits": hits, "misses": misses, "damage_dealt": dealt},
             "damage_taken": taken,
-            "health_left": f"{self.state.player.hp}/{self.state.player.max_hp}",
-            "first_requests": [e.player_input for e in events[:3]],
+            "people_met_now_feel": feelings,
         }
 
     def epilogue(self) -> TurnOutcome:
         summary = self.summary()
-        messages = [
-            {"role": "system", "content": EPILOGUE_PROMPT},
-            {"role": "user", "content": "SUMMARY:\n" + json.dumps(summary)},
-        ]
+        journal = [f"[turn {e.turn}] {e.text}" for e in self.state.journal]
+        user = "OUTCOME:\n" + json.dumps(summary) + "\n\nJOURNAL:\n" + "\n".join(journal)
+        messages = [{"role": "system", "content": build_epilogue_prompt(self.world)}, {"role": "user", "content": user}]
         trace: list[dict[str, Any]] = []
         source = "model"
+        narration: str | None = None
         try:
-            reply = self._call_model(messages, 0, trace)
-            proposal, _ = parse_action(reply.text)
-            text = proposal["argument"].get("text") if proposal and proposal["action"] == NARRATE else None
-            narration = text.strip() if isinstance(text, str) and text.strip() else None
+            narration = self._call("epilogue", messages, 0, trace).text.strip() or None
         except Exception as exc:
-            trace.append({"error": f"{type(exc).__name__}: {exc}"})
-            narration, source = None, "model_error"
+            trace.append({"role": "error", "error": f"{type(exc).__name__}: {exc}"})
+            source = "model_error"
         if narration is None:
             source = "fallback" if source == "model" else source
             won = summary["outcome"] == "victory"
             narration = (
-                f"{'Victory' if won else 'Defeat'} after {summary['actions_taken']} actions. "
+                f"{'Victory' if won else 'Defeat'} after {self.state.turn} actions. "
                 f"You dealt {summary['attacks']['damage_dealt']} damage and took {summary['damage_taken']}."
             )
-        event = self._event(EPILOGUE_INPUT, {"summary": summary}, [], narration, source, trace)
+        event = self._event(EPILOGUE_INPUT, {"summary": summary, "journal": journal}, [], [], narration, source, trace)
         self._log(event)
         return TurnOutcome(event=event, narration=narration, narration_source=source, trace=trace)
 
@@ -309,3 +348,4 @@ class Agent:
             if event.player_input == EPILOGUE_INPUT:
                 return event.narration
         return None
+

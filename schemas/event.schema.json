@@ -1,5 +1,44 @@
 {
   "$defs": {
+    "DialogueLine": {
+      "additionalProperties": false,
+      "description": "A line spoken by an NPC, written by the NPC voice and recorded by the engine.",
+      "properties": {
+        "facts_given": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Facts Given",
+          "type": "array"
+        },
+        "line": {
+          "title": "Line",
+          "type": "string"
+        },
+        "npc": {
+          "title": "Npc",
+          "type": "string"
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Topic"
+        }
+      },
+      "required": [
+        "npc",
+        "line"
+      ],
+      "title": "DialogueLine",
+      "type": "object"
+    },
     "GameState": {
       "additionalProperties": false,
       "properties": {
@@ -27,6 +66,13 @@
           },
           "title": "Entities",
           "type": "object"
+        },
+        "journal": {
+          "items": {
+            "$ref": "#/$defs/JournalEntry"
+          },
+          "title": "Journal",
+          "type": "array"
         },
         "mode": {
           "$ref": "#/$defs/Mode",
@@ -103,6 +149,56 @@
         "open"
       ],
       "title": "GateState",
+      "type": "object"
+    },
+    "JournalEntry": {
+      "additionalProperties": false,
+      "description": "One line of the player's journal, written by the engine, never by the model.",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "turn": {
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "text"
+      ],
+      "title": "JournalEntry",
+      "type": "object"
+    },
+    "MemoryEntry": {
+      "additionalProperties": false,
+      "description": "One thing an NPC perceived or said, from the NPC's own point of view.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "saw",
+            "heard",
+            "said"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "turn": {
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "kind",
+        "text"
+      ],
+      "title": "MemoryEntry",
       "type": "object"
     },
     "Mode": {
@@ -191,6 +287,13 @@
           "title": "Kind",
           "type": "string"
         },
+        "memory": {
+          "items": {
+            "$ref": "#/$defs/MemoryEntry"
+          },
+          "title": "Memory",
+          "type": "array"
+        },
         "pos": {
           "maxItems": 2,
           "minItems": 2,
@@ -210,6 +313,14 @@
             "type": "string"
           },
           "title": "Stock",
+          "type": "array"
+        },
+        "told": {
+          "description": "Ids of facts this NPC has already shared.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Told",
           "type": "array"
         }
       },
@@ -351,6 +462,13 @@
     "Step": {
       "additionalProperties": false,
       "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/WorldEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        },
         "monsters": {
           "items": {
             "$ref": "#/$defs/ToolCall"
@@ -415,10 +533,81 @@
       ],
       "title": "ToolCall",
       "type": "object"
+    },
+    "WorldEvent": {
+      "additionalProperties": false,
+      "description": "Something that physically happened, in neutral terms. The engine delivers it\nto everyone who could perceive it (the player's journal, NPC memories).",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "detail": {
+          "additionalProperties": true,
+          "title": "Detail",
+          "type": "object"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zone"
+        }
+      },
+      "required": [
+        "actor",
+        "action",
+        "pos"
+      ],
+      "title": "WorldEvent",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "properties": {
+    "dialogue": {
+      "items": {
+        "$ref": "#/$defs/DialogueLine"
+      },
+      "title": "Dialogue",
+      "type": "array"
+    },
     "index": {
       "description": "Position of this event in the log.",
       "minimum": 0,

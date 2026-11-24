@@ -52,6 +52,12 @@ class When(StrictModel):
 
 
 class NpcFact(StrictModel):
+    """One thing an NPC knows. It is only given to the NPC's voice when the player
+    asks about its topic (or, for topic "greeting", on first meeting), and only
+    while `when` holds. Unasked facts stay hidden."""
+
+    id: str
+    topic: str = Field(description='What the player must ask about to unlock it; "greeting" = first meeting.')
     text: str = Field(description="Something the NPC knows or feels, true while `when` holds.")
     when: When = Field(default_factory=When)
 
@@ -70,7 +76,9 @@ class Hint(StrictModel):
 class NpcDef(StrictModel):
     kind: Literal[EntityKind.NPC]
     pos: Pos
-    persona: str = Field(description="How the NPC talks and what they care about. The model voices them.")
+    display_name: str = Field(description="Name the NPC is known by once met, e.g. Odo.")
+    appearance: str = Field(default="", description="What anyone can see. Given to the narrator.")
+    persona: str = Field(description="How the NPC talks and what they care about. Given only to the NPC's voice.")
     facts: list[NpcFact] = Field(default_factory=list)
     sells: dict[str, str] = Field(
         default_factory=dict,
@@ -82,6 +90,7 @@ class GateDef(StrictModel):
     kind: Literal[EntityKind.GATE]
     pos: Pos
     open: bool = False
+    appearance: str = ""
 
 
 class MonsterDef(StrictModel):
@@ -93,6 +102,7 @@ class MonsterDef(StrictModel):
     speed: int = Field(gt=0)
     behavior: Behavior
     home_zone: str
+    appearance: str = ""
 
 
 EntityDef = Annotated[Union[NpcDef, GateDef, MonsterDef], Field(discriminator="kind")]
@@ -131,6 +141,10 @@ class World(StrictModel):
     items: dict[str, ItemDef]
     entities: dict[str, EntityDef]
     hints: list[Hint] = Field(default_factory=list)
+    lore: list[str] = Field(
+        default_factory=list,
+        description="Public background the narrator may use. Never put secrets here: the narrator can reveal it.",
+    )
 
     # Cross-field checks. Each error names the exact field that is wrong.
     @model_validator(mode="after")
@@ -173,6 +187,9 @@ class World(StrictModel):
                     if sold not in self.items or price not in self.items:
                         raise ValueError(f"entities.{name}.sells names an unknown item")
             if isinstance(entity, NpcDef):
+                ids = [fact.id for fact in entity.facts]
+                if len(ids) != len(set(ids)):
+                    raise ValueError(f"entities.{name}.facts have duplicate ids")
                 for number, fact in enumerate(entity.facts):
                     self._check_when(fact.when, f"entities.{name}.facts[{number}].when")
             if isinstance(entity, MonsterDef):
@@ -195,6 +212,16 @@ class World(StrictModel):
             value = getattr(when, field_name)
             if value is not None and value not in self.entities:
                 raise ValueError(f"{where}.{field_name} names unknown entity {value!r}")
+
+    def topics_of(self, npc: str) -> list[str]:
+        """Topics the player can ask this NPC about (shown to the planner, never the facts)."""
+        definition = self.entities[npc]
+        assert isinstance(definition, NpcDef)
+        return list(dict.fromkeys(f.topic for f in definition.facts if f.topic != "greeting"))
+
+    def display_name(self, name: str) -> str:
+        definition = self.entities.get(name)
+        return definition.display_name if isinstance(definition, NpcDef) else name
 
     @property
     def width(self) -> int:

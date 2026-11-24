@@ -35,6 +35,56 @@
       "title": "GateState",
       "type": "object"
     },
+    "JournalEntry": {
+      "additionalProperties": false,
+      "description": "One line of the player's journal, written by the engine, never by the model.",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "turn": {
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "text"
+      ],
+      "title": "JournalEntry",
+      "type": "object"
+    },
+    "MemoryEntry": {
+      "additionalProperties": false,
+      "description": "One thing an NPC perceived or said, from the NPC's own point of view.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "saw",
+            "heard",
+            "said"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "turn": {
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "kind",
+        "text"
+      ],
+      "title": "MemoryEntry",
+      "type": "object"
+    },
     "Mode": {
       "description": "Which rules of play apply right now. The engine decides; the agent obeys.",
       "enum": [
@@ -89,6 +139,13 @@
           "title": "Kind",
           "type": "string"
         },
+        "memory": {
+          "items": {
+            "$ref": "#/$defs/MemoryEntry"
+          },
+          "title": "Memory",
+          "type": "array"
+        },
         "pos": {
           "maxItems": 2,
           "minItems": 2,
@@ -108,6 +165,14 @@
             "type": "string"
           },
           "title": "Stock",
+          "type": "array"
+        },
+        "told": {
+          "description": "Ids of facts this NPC has already shared.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Told",
           "type": "array"
         }
       },
@@ -214,6 +279,13 @@
       },
       "title": "Entities",
       "type": "object"
+    },
+    "journal": {
+      "items": {
+        "$ref": "#/$defs/JournalEntry"
+      },
+      "title": "Journal",
+      "type": "array"
     },
     "mode": {
       "$ref": "#/$defs/Mode",

@@ -26,9 +26,9 @@ class Proposal(StrictModel):
 
 
 class MoveArgs(StrictModel):
-    to: str | None = Field(default=None, description="An entity, zone name, or 'player'.")
-    direction: Direction | None = None
-    steps: int | None = Field(default=None, ge=1)
+    to: str | None = Field(default=None, description="Name of a known entity or a zone. The engine finds the path.")
+    direction: Direction | None = Field(default=None, description="Walk this way instead of towards a target.")
+    steps: int | None = Field(default=None, ge=1, description="Only with direction. Capped by the player's speed.")
 
     @model_validator(mode="after")
     def _one_form(self) -> "MoveArgs":
@@ -40,17 +40,27 @@ class MoveArgs(StrictModel):
 
 
 class AttackArgs(StrictModel):
-    target: str
+    target: str = Field(description="Name of a known creature on a neighbouring tile.")
 
 
 class UseItemArgs(StrictModel):
-    item: str
-    target: str | None = None
+    item: str = Field(description="An item the player carries.")
+    target: str | None = Field(
+        default=None, description="Who to use it on (for example the merchant). Omit for yourself."
+    )
 
 
 class InteractArgs(StrictModel):
-    target: str
-    say: str | None = Field(default=None, max_length=300, description="What the player says, if talking.")
+    target: str = Field(description="A gate to open, or a person to talk to, on a neighbouring tile.")
+    say: str | None = Field(
+        default=None,
+        max_length=300,
+        description="The player's spoken words, copied exactly from their message. Omit if they gave no words.",
+    )
+    topic: str | None = Field(
+        default=None,
+        description="When talking: which of the person's listed topics the player is asking about. Omit if none fits.",
+    )
 
 
 class DeclineArgs(StrictModel):

@@ -1,7 +1,13 @@
 {
   "schema_version": 1,
   "world_id": "village-and-cave",
-  "world_version": 2,
+  "world_version": 3,
+  "lore": [
+    "Setting: Thornfield, a small farming village of thatched roofs and muddy lanes. Cozy fantasy with real danger, like a tabletop one-shot.",
+    "The east side of the village ends at an old stone wall. An oak gate in the wall leads to a cave in the hillside.",
+    "Lately something has been stealing chickens and frightening people at night. Folk keep their doors shut.",
+    "The cave beyond the gate is cold, damp and dark."
+  ],
   "map": [
     "###########",
     "#....#....#",
@@ -67,53 +73,98 @@
         3,
         1
       ],
-      "persona": "Odo, a wiry, fast-talking trader who loves a good bargain. Nervous about the goblin, warm to anyone who helps the village.",
+      "display_name": "Odo",
+      "appearance": "A wiry trader in a patched green coat, standing behind a stall of pots, rope and one fine sword.",
+      "persona": "Odo, the village trader. Fast-talking, cheerful, loves a bargain, and a little cowardly. He calls people 'friend', exaggerates, and hates the thought of goblins. He only says what he knows, and he answers the question he was asked rather than telling everything at once.",
       "sells": {
         "sword": "gold"
       },
       "facts": [
         {
+          "id": "intro",
+          "topic": "greeting",
+          "text": "He introduces himself as Odo, the village trader.",
+          "when": {}
+        },
+        {
+          "id": "sword_teaser",
+          "topic": "greeting",
+          "text": "He hints that he has one fine blade for sale, if the price is right.",
+          "when": {
+            "npc_has_stock": "sword"
+          }
+        },
+        {
+          "id": "goblin_raids",
+          "topic": "trouble",
           "text": "A goblin has been raiding the village. It lairs in the cave past the eastern gate.",
           "when": {
             "entity_alive": "goblin"
           }
         },
         {
-          "text": "He will trade his sword for the player's bag of gold, and he thinks it is the only blade in the village sharp enough for a goblin.",
+          "id": "goblin_dead",
+          "topic": "trouble",
+          "text": "The goblin is dead. He is grateful and calls the player the hero of the village.",
+          "when": {
+            "entity_defeated": "goblin"
+          }
+        },
+        {
+          "id": "sword_offer",
+          "topic": "sword",
+          "text": "He will trade his sword for the player's bag of gold. It is the only blade in the village sharp enough for goblin work.",
           "when": {
             "npc_has_stock": "sword",
             "player_has_item": "gold"
           }
         },
         {
-          "text": "He is saving his sword for a buyer with gold.",
+          "id": "sword_saved",
+          "topic": "sword",
+          "text": "He is saving the sword for a buyer with gold.",
           "when": {
             "npc_has_stock": "sword",
             "player_lacks_item": "gold"
           }
         },
         {
-          "text": "He already sold the player his sword and urges them to put it to use on the goblin.",
+          "id": "sword_sold",
+          "topic": "sword",
+          "text": "He sold the player his sword, and reminds them to draw it before any fight.",
           "when": {
-            "player_has_item": "sword",
-            "entity_alive": "goblin"
+            "player_has_item": "sword"
           }
         },
         {
-          "text": "The gate east of the village is shut, but it opens by hand from this side.",
+          "id": "gate_shut",
+          "topic": "gate",
+          "text": "The eastern gate is shut, but it opens by hand from this side.",
           "when": {
             "gate_closed": "gate"
           }
         },
         {
-          "text": "The gate is open now; he keeps glancing at it and would rather the goblin did not come through.",
+          "id": "gate_open",
+          "topic": "gate",
+          "text": "The gate is open now, and he would rather the goblin did not come through it.",
           "when": {
             "gate_open": "gate",
             "entity_alive": "goblin"
           }
         },
         {
-          "text": "The goblin is dead. He is grateful and calls the player the hero of the village.",
+          "id": "village_fear",
+          "topic": "village",
+          "text": "Most folk have shuttered their doors since the raids began; trade has dried up.",
+          "when": {
+            "entity_alive": "goblin"
+          }
+        },
+        {
+          "id": "village_safe",
+          "topic": "village",
+          "text": "With the goblin gone, the village can open its doors again.",
           "when": {
             "entity_defeated": "goblin"
           }
@@ -126,7 +177,8 @@
         5,
         2
       ],
-      "open": false
+      "open": false,
+      "appearance": "An old oak gate set into a stone wall, bound with rusted iron."
     },
     "goblin": {
       "kind": "monster",
@@ -139,7 +191,8 @@
       "attack": 1,
       "speed": 2,
       "behavior": "chase",
-      "home_zone": "cave"
+      "home_zone": "cave",
+      "appearance": "A small, wiry goblin with grey-green skin, yellow eyes and a chipped knife."
     }
   },
   "hints": [
