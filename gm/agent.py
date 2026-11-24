@@ -8,6 +8,8 @@ For one player message:
      facts unlocked by the topic asked about. Its line is recorded by the engine as fact.
   3. NARRATOR. Sees lore, the scene, this turn's story beats and NPC lines to quote. Writes prose.
 State is saved after every tool call; one event line and one transcript entry per message.
+While a message runs, every model call, engine verdict, notice and save also goes to the live
+log (live.jsonl and any listeners) the moment it happens.
 """
 
 import datetime
@@ -18,6 +20,7 @@ from typing import Any
 from gm.conditions import holds
 from gm.dice import Dice
 from gm.engine import Game
+from gm.live import AGENT, ENGINE, ERROR, MONSTER, NOTICE, SAVE, Listener, LiveLog
 from gm.llm import (
     DONE,
     NARRATE,
@@ -38,7 +41,7 @@ from gm.modes import tool_budget
 from gm.scene import describe_scene
 from gm.storage import SessionFiles, append_event, read_events
 from gm.tools.interact import npc_briefing
-from gm.transcript import append_transcript
+from gm.transcript import append_transcript, state_changes
 from gm.views import narrator_scene, planner_view, result_payload, story_beats
 from gm.witness import render
 
@@ -69,6 +72,25 @@ def fallback_narration(steps: list[Step], dialogue: list[DialogueLine], world: W
     return " ".join(lines) if lines else "Nothing happens."
 
 
+def _reply_summary(role: str, text: str) -> str:
+    """A one-line version of a model reply for the live log."""
+    if role == "planner":
+        proposal, problem = parse_action(text)
+        if proposal is None:
+            return f"unreadable: {problem}"
+        try:
+            intent = json.loads(text).get("intent")
+        except (json.JSONDecodeError, AttributeError):
+            intent = None
+        argument = json.dumps(proposal.get("argument", {}), ensure_ascii=False)
+        shown = proposal["action"] if proposal["action"] in (DONE, NARRATE) else f"{proposal['action']} {argument}"
+        return f"-> {shown}" + (f"  ({intent})" if intent else "")
+    flat = " ".join(text.split())
+    if role == "npc":
+        return f'says "{flat[:90]}{"..." if len(flat) > 90 else ""}"'
+    return f"wrote {len(flat)} characters"
+
+
 class Agent:
     def __init__(
         self,
@@ -77,10 +99,12 @@ class Agent:
         llm: LLMClient,
         dice: Dice | None = None,
         max_tool_calls: int = 3,
+        listeners: list[Listener] | None = None,
     ) -> None:
         self.world = world
         self.files = files
         self.llm = llm
+        self.live = LiveLog(files.live_path, listeners)
         self.max_tool_calls = max_tool_calls
         state, self.resumed = files.open(world)
         self.game = Game(world, state, dice)
@@ -122,7 +146,11 @@ class Agent:
     def _call(self, role: str, messages: list[dict[str, str]], sent: int, trace: list[dict[str, Any]],
               **label: Any) -> ModelReply:
         """Call the model for one role and record exactly what it was given."""
+        who = f"{label['npc']} voice" if "npc" in label else role
+        self.live.emit(role, f"asking the {who} model", messages_sent=len(messages) - sent)
         reply = self.llm.reply(messages, role=role)
+        self.live.emit(role, f"{_reply_summary(role, reply.text)}  [{reply.latency_ms} ms]",
+                       latency_ms=reply.latency_ms, raw=reply.text, **reply.extra)
         trace.append(
             {
                 "role": role,
@@ -138,6 +166,21 @@ class Agent:
         )
         return reply
 
+    def _emit_step(self, step: Step, number: int) -> None:
+        result = step.player.result
+        action = step.player.proposal.get("action", "?")
+        if result.ok:
+            changes = "; ".join(c.replace("`", "") for c in state_changes(step)) or "no change"
+            self.live.emit(ENGINE, f"LEGAL {action}: {changes}", step=number, ok=True)
+        else:
+            self.live.emit(ENGINE, f"REFUSED {action} ({result.reason}): {result.message}; state unchanged",
+                           step=number, ok=False, reason=result.reason)
+        for monster in step.monsters:
+            self.live.emit(MONSTER, f"{monster.actor}: {monster.result.message}", step=number)
+        for notice in step.notices:
+            self.live.emit(NOTICE, notice.text, kind=notice.kind)
+        self.live.emit(SAVE, f"state.json saved (step {number})")
+
     def _log(self, event: Event) -> None:
         append_event(event, self.files.events_path)
         append_transcript(event, self.files, self.system_prompt, self.llm.model)
@@ -145,6 +188,7 @@ class Agent:
     # ------------------------------------------------------------ one player message
 
     def run_turn(self, player_input: str) -> TurnOutcome:
+        self.live.start_turn(self.files.next_event_index(), player_input)
         observation = self.game.observe() | {"tool_budget": self.budget()}
         steps: list[Step] = []
         dialogue: list[DialogueLine] = []
@@ -164,9 +208,11 @@ class Agent:
             ).strip()
             source = "model_error"
             trace.append({"role": "error", "error": f"{type(exc).__name__}: {exc}"})
+            self.live.emit(ERROR, f"{type(exc).__name__}: {exc}; using the engine's own words")
 
         event = self._event(player_input, observation, steps, dialogue, narration, source, trace)
         self._log(event)
+        self.live.end_turn(len(trace), len(steps), source)
         return TurnOutcome(event=event, narration=narration, narration_source=source, trace=trace)
 
     # ------------------------------------------------------------ role 1: planner
@@ -187,6 +233,8 @@ class Agent:
             if proposal is None:
                 format_errors += 1
                 trace[-1]["format_error"] = problem
+                then = "asking again" if format_errors <= MAX_FORMAT_RETRIES else "giving up on tools this turn"
+                self.live.emit(AGENT, f"unreadable reply ({problem}); {then}")
                 if format_errors > MAX_FORMAT_RETRIES:
                     return
                 messages.append({"role": "user", "content": f"FORMAT ERROR: {problem} Reply with one JSON object."})
@@ -196,6 +244,7 @@ class Agent:
             if len(steps) >= self.budget():
                 refusals += 1
                 trace[-1]["refused"] = f"over budget in {self.state.mode.value} mode"
+                self.live.emit(AGENT, f"refused {proposal['action']}: over budget in {self.state.mode.value} mode")
                 if refusals > 1:
                     return
                 messages.append({"role": "user", "content": self._limit_message()})
@@ -205,13 +254,16 @@ class Agent:
             step = self.game.act(proposal)
             self.files.save(self.game.state)
             steps.append(step)
+            self._emit_step(step, len(steps))
             after_view = planner_view(self.game.observe(), max(0, self.budget() - len(steps)))
             if len(steps) >= self.budget():
                 # Nothing more is allowed this message, so asking the planner again would only cost
                 # a call that must answer "done". The mode may have changed (combat started), so the
                 # budget is read again here rather than before the step.
                 trace[-1]["budget_used"] = True
+                self.live.emit(AGENT, "last action for this message used; planner not asked again")
                 return
+            self.live.emit(AGENT, f"{self.budget() - len(steps)} action(s) left; sending the result to the planner")
             payload = result_payload(step, before_view, after_view)
             messages.append({"role": "user", "content": planner_result_message(payload)})
 
@@ -252,6 +304,9 @@ class Agent:
                 continue
             self.game.record_speech(npc, line, briefing["fact_ids"])
             self.files.save(self.game.state)
+            facts = ", ".join(briefing["fact_ids"]) or "none"
+            self.live.emit(AGENT, f"{definition.display_name}'s line recorded as fact (facts shared: {facts})")
+            self.live.emit(SAVE, "state.json saved")
             lines.append(DialogueLine(npc=npc, line=line, topic=data.get("topic"), facts_given=briefing["fact_ids"]))
         return lines
 
@@ -326,6 +381,7 @@ class Agent:
         }
 
     def epilogue(self) -> TurnOutcome:
+        self.live.start_turn(self.files.next_event_index(), EPILOGUE_INPUT)
         summary = self.summary()
         journal = [f"[turn {e.turn}] {e.text}" for e in self.state.journal]
         user = "OUTCOME:\n" + json.dumps(summary) + "\n\nJOURNAL:\n" + "\n".join(journal)
@@ -338,6 +394,7 @@ class Agent:
         except Exception as exc:
             trace.append({"role": "error", "error": f"{type(exc).__name__}: {exc}"})
             source = "model_error"
+            self.live.emit(ERROR, f"{type(exc).__name__}: {exc}; using the template epilogue")
         if narration is None:
             source = "fallback" if source == "model" else source
             won = summary["outcome"] == "victory"
@@ -347,6 +404,7 @@ class Agent:
             )
         event = self._event(EPILOGUE_INPUT, {"summary": summary, "journal": journal}, [], [], narration, source, trace)
         self._log(event)
+        self.live.end_turn(len(trace), 0, source)
         return TurnOutcome(event=event, narration=narration, narration_source=source, trace=trace)
 
     def stored_epilogue(self) -> str | None:
