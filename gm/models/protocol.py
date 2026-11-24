@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import Field, model_validator
 
 from gm.models.base import StrictModel
-from gm.models.enums import Direction, ReasonCode
+from gm.models.enums import DeclineReason, Direction, ReasonCode
 
 # ---------------------------------------------------------------- the model's reply
 
@@ -50,6 +50,12 @@ class UseItemArgs(StrictModel):
 
 class InteractArgs(StrictModel):
     target: str
+    say: str | None = Field(default=None, max_length=300, description="What the player says, if talking.")
+
+
+class DeclineArgs(StrictModel):
+    reason: DeclineReason
+    request: str = Field(max_length=200, description="The part of the player's request that cannot happen.")
 
 
 # ---------------------------------------------------------------- results

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "world_id": "village-and-cave",
-  "world_version": 1,
+  "world_version": 2,
   "map": [
     "###########",
     "#....#....#",
@@ -9,35 +9,131 @@
     "#....#....#",
     "###########"
   ],
-  "legend": {"#": "wall", ".": "floor"},
-  "zones": {
-    "village": {"x": [1, 4]},
-    "cave": {"x": [6, 9]}
+  "legend": {
+    "#": "wall",
+    ".": "floor"
   },
-  "rules": {"hit_die": 20, "player_hits_on": 8, "monster_hits_on": 11},
+  "zones": {
+    "village": {
+      "x": [
+        1,
+        4
+      ]
+    },
+    "cave": {
+      "x": [
+        6,
+        9
+      ]
+    }
+  },
+  "rules": {
+    "hit_die": 20,
+    "player_hits_on": 8,
+    "monster_hits_on": 11
+  },
   "player_start": {
-    "pos": [1, 3],
+    "pos": [
+      1,
+      3
+    ],
     "hp": 10,
     "max_hp": 10,
     "base_attack": 1,
     "speed": 4,
-    "inventory": ["gold"]
+    "inventory": [
+      "gold"
+    ]
   },
   "items": {
-    "gold": {"effect": {"type": "trade"}, "description": "A heavy bag of gold coins."},
-    "sword": {"effect": {"type": "equip", "attack_bonus": 2}, "description": "A short, well-kept sword."}
+    "gold": {
+      "effect": {
+        "type": "trade"
+      },
+      "description": "A heavy bag of gold coins."
+    },
+    "sword": {
+      "effect": {
+        "type": "equip",
+        "attack_bonus": 2
+      },
+      "description": "A short, well-kept sword."
+    }
   },
   "entities": {
     "merchant": {
       "kind": "npc",
-      "pos": [3, 1],
-      "sells": {"sword": "gold"},
-      "dialogue": "A goblin lairs past the gate. My sword is yours for that bag of gold."
+      "pos": [
+        3,
+        1
+      ],
+      "persona": "Odo, a wiry, fast-talking trader who loves a good bargain. Nervous about the goblin, warm to anyone who helps the village.",
+      "sells": {
+        "sword": "gold"
+      },
+      "facts": [
+        {
+          "text": "A goblin has been raiding the village. It lairs in the cave past the eastern gate.",
+          "when": {
+            "entity_alive": "goblin"
+          }
+        },
+        {
+          "text": "He will trade his sword for the player's bag of gold, and he thinks it is the only blade in the village sharp enough for a goblin.",
+          "when": {
+            "npc_has_stock": "sword",
+            "player_has_item": "gold"
+          }
+        },
+        {
+          "text": "He is saving his sword for a buyer with gold.",
+          "when": {
+            "npc_has_stock": "sword",
+            "player_lacks_item": "gold"
+          }
+        },
+        {
+          "text": "He already sold the player his sword and urges them to put it to use on the goblin.",
+          "when": {
+            "player_has_item": "sword",
+            "entity_alive": "goblin"
+          }
+        },
+        {
+          "text": "The gate east of the village is shut, but it opens by hand from this side.",
+          "when": {
+            "gate_closed": "gate"
+          }
+        },
+        {
+          "text": "The gate is open now; he keeps glancing at it and would rather the goblin did not come through.",
+          "when": {
+            "gate_open": "gate",
+            "entity_alive": "goblin"
+          }
+        },
+        {
+          "text": "The goblin is dead. He is grateful and calls the player the hero of the village.",
+          "when": {
+            "entity_defeated": "goblin"
+          }
+        }
+      ]
     },
-    "gate": {"kind": "gate", "pos": [5, 2], "open": false},
+    "gate": {
+      "kind": "gate",
+      "pos": [
+        5,
+        2
+      ],
+      "open": false
+    },
     "goblin": {
       "kind": "monster",
-      "pos": [8, 2],
+      "pos": [
+        8,
+        2
+      ],
       "hp": 5,
       "max_hp": 5,
       "attack": 1,
@@ -45,5 +141,28 @@
       "behavior": "chase",
       "home_zone": "cave"
     }
-  }
+  },
+  "hints": [
+    {
+      "zone": "village",
+      "text": "Faint scratching and muttering come from somewhere beyond the eastern gate.",
+      "when": {
+        "gate_closed": "gate",
+        "entity_alive": "goblin"
+      }
+    },
+    {
+      "zone": "village",
+      "text": "Cold air drifts in through the open gate, carrying a sour animal smell.",
+      "when": {
+        "gate_open": "gate",
+        "entity_alive": "goblin"
+      }
+    },
+    {
+      "zone": "cave",
+      "text": "The cave is damp and dim; water drips somewhere in the dark.",
+      "when": {}
+    }
+  ]
 }

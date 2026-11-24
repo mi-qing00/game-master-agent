@@ -16,9 +16,9 @@ An 11 by 5 tile map with two zones joined by a gate that starts closed.
 
 ```text
 ###########
-#..M.#....#      M  merchant: sells a sword for your bag of gold
-#....G..g.#      G  gate: closed until you open it
-#P...#....#      g  goblin: chases you once you enter the cave
+#..M.#....#      M  Odo the merchant: sells a sword for your bag of gold
+#....G..g.#      G  gate: closed until you open it; you cannot see past it
+#P...#....#      g  goblin: hidden at first; chases you once you enter the cave
 ###########      P  you, starting with 10 HP, attack 1 and a bag of gold
   village  cave
 ```
@@ -28,7 +28,7 @@ Four actions, each a tool the model can choose:
 | Action | Example argument | What it does |
 | --- | --- | --- |
 | `move` | `{"to": "merchant"}` or `{"direction": "east", "steps": 2}` | Engine finds the path and walks up to 4 tiles, stopping next to the target |
-| `interact` | `{"target": "gate"}` | Opens the gate, or talks to the merchant |
+| `interact` | `{"target": "gate"}`, `{"target": "merchant", "say": "what's next?"}` | Opens the gate, or talks to the merchant |
 | `use_item` | `{"item": "gold", "target": "merchant"}`, `{"item": "sword"}` | Trades gold for the sword, or equips it (attack 1 to 3) |
 | `attack` | `{"target": "goblin"}` | d20 roll, 8 or more hits, damage equals your attack |
 
@@ -91,12 +91,33 @@ You stride to the gate and haul it open.
 Each turn takes a few seconds, depending on the model's response time. Quit with `/quit` or Ctrl+C;
 every action is already saved. Running `python cli.py` again resumes from `saves/demo/state.json`.
 
+### Reading the transcript
+
+Every turn is also written to `saves/demo/transcript.md`: the observation the model was given, each
+model call with what was fed to it, its reasoning and raw reply, how the engine responded (legal or
+refused, dice, the goblin's turn, state changes, notices), and the narration. Open it in VS Code's
+Markdown preview (Cmd+Shift+V). To print a single turn in the terminal, or rebuild the file from the
+event log:
+
+```bash
+python scripts/show_log.py --event 3    # print turn 3
+python scripts/show_log.py              # rebuild saves/demo/transcript.md from events.jsonl
+```
+
 ## How the agent works
 
-For each player message the model may call up to three tools. After each call it receives the
-engine's result (including `ok`, a reason code when refused, what the goblin did, and the new state)
-and decides what to do next: another tool, a different approach after a refusal, or narration.
-The model never edits state: illegal or made-up actions are refused by the engine and logged.
+For each player message the model chooses a tool, reads the engine's result (including `ok`, a
+reason code when refused, what the goblin did, the notices shown to the player and the new
+observation) and decides what to do next: another tool, a different approach after a refusal, a
+`decline`, or narration. The model never edits state.
+
+| Engine rule | What it means |
+| --- | --- |
+| Perception | The model only sees what the character has seen. The goblin stays hidden until the gate opens |
+| Modes | Exploration: up to 3 tools per message. Combat: 1 action per message, so the player decides every round. Ended: epilogue, then the session closes |
+| Notices | Plain system lines from the engine (rolls, items, refusals, victory), shown apart from the story |
+| NPC briefings | Talking to the merchant returns his persona, the facts true right now and his current offers; the model voices him |
+| Hidden numbers | Monster health is never shown; the model gets condition words (wounded, badly wounded) and roll quality |
 
 Problem cases the agent handles, each covered by a test in `tests/test_agent.py`:
 
@@ -106,7 +127,8 @@ Problem cases the agent handles, each covered by a test in `tests/test_agent.py`
 | Made-up action or cheating (`set_hp`) | Refused as `unknown_action`; state unchanged |
 | Model narrates something that did not happen | State still reflects only what the engine did |
 | Reply is not valid JSON | Up to two retries with the error shown to the model, then the engine's own words |
-| More than three tool calls | The fourth is refused and the model is told to narrate |
+| Request no tool covers (a potion that does not exist) | The model uses `decline`; logged and shown as a notice |
+| More tool calls than the mode allows | Refused; the model is told to narrate |
 | Network or API failure | Turn ends with a clear message; completed actions are already saved |
 
 ## Run the tests
@@ -115,7 +137,7 @@ Problem cases the agent handles, each covered by a test in `tests/test_agent.py`
 python -m pytest -v
 ```
 
-Takes about 1 second and needs no API key. Expected result: `86 passed`.
+Takes about 1 second and needs no API key. Expected result: `115 passed`.
 
 | Test file | What it proves |
 | --- | --- |
@@ -126,6 +148,10 @@ Takes about 1 second and needs no API key. Expected result: `86 passed`.
 | `test_persistence.py` | Save and resume is exact; a crash during saving cannot corrupt the file |
 | `test_replay.py` | A logged turn re-runs to exactly the same result; a tampered log is detected |
 | `test_agent.py` | The agent loop with a scripted fake model: tool chaining, recovery, cheating, bad JSON, tool limit, API failure |
+| `test_perception.py` | The model never learns about things the character has not seen |
+| `test_modes.py` | Combat allows one action per message; victory ends the game and writes an epilogue |
+| `test_npc_and_notices.py` | NPC facts follow the state; notices report rolls, items and refusals; monster HP stays hidden |
+| `test_transcript.py` | The readable transcript shows inputs, reasoning, replies and engine responses |
 
 ## Scripted demo without the model
 
@@ -153,13 +179,18 @@ gm/behaviors.py        how each monster type decides (chase)
 gm/engine.py           run_tool dispatcher, observe(), Game session, replay_step()
 gm/scene.py            opening scene text built from saved state (no model call)
 gm/storage.py          atomic save, load with version checks, event log
+gm/perception.py       what the character can see and remembers
+gm/modes.py            exploration / combat / ended, and the tool budget for each
+gm/notices.py          player-facing system lines built from state changes
+gm/conditions.py       `when` conditions for NPC facts and atmosphere hints
+gm/transcript.py       the readable per-turn transcript
 gm/config.py           settings from .env (API key, endpoint, model)
 gm/llm.py              Zhipu client, system prompt built from the tool registry, JSON reply parser
 gm/agent.py            the agent loop: up to 3 tool calls per message, then narration
 cli.py                 terminal game showing model decisions and engine results
 gm/migrations.py       upgrades for older schema versions
 schemas/               exported JSON Schema files (regenerate with scripts/export_schemas.py)
-scripts/               scripted playthrough, schema export, Zhipu smoke test
+scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer
 tests/                 pytest suite
 ```
 

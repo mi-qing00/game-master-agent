@@ -1,11 +1,14 @@
-"""Play the game in the terminal, with the agent's decisions shown under each story line.
+"""Play the game in the terminal, with the agent's decisions shown under each line of story.
 
     python cli.py              # resume session "demo", or start it if it does not exist
     python cli.py --new        # delete session "demo" and start over
-    python cli.py --quiet      # story only, hide the model and engine trace
+    python cli.py --quiet      # hide the model and engine trace (notices and story only)
 
 Inside the game: type what you want to do in plain words.
     /state   show the current scene again      /quit   leave (progress is already saved)
+
+Every turn is also written to saves/<session>/transcript.md: what the model was given,
+its reasoning and replies, and how the engine responded.
 """
 
 import argparse
@@ -15,16 +18,15 @@ import sys
 from gm.agent import Agent, TurnOutcome
 from gm.config import Settings
 from gm.llm import NARRATE, ZhipuClient, parse_action
-from gm.storage import SessionFiles, load_world
+from gm.storage import SessionFiles, WorldMismatchError, load_world
+from gm.transcript import transcript_path
 
 USE_COLOR = sys.stdout.isatty()
+DIM, CYAN, GREEN, RED, YELLOW, MAGENTA, BOLD = "2", "36", "32", "31", "33", "35", "1"
 
 
 def paint(text: str, code: str) -> str:
     return f"\033[{code}m{text}\033[0m" if USE_COLOR else text
-
-
-DIM, CYAN, GREEN, RED, YELLOW, BOLD = "2", "36", "32", "31", "33", "1"
 
 
 def print_trace(outcome: TurnOutcome) -> None:
@@ -41,22 +43,28 @@ def print_trace(outcome: TurnOutcome) -> None:
         proposal, _ = parse_action(call["raw"])
         assert proposal is not None
         if call.get("refused"):
-            print(paint(f"  [model {number}] asked for a 4th tool; refused, told to narrate", YELLOW), timing)
+            line = f"  [model {number}] asked for {proposal['action']}, refused: {call['refused']}"
+            print(paint(line, YELLOW), timing)
             continue
         if proposal["action"] == NARRATE:
             print(paint(f"  [model {number}] narrates", CYAN), timing)
             continue
-        print(paint(f"  [model {number}] calls {proposal['action']} {proposal['argument']}", CYAN), timing)
+        print(paint(f"  [model {number}] {proposal['action']} {proposal['argument']}", CYAN), timing)
         step = next(steps)
         result = step.player.result
         if result.ok:
             print(paint(f"  [engine]  LEGAL   {result.message}", GREEN))
         else:
-            print(paint(f"  [engine]  ILLEGAL {result.reason}: {result.message}", RED))
+            print(paint(f"  [engine]  REFUSED {result.reason}: {result.message}", RED))
         for monster in step.monsters:
             print(paint(f"  [{monster.actor}]  {monster.result.message}", YELLOW))
     if outcome.narration_source == "fallback":
-        print(paint("  [agent]   model gave no usable narration; using the engine's own words", YELLOW))
+        print(paint("  [agent]   no usable narration from the model; showing the engine notices instead", YELLOW))
+
+
+def print_notices(outcome: TurnOutcome) -> None:
+    for notice in outcome.notices:
+        print(paint(f"  » {notice.text}", MAGENTA))
 
 
 def main() -> None:
@@ -72,14 +80,26 @@ def main() -> None:
     if args.new and files.folder.exists():
         shutil.rmtree(files.folder)
 
-    agent = Agent(world, files, ZhipuClient(settings), max_tool_calls=settings.max_tool_calls)
-    print(paint(f"Model: {settings.model}   Session: {args.session}   Saves: {files.folder}", DIM))
+    try:
+        agent = Agent(world, files, ZhipuClient(settings), max_tool_calls=settings.max_tool_calls)
+    except WorldMismatchError as exc:
+        sys.exit(f"{exc}\nThis save belongs to an older version of the world. Start over with: python cli.py --new")
+
+    print(paint(f"Model: {settings.model}   Session: {args.session}   Transcript: {transcript_path(files)}", DIM))
     print()
     print(agent.opening_scene())
 
+    if agent.ended:
+        print()
+        print(paint("This adventure has already ended.", BOLD))
+        print(agent.stored_epilogue() or "")
+        print(paint("\nStart a new one with: python cli.py --new", DIM))
+        return
+
     while True:
+        mode = agent.state.mode.value
         try:
-            player_input = input(paint("\n> ", BOLD)).strip()
+            player_input = input(paint(f"\n[{mode}] > ", BOLD)).strip()
         except (EOFError, KeyboardInterrupt):
             print()
             break
@@ -94,15 +114,17 @@ def main() -> None:
         outcome = agent.run_turn(player_input)
         if not args.quiet:
             print_trace(outcome)
+        print_notices(outcome)
         print()
         print(outcome.narration)
 
-        status = agent.game.observe()["status"]
-        if status != "playing":
+        if agent.ended:
+            ending = agent.epilogue()
             print()
-            print(paint("You have won!" if status == "won" else "You have fallen. Start over with --new.", BOLD))
+            print(paint("── Epilogue ──", BOLD))
+            print(ending.narration)
             break
-    print(paint("Progress saved.", DIM))
+    print(paint(f"\nProgress saved. Transcript: {transcript_path(files)}", DIM))
 
 
 if __name__ == "__main__":

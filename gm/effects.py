@@ -6,6 +6,7 @@ in gm/models/world.py, and one handler class registered in EFFECTS.
 
 from gm.grid import adjacent
 from gm.models import PLAYER, GameState, ItemEffectType, NpcDef, NpcState, ReasonCode, Result, World
+from gm.perception import can_reference
 
 
 class EffectHandler:
@@ -32,14 +33,14 @@ class TradeHandler(EffectHandler):
     def check(self, world: World, state: GameState, item: str, target: str | None) -> Result:
         if target is None:
             return Result.fail(ReasonCode.INVALID_ITEM_TARGET, f"Who should receive the {item}?")
-        if target not in state.entities:
-            return Result.fail(ReasonCode.UNKNOWN_TARGET, f"There is no '{target}' here.")
+        if target not in state.entities or not can_reference(state, PLAYER, target):
+            return Result.fail(ReasonCode.UNKNOWN_TARGET, f"You don't know of anyone called '{target}'.")
         if not isinstance(world.entities[target], NpcDef):
-            return Result.fail(ReasonCode.INVALID_ITEM_TARGET, f"{target} will not trade.")
+            return Result.fail(ReasonCode.INVALID_ITEM_TARGET, f"the {target} will not trade.")
         if not adjacent(state.player.pos, state.entities[target].pos):
-            return Result.fail(ReasonCode.TARGET_NOT_ADJACENT, f"{target} is too far away to trade with.")
+            return Result.fail(ReasonCode.TARGET_NOT_ADJACENT, f"the {target} is too far away to trade with.")
         if self._offer(world, state, item, target) is None:
-            return Result.fail(ReasonCode.INVALID_ITEM_TARGET, f"{target} has nothing to sell for {item}.")
+            return Result.fail(ReasonCode.INVALID_ITEM_TARGET, f"the {target} has nothing to sell for {item}.")
         return Result.success("Trade is possible.")
 
     def apply(self, world: World, state: GameState, item: str, target: str | None) -> Result:
@@ -57,7 +58,7 @@ class EquipHandler(EffectHandler):
 
     def check(self, world: World, state: GameState, item: str, target: str | None) -> Result:
         if target not in (None, PLAYER):
-            return Result.fail(ReasonCode.INVALID_ITEM_TARGET, f"{item} is equipped, not used on {target}.")
+            return Result.fail(ReasonCode.INVALID_ITEM_TARGET, f"the {item} is equipped, not used on the {target}.")
         return Result.success("Equip is possible.")
 
     def apply(self, world: World, state: GameState, item: str, target: str | None) -> Result:

@@ -64,6 +64,37 @@
       "title": "GateDef",
       "type": "object"
     },
+    "Hint": {
+      "additionalProperties": false,
+      "description": "Atmosphere the narrator may use, for example a sound behind a closed gate.",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/$defs/When"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only shown when the player is in this zone.",
+          "title": "Zone"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Hint",
+      "type": "object"
+    },
     "ItemDef": {
       "additionalProperties": false,
       "properties": {
@@ -163,13 +194,21 @@
     "NpcDef": {
       "additionalProperties": false,
       "properties": {
-        "dialogue": {
-          "title": "Dialogue",
-          "type": "string"
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/NpcFact"
+          },
+          "title": "Facts",
+          "type": "array"
         },
         "kind": {
           "const": "npc",
           "title": "Kind",
+          "type": "string"
+        },
+        "persona": {
+          "description": "How the NPC talks and what they care about. The model voices them.",
+          "title": "Persona",
           "type": "string"
         },
         "pos": {
@@ -198,9 +237,27 @@
       "required": [
         "kind",
         "pos",
-        "dialogue"
+        "persona"
       ],
       "title": "NpcDef",
+      "type": "object"
+    },
+    "NpcFact": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "description": "Something the NPC knows or feels, true while `when` holds.",
+          "title": "Text",
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/$defs/When"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "NpcFact",
       "type": "object"
     },
     "PlayerStart": {
@@ -309,6 +366,111 @@
       "title": "TradeEffect",
       "type": "object"
     },
+    "When": {
+      "additionalProperties": false,
+      "description": "A condition on the game state. Every field that is set must hold.\n\nUsed to decide which NPC facts and which atmosphere hints are true right\nnow, so authored text never contradicts the state.",
+      "properties": {
+        "entity_alive": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Alive"
+        },
+        "entity_defeated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Defeated"
+        },
+        "gate_closed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gate Closed"
+        },
+        "gate_open": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gate Open"
+        },
+        "npc_has_stock": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for NPC facts: this NPC still sells the item.",
+          "title": "Npc Has Stock"
+        },
+        "player_has_item": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Player Has Item"
+        },
+        "player_knows": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Player Knows"
+        },
+        "player_lacks_item": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Player Lacks Item"
+        }
+      },
+      "title": "When",
+      "type": "object"
+    },
     "Zone": {
       "additionalProperties": false,
       "properties": {
@@ -361,6 +523,13 @@
       },
       "title": "Entities",
       "type": "object"
+    },
+    "hints": {
+      "items": {
+        "$ref": "#/$defs/Hint"
+      },
+      "title": "Hints",
+      "type": "array"
     },
     "items": {
       "additionalProperties": {
