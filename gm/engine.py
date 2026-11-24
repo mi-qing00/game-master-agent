@@ -1,8 +1,8 @@
 """The rules engine: the only code that changes game state.
 
-run_tool   one proposal -> validate, check, apply (on a copy)
-observe    the state as the model sees it: names, distances, directions, no coordinates
-Game       one session: a player action, then each monster's reply
+run_tool     one proposal -> validate, check, apply (on a copy)
+observe      the world as the player's character perceives it: no coordinates, no unseen things
+Game         one session: a player action, then each monster's reply, then knowledge, mode and notices
 replay_step  re-run a logged step and report any difference
 """
 
@@ -11,12 +11,16 @@ from typing import Any
 from pydantic import ValidationError
 
 from gm.behaviors import BEHAVIORS
+from gm.conditions import holds
 from gm.dice import Dice
 from gm.grid import Grid, adjacent, compass
 from gm.models import (
+    DECLINE,
     PLAYER,
+    DeclineArgs,
     GameState,
     GateState,
+    Mode,
     MonsterDef,
     MonsterState,
     NpcDef,
@@ -28,8 +32,17 @@ from gm.models import (
     ToolCall,
     World,
 )
+from gm.modes import compute_mode
+from gm.notices import step_notices
+from gm.perception import monster_condition, refresh_knowledge, visible_entities
 from gm.rules import hp_of, hp_tag, player_attack
 from gm.tools import TOOLS
+
+DECLINE_TEXT = {
+    "impossible": "that is not possible in this world ({request}).",
+    "not_in_world": "there is no such thing here ({request}).",
+    "unclear": "the game master is not sure what you mean ({request}).",
+}
 
 
 def run_tool(
@@ -48,12 +61,14 @@ def run_tool(
 
     hp = hp_of(world, state, actor)
     if hp is not None and hp[0] <= 0:
-        return state, Result.fail(ReasonCode.ACTOR_DEFEATED, f"{actor} has been defeated and cannot act.")
+        return state, Result.fail(ReasonCode.ACTOR_DEFEATED, f"the {actor} has been defeated and cannot act.")
+    if state.mode == Mode.ENDED:
+        return state, Result.fail(ReasonCode.GAME_OVER, "the adventure is over.")
 
     tool = TOOLS.get(proposal.action)
     if tool is None:
         known = ", ".join(TOOLS)
-        return state, Result.fail(ReasonCode.UNKNOWN_ACTION, f"Unknown action '{proposal.action}'. Known: {known}.")
+        return state, Result.fail(ReasonCode.UNKNOWN_ACTION, f"there is no action '{proposal.action}'. Known: {known}.")
 
     args, problem = tool.validate(proposal.argument)
     if args is None:
@@ -77,46 +92,49 @@ def status(world: World, state: GameState) -> str:
 
 
 def observe(world: World, state: GameState) -> dict[str, Any]:
-    """What the model is shown. Deliberately contains no coordinates: the model
-    names targets and the engine does all spatial reasoning."""
+    """What the model is shown: the character's perception, never the whole world.
+
+    No coordinates (the engine does all spatial reasoning), nothing the player
+    has not seen, and no monster HP numbers.
+    """
     grid = Grid(world)
     me = state.player.pos
+    visible = visible_entities(world, state)
     nearby = []
-    for name, entity in state.entities.items():
+    for name in state.player.known:
+        entity = state.entities[name]
         definition = world.entities[name]
-        item: dict[str, Any] = {
-            "name": name,
-            "kind": definition.kind.value,
-            "zone": grid.zone_of(entity.pos) or "doorway",
-            "direction": compass(me, entity.pos),
-            "adjacent": adjacent(me, entity.pos),
-        }
+        item: dict[str, Any] = {"name": name, "kind": definition.kind.value, "visible": name in visible}
+        if not item["visible"]:
+            item["note"] = "out of sight; you saw it earlier"
+            nearby.append(item)
+            continue
+        item["zone"] = grid.zone_of(entity.pos) or "doorway"
+        item["direction"] = compass(me, entity.pos)
+        item["adjacent"] = adjacent(me, entity.pos)
         if item["adjacent"]:
             item["distance"] = 0
         else:
             goals = grid.approach_tiles(state, PLAYER, entity.pos)
             path = grid.shortest_path(state, PLAYER, goals)
-            if path is not None:
-                item["distance"] = len(path)
-            else:
-                item["distance"] = None
-                item["behind_closed_gate"] = (
-                    grid.shortest_path(state, PLAYER, goals, gates_open=True) is not None
-                )
+            item["distance"] = len(path) if path is not None else None
         if isinstance(entity, GateState):
             item["open"] = entity.open
         elif isinstance(entity, MonsterState):
             assert isinstance(definition, MonsterDef)
-            item["hp_tag"] = hp_tag(entity.hp, definition.max_hp).value
+            item["condition"] = monster_condition(entity.hp, definition.max_hp).value
         elif isinstance(entity, NpcState):
             assert isinstance(definition, NpcDef)
-            item["sells"] = {i: p for i, p in definition.sells.items() if i in entity.stock}
+            item["offers"] = {i: p for i, p in definition.sells.items() if i in entity.stock}
         nearby.append(item)
 
+    zone = grid.zone_of(me)
+    hints = [h.text for h in world.hints if (h.zone is None or h.zone == zone) and holds(state, h.when)]
     return {
         "turn": state.turn,
+        "mode": state.mode.value,
         "status": status(world, state),
-        "zone": grid.zone_of(me) or "doorway",
+        "zone": zone or "doorway",
         "hp": state.player.hp,
         "max_hp": state.player.max_hp,
         "hp_tag": hp_tag(state.player.hp, state.player.max_hp).value,
@@ -125,6 +143,7 @@ def observe(world: World, state: GameState) -> dict[str, Any]:
         "equipped": state.player.equipped,
         "zones": list(world.zones),
         "nearby": nearby,
+        "atmosphere": hints,
     }
 
 
@@ -135,16 +154,24 @@ class Game:
         self.world = world
         self.state = state
         self.dice = dice or Dice()
+        # Keep derived bookkeeping consistent with the map (matters for hand-edited states).
+        refresh_knowledge(world, self.state)
+        self.state.mode = compute_mode(world, self.state)
 
     def act(self, proposal: dict[str, Any]) -> Step:
-        """One player tool call. If it is legal, each living monster replies once."""
+        """One player tool call. If it is legal, each living monster replies once.
+        Then knowledge, mode and notices are updated from the result."""
         before = self.state.model_copy(deep=True)
-        state, result = run_tool(self.world, self.state, PLAYER, proposal, self.dice)
+        if isinstance(proposal, dict) and proposal.get("action") == DECLINE:
+            state, result = self.state, self._decline(proposal)
+        else:
+            state, result = run_tool(self.world, self.state, PLAYER, proposal, self.dice)
         player_call = ToolCall(actor=PLAYER, proposal=proposal, result=result, rolls=self.dice.take_rolls())
 
         monster_calls: list[ToolCall] = []
         if result.ok:
             state.turn += 1
+            refresh_knowledge(self.world, state)
             for name, definition in self.world.entities.items():
                 if not isinstance(definition, MonsterDef):
                     continue
@@ -155,14 +182,27 @@ class Game:
                 monster_calls.append(
                     ToolCall(actor=name, proposal=monster_proposal, result=monster_result, rolls=self.dice.take_rolls())
                 )
+            refresh_knowledge(self.world, state)
+            state.mode = compute_mode(self.world, state)
 
         self.state = state
         return Step(
             player=player_call,
             monsters=monster_calls,
+            notices=step_notices(self.world, before, state, player_call, monster_calls),
             state_before=before,
             state_after=state.model_copy(deep=True),
         )
+
+    @staticmethod
+    def _decline(proposal: dict[str, Any]) -> Result:
+        """The model refuses a request no tool covers. Logged like any refusal; changes nothing."""
+        try:
+            args = DeclineArgs.model_validate(proposal.get("argument", {}))
+        except ValidationError as exc:
+            return Result.fail(ReasonCode.MALFORMED_PROPOSAL, f"Bad argument for decline: {exc.errors()[0]['msg']}")
+        text = DECLINE_TEXT[args.reason.value].format(request=args.request)
+        return Result.fail(ReasonCode.DECLINED, text, decline_reason=args.reason.value, request=args.request)
 
     def observe(self) -> dict[str, Any]:
         return observe(self.world, self.state)
@@ -187,6 +227,8 @@ def replay_step(world: World, step: Step) -> list[str]:
         problems.append("monster proposals differ")
     if [c.result for c in again.monsters] != [c.result for c in step.monsters]:
         problems.append("monster results differ")
+    if again.notices != step.notices:
+        problems.append("notices differ")
     if again.state_after != step.state_after:
         problems.append("state_after differs")
     return problems

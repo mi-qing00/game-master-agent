@@ -7,8 +7,9 @@ each reason code the player can trigger.
 
 import pytest
 
-from gm.models import ReasonCode
+from gm.models import ReasonCode, World
 from gm.rules import player_attack
+from gm.storage import new_state
 from tests.conftest import (
     CAVE_SIDE_OF_GATE,
     NEXT_TO_GOBLIN,
@@ -37,6 +38,10 @@ def dead_goblin_adjacent(s):
     move_to(s, "player", NEXT_TO_GOBLIN)
 
 
+def gate_open(s):
+    s.entities["gate"].open = True
+
+
 def player_defeated(s):
     s.player.hp = 0
 
@@ -54,12 +59,16 @@ ILLEGAL_CASES = [
      {"action": "move", "argument": {"direction": "east"}}, ReasonCode.GATE_CLOSED),
     ("boxed-in", boxed_in, {"action": "move", "argument": {"to": "cave"}}, ReasonCode.NO_PATH),
     ("walk-into-wall", None, {"action": "move", "argument": {"direction": "west"}}, ReasonCode.TILE_BLOCKED),
-    ("attack-from-far", None, {"action": "attack", "argument": {"target": "goblin"}}, ReasonCode.TARGET_NOT_ADJACENT),
+    ("attack-unseen-goblin", None, {"action": "attack", "argument": {"target": "goblin"}}, ReasonCode.UNKNOWN_TARGET),
+    ("walk-to-unseen-goblin", None, {"action": "move", "argument": {"to": "goblin"}}, ReasonCode.UNKNOWN_TARGET),
+    ("attack-from-far", gate_open, {"action": "attack", "argument": {"target": "goblin"}}, ReasonCode.TARGET_NOT_ADJACENT),
     ("trade-from-far", None, {"action": "use_item", "argument": {"item": "gold", "target": "merchant"}}, ReasonCode.TARGET_NOT_ADJACENT),
     ("talk-from-far", None, {"action": "interact", "argument": {"target": "merchant"}}, ReasonCode.TARGET_NOT_ADJACENT),
     ("attack-merchant", lambda s: move_to(s, "player", NEXT_TO_MERCHANT),
      {"action": "attack", "argument": {"target": "merchant"}}, ReasonCode.TARGET_NOT_HOSTILE),
-    ("attack-dead-goblin", dead_goblin_adjacent, {"action": "attack", "argument": {"target": "goblin"}}, ReasonCode.TARGET_DEFEATED),
+    ("act-after-victory", dead_goblin_adjacent, {"action": "attack", "argument": {"target": "goblin"}}, ReasonCode.GAME_OVER),
+    ("unknown-decline-reason", None, {"action": "decline", "argument": {"reason": "bored", "request": "x"}}, ReasonCode.MALFORMED_PROPOSAL),
+    ("decline-potion", None, {"action": "decline", "argument": {"reason": "not_in_world", "request": "drink a potion"}}, ReasonCode.DECLINED),
     ("talk-to-goblin", lambda s: move_to(s, "player", NEXT_TO_GOBLIN),
      {"action": "interact", "argument": {"target": "goblin"}}, ReasonCode.NOT_INTERACTABLE),
     ("open-open-gate", open_gate_next_to_it, {"action": "interact", "argument": {"target": "gate"}}, ReasonCode.ALREADY_OPEN),
@@ -75,8 +84,8 @@ ILLEGAL_CASES = [
 def test_illegal_proposal_is_rejected_and_changes_nothing(world, state, setup, proposal, reason):
     if setup:
         setup(state)
-    before = state.model_copy(deep=True)
     game = make_game(world, state, rolls=[20, 20, 20])
+    before = game.state.model_copy(deep=True)  # after the engine has updated knowledge and mode
 
     step = game.act(proposal)
 
@@ -86,10 +95,23 @@ def test_illegal_proposal_is_rejected_and_changes_nothing(world, state, setup, p
     assert step.state_after == step.state_before
     assert step.monsters == [], "monsters must not act after an illegal action"
     assert step.player.rolls == [], "no dice are rolled for an illegal action"
+    assert step.notices and step.notices[0].kind == "refusal", "the player must be told why"
+
+
+def test_attacking_a_defeated_monster_is_refused(world_data):
+    """Needs a second monster, otherwise the game is already over."""
+    world_data["entities"]["rat"] = {**world_data["entities"]["goblin"], "pos": [9, 3]}
+    world = World.model_validate(world_data)
+    state = new_state(world, "test")
+    state.entities["rat"].hp = 0
+    move_to(state, "player", (9, 2))
+    game = make_game(world, state)
+    step = game.act({"action": "attack", "argument": {"target": "rat"}})
+    assert step.player.result.reason == ReasonCode.TARGET_DEFEATED
 
 
 def test_every_player_reason_code_has_a_case():
-    covered = {case[3] for case in ILLEGAL_CASES}
+    covered = {case[3] for case in ILLEGAL_CASES} | {ReasonCode.TARGET_DEFEATED}
     assert covered == set(ReasonCode)
 
 
@@ -129,10 +151,13 @@ def test_interacting_with_gate_opens_it(world, state):
     assert game.act({"action": "move", "argument": {"to": "cave"}}).player.result.ok
 
 
-def test_talking_to_merchant_returns_dialogue_and_changes_only_the_turn(world, state):
+def test_talking_to_merchant_returns_briefing_and_changes_only_the_turn(world, state):
     move_to(state, "player", NEXT_TO_MERCHANT)
-    step = make_game(world, state).act({"action": "interact", "argument": {"target": "merchant"}})
-    assert "sword" in step.player.result.data["dialogue"]
+    step = make_game(world, state).act({"action": "interact", "argument": {"target": "merchant", "say": "hello"}})
+    data = step.player.result.data
+    assert data["player_said"] == "hello"
+    assert data["offers"] == {"sword": "gold"}
+    assert any("trade his sword" in fact for fact in data["facts"])
     after = step.state_after.model_copy(deep=True)
     after.turn = step.state_before.turn
     assert after == step.state_before

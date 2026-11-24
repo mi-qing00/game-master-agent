@@ -35,6 +35,16 @@
       "title": "GateState",
       "type": "object"
     },
+    "Mode": {
+      "description": "Which rules of play apply right now. The engine decides; the agent obeys.",
+      "enum": [
+        "exploration",
+        "combat",
+        "ended"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
     "MonsterState": {
       "additionalProperties": false,
       "properties": {
@@ -140,6 +150,14 @@
           "title": "Inventory",
           "type": "array"
         },
+        "known": {
+          "description": "Entities the player has seen. Only these are shown to the model or can be targeted.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Known",
+          "type": "array"
+        },
         "max_hp": {
           "exclusiveMinimum": 0,
           "title": "Max Hp",
@@ -196,6 +214,10 @@
       },
       "title": "Entities",
       "type": "object"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode",
+      "default": "exploration"
     },
     "player": {
       "$ref": "#/$defs/PlayerState"

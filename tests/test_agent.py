@@ -31,10 +31,13 @@ class FakeLLM:
         if not self.replies:
             raise AssertionError("the agent asked the model more times than the test scripted")
         item = self.replies.pop(0)
+        reasoning = None
+        if isinstance(item, tuple):  # (reply, reasoning) to imitate GLM's reasoning_content
+            item, reasoning = item
         if isinstance(item, Exception):
             raise item
         text = item if isinstance(item, str) else json.dumps(item)
-        return ModelReply(text=text, latency_ms=1, prompt_tokens=10, completion_tokens=5)
+        return ModelReply(text=text, reasoning=reasoning, latency_ms=1, prompt_tokens=10, completion_tokens=5)
 
 
 def call(action: str, **argument) -> dict:
@@ -135,7 +138,7 @@ def test_tool_limit_is_enforced(world, tmp_path):
     agent, llm = make_agent(world, tmp_path, moves + [narrate("You pace back and forth.")])
     outcome = agent.run_turn("pace around")
     assert len(outcome.event.steps) == 3
-    assert outcome.trace[3].get("refused") == "tool limit reached"
+    assert outcome.trace[3].get("refused") == "over budget in exploration mode"
     assert "TOOL LIMIT" in llm.seen[-1][-1]["content"]
     assert outcome.narration == "You pace back and forth."
 

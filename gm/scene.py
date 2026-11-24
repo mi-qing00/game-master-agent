@@ -1,7 +1,8 @@
-"""Step 0: the opening scene text, built from saved state by a template.
+"""Step 0 and the epilogue fallback: text built from state by templates, no model call.
 
-No model call. Because this text comes straight from state.json, showing it
-after a restart proves the game resumed from disk, not from model memory.
+Because the opening text comes straight from state.json, showing it after a
+restart proves the game resumed from disk, not from model memory. It uses the
+same observation the model gets, so it never reveals anything unseen.
 """
 
 from typing import Any
@@ -9,10 +10,12 @@ from typing import Any
 
 def _describe_entity(item: dict[str, Any]) -> str:
     name, kind = item["name"], item["kind"]
+    if not item["visible"]:
+        return f"- the {name}: out of sight, but you know it is there."
     if kind == "gate":
         label = f"the {name} ({'open' if item['open'] else 'closed'})"
     elif kind == "monster":
-        label = f"the {name} ({item['hp_tag']})"
+        label = f"the {name} ({item['condition']})"
     else:
         label = f"the {name}"
 
@@ -21,14 +24,12 @@ def _describe_entity(item: dict[str, Any]) -> str:
     elif item["distance"] is not None:
         steps = item["distance"]
         where = f"{steps} step{'' if steps == 1 else 's'} to the {item['direction']}"
-    elif item.get("behind_closed_gate"):
-        where = f"somewhere to the {item['direction']}, beyond the closed gate"
     else:
         where = f"to the {item['direction']}, out of reach"
 
     extra = ""
-    if kind == "npc" and item.get("sells"):
-        goods = ", ".join(f"{i} for {p}" for i, p in item["sells"].items())
+    if kind == "npc" and item.get("offers"):
+        goods = ", ".join(f"{i} for {p}" for i, p in item["offers"].items())
         extra = f", selling {goods}"
     return f"- {label}: {where}{extra}."
 
@@ -41,11 +42,12 @@ def describe_scene(observation: dict[str, Any], resumed: bool | None = None) -> 
     equipped = o["equipped"] or "nothing"
     lines = [
         *([opening] if opening else []),
-        f"Turn {o['turn']}. You are in the {o['zone']}.",
+        f"Turn {o['turn']}. You are in the {o['zone']}." + (" You are in combat." if o["mode"] == "combat" else ""),
         f"Health {o['hp']}/{o['max_hp']} ({o['hp_tag']}). Attack {o['attack']}.",
         f"You carry: {carry}. Equipped: {equipped}.",
         "Around you:",
         *(_describe_entity(item) for item in o["nearby"]),
+        *o.get("atmosphere", []),
     ]
     if o["status"] == "won":
         lines.append("Every monster has fallen. You have won.")

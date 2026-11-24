@@ -31,13 +31,47 @@ class ItemDef(StrictModel):
     description: str = ""
 
 
+# ---------------------------------------------------------------- conditions
+
+
+class When(StrictModel):
+    """A condition on the game state. Every field that is set must hold.
+
+    Used to decide which NPC facts and which atmosphere hints are true right
+    now, so authored text never contradicts the state.
+    """
+
+    player_has_item: str | None = None
+    player_lacks_item: str | None = None
+    npc_has_stock: str | None = Field(default=None, description="Only for NPC facts: this NPC still sells the item.")
+    entity_alive: str | None = None
+    entity_defeated: str | None = None
+    gate_open: str | None = None
+    gate_closed: str | None = None
+    player_knows: str | None = None
+
+
+class NpcFact(StrictModel):
+    text: str = Field(description="Something the NPC knows or feels, true while `when` holds.")
+    when: When = Field(default_factory=When)
+
+
+class Hint(StrictModel):
+    """Atmosphere the narrator may use, for example a sound behind a closed gate."""
+
+    zone: str | None = Field(default=None, description="Only shown when the player is in this zone.")
+    text: str
+    when: When = Field(default_factory=When)
+
+
 # ---------------------------------------------------------------- entities
 
 
 class NpcDef(StrictModel):
     kind: Literal[EntityKind.NPC]
     pos: Pos
-    dialogue: str
+    persona: str = Field(description="How the NPC talks and what they care about. The model voices them.")
+    facts: list[NpcFact] = Field(default_factory=list)
     sells: dict[str, str] = Field(
         default_factory=dict,
         description="Item sold -> item accepted as payment.",
@@ -96,6 +130,7 @@ class World(StrictModel):
     player_start: PlayerStart
     items: dict[str, ItemDef]
     entities: dict[str, EntityDef]
+    hints: list[Hint] = Field(default_factory=list)
 
     # Cross-field checks. Each error names the exact field that is wrong.
     @model_validator(mode="after")
@@ -137,12 +172,29 @@ class World(StrictModel):
                 for sold, price in entity.sells.items():
                     if sold not in self.items or price not in self.items:
                         raise ValueError(f"entities.{name}.sells names an unknown item")
+            if isinstance(entity, NpcDef):
+                for number, fact in enumerate(entity.facts):
+                    self._check_when(fact.when, f"entities.{name}.facts[{number}].when")
             if isinstance(entity, MonsterDef):
                 if entity.home_zone not in self.zones:
                     raise ValueError(f"entities.{name}.home_zone {entity.home_zone!r} is not a zone")
                 if entity.hp > entity.max_hp:
                     raise ValueError(f"entities.{name}.hp is above max_hp")
+        for number, hint in enumerate(self.hints):
+            if hint.zone is not None and hint.zone not in self.zones:
+                raise ValueError(f"hints[{number}].zone {hint.zone!r} is not a zone")
+            self._check_when(hint.when, f"hints[{number}].when")
         return self
+
+    def _check_when(self, when: "When", where: str) -> None:
+        for field_name in ("player_has_item", "player_lacks_item", "npc_has_stock"):
+            value = getattr(when, field_name)
+            if value is not None and value not in self.items:
+                raise ValueError(f"{where}.{field_name} names unknown item {value!r}")
+        for field_name in ("entity_alive", "entity_defeated", "gate_open", "gate_closed", "player_knows"):
+            value = getattr(when, field_name)
+            if value is not None and value not in self.entities:
+                raise ValueError(f"{where}.{field_name} names unknown entity {value!r}")
 
     @property
     def width(self) -> int:

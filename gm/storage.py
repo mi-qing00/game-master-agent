@@ -24,6 +24,8 @@ from gm.models import (
     PlayerState,
     World,
 )
+from gm.modes import compute_mode
+from gm.perception import refresh_knowledge
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_WORLD = PROJECT_ROOT / "data" / "world.json"
@@ -55,7 +57,7 @@ def new_state(world: World, session_id: str) -> GameState:
             entities[name] = GateState(kind=d.kind, pos=d.pos, open=d.open)
         elif isinstance(d, MonsterDef):
             entities[name] = MonsterState(kind=d.kind, pos=d.pos, hp=d.hp)
-    return GameState(
+    state = GameState(
         schema_version=SCHEMA_VERSION,
         world_id=world.world_id,
         world_version=world.world_version,
@@ -70,6 +72,9 @@ def new_state(world: World, session_id: str) -> GameState:
         ),
         entities=entities,
     )
+    refresh_knowledge(world, state)
+    state.mode = compute_mode(world, state)
+    return state
 
 
 def load_state(path: Path, world: World) -> GameState:
@@ -94,6 +99,9 @@ def check_state_matches_world(state: GameState, world: World, label: str = "stat
         definition = world.entities.get(name)
         if definition is not None and definition.kind != entity.kind:
             problems.append(f"entities.{name} is a {entity.kind}, but the world says {definition.kind}")
+    for name in state.player.known:
+        if name not in world.entities:
+            problems.append(f"player.known has unknown entity {name!r}")
     for item in state.player.inventory:
         if item not in world.items:
             problems.append(f"player.inventory has unknown item {item!r}")

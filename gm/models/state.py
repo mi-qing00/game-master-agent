@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Union
 from pydantic import Field
 
 from gm.models.base import Pos, StrictModel
-from gm.models.enums import EntityKind
+from gm.models.enums import EntityKind, Mode
 
 
 class PlayerState(StrictModel):
@@ -15,6 +15,10 @@ class PlayerState(StrictModel):
     base_attack: int = Field(ge=0)
     inventory: list[str] = Field(default_factory=list)
     equipped: str | None = None
+    known: list[str] = Field(
+        default_factory=list,
+        description="Entities the player has seen. Only these are shown to the model or can be targeted.",
+    )
 
 
 class NpcState(StrictModel):
@@ -44,5 +48,6 @@ class GameState(StrictModel):
     world_version: int
     session_id: str
     turn: int = Field(ge=0, description="Number of legal player actions so far.")
+    mode: Mode = Mode.EXPLORATION
     player: PlayerState
     entities: dict[str, EntityState]

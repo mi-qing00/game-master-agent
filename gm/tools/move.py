@@ -4,6 +4,7 @@ from gm.dice import Dice
 from gm.grid import Grid, actor_pos, adjacent
 from gm.models import PLAYER, GameState, MonsterDef, MoveArgs, Pos, ReasonCode, Result, World
 from gm.models.enums import DIRECTION_DELTAS
+from gm.perception import can_reference
 from gm.rules import speed_of
 from gm.tools.base import Tool
 
@@ -45,8 +46,8 @@ class MoveTool(Tool):
             if not path:
                 nxt = (start[0] + dx, start[1] + dy)
                 if grid.closed_gate_at(state, nxt):
-                    return Result.fail(ReasonCode.GATE_CLOSED, f"The gate to the {args.direction} is closed.")
-                return Result.fail(ReasonCode.TILE_BLOCKED, f"Something blocks the way {args.direction}.")
+                    return Result.fail(ReasonCode.GATE_CLOSED, f"the gate to the {args.direction} is closed.")
+                return Result.fail(ReasonCode.TILE_BLOCKED, f"something blocks the way {args.direction}.")
             return Plan(path=path, arrived=len(path) == wanted)
 
         target = args.to
@@ -56,7 +57,7 @@ class MoveTool(Tool):
             goals = grid.approach_tiles(state, actor, target_pos)
             if adjacent(start, target_pos):
                 return Plan(path=[], arrived=True)
-        elif target in state.entities and target != actor:
+        elif target in state.entities and target != actor and can_reference(state, actor, target):
             target_pos = state.entities[target].pos
             if adjacent(start, target_pos):
                 return Plan(path=[], arrived=True)
@@ -66,13 +67,13 @@ class MoveTool(Tool):
                 return Plan(path=[], arrived=True)
             goals = set(grid.zone_tiles(target))
         else:
-            return Result.fail(ReasonCode.UNKNOWN_TARGET, f"There is no '{target}' to move towards.")
+            return Result.fail(ReasonCode.UNKNOWN_TARGET, f"You don't know of any '{target}' to move towards.")
 
         path = grid.shortest_path(state, actor, goals, zone=zone_limit)
         if path is None:
             if grid.shortest_path(state, actor, goals, gates_open=True, zone=zone_limit) is not None:
-                return Result.fail(ReasonCode.GATE_CLOSED, f"The way to {target} is shut by a closed gate.")
-            return Result.fail(ReasonCode.NO_PATH, f"There is no way to reach {target}.")
+                return Result.fail(ReasonCode.GATE_CLOSED, f"the way to the {target} is shut by a closed gate.")
+            return Result.fail(ReasonCode.NO_PATH, f"there is no way to reach the {target}.")
         return Plan(path=path[:speed], arrived=len(path) <= speed)
 
     def check(self, world: World, state: GameState, actor: str, args: MoveArgs) -> Result:

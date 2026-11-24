@@ -33,6 +33,8 @@ class ReasonCode(StrEnum):
     ITEM_NOT_IN_INVENTORY = "item_not_in_inventory"
     INVALID_ITEM_TARGET = "invalid_item_target"
     ACTOR_DEFEATED = "actor_defeated"
+    GAME_OVER = "game_over"
+    DECLINED = "declined"
 
 
 class EntityKind(StrEnum):
@@ -62,6 +64,42 @@ class Direction(StrEnum):
     WEST = "west"
 
 
+class Mode(StrEnum):
+    """Which rules of play apply right now. The engine decides; the agent obeys."""
+
+    EXPLORATION = "exploration"  # up to 3 tool calls per player message
+    COMBAT = "combat"            # one action per player message, so every round is the player's choice
+    ENDED = "ended"              # victory or defeat: epilogue, then the session ends
+
+
+class NoticeKind(StrEnum):
+    """Categories of player-facing system messages, shown apart from the narration."""
+
+    REFUSAL = "refusal"
+    DISCOVERY = "discovery"
+    ITEM = "item"
+    COMBAT = "combat"
+    WORLD = "world"
+    MODE = "mode"
+
+
+class DeclineReason(StrEnum):
+    """Why the model refused a request that no tool covers."""
+
+    IMPOSSIBLE = "impossible"      # the rules do not allow it (raise my attack to 100)
+    NOT_IN_WORLD = "not_in_world"  # the thing does not exist here (a power potion)
+    UNCLEAR = "unclear"            # the game master cannot tell what the player wants
+
+
+class Condition(StrEnum):
+    """How hurt a monster looks. Monster HP numbers are hidden, as in tabletop play."""
+
+    UNHURT = "unhurt"
+    WOUNDED = "wounded"
+    BADLY_WOUNDED = "badly wounded"
+    DEFEATED = "defeated"
+
+
 class HpTag(StrEnum):
     HEALTHY = "Healthy"
     BLOODIED = "Bloodied"
@@ -70,6 +108,9 @@ class HpTag(StrEnum):
 
 PLAYER = "player"
 """Actor name used for the player in tool calls and event logs."""
+
+DECLINE = "decline"
+"""Pseudo-action the model uses to refuse a request no tool covers. Handled by the engine, not a tool."""
 
 DIRECTION_DELTAS: dict[Direction, tuple[int, int]] = {
     Direction.NORTH: (0, -1),
