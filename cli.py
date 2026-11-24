@@ -12,6 +12,7 @@ its reasoning and replies, and how the engine responded.
 """
 
 import argparse
+import json
 import shutil
 import sys
 
@@ -53,9 +54,10 @@ def print_trace(outcome: TurnOutcome) -> None:
             print(paint(f"  [planner]  wanted {proposal['action']}, refused: {call['refused']}", YELLOW), timing)
             continue
         if proposal["action"] in (DONE, NARRATE):
-            print(paint("  [planner]  done", CYAN), timing)
+            print(paint(f"  [planner]  done{_intent(call['raw'])}", CYAN), timing)
             continue
-        print(paint(f"  [planner]  {proposal['action']} {proposal['argument']}", CYAN), timing)
+        intent = _intent(call["raw"])
+        print(paint(f"  [planner]  {proposal['action']} {proposal['argument']}{intent}", CYAN), timing)
         step = next(steps)
         result = step.player.result
         if result.ok:
@@ -66,6 +68,14 @@ def print_trace(outcome: TurnOutcome) -> None:
             print(paint(f"  [{monster.actor}]   {monster.result.message}", YELLOW))
     if outcome.narration_source == "fallback":
         print(paint("  [agent]    no usable narration; showing the engine's own words", YELLOW))
+
+
+def _intent(raw: str) -> str:
+    try:
+        intent = json.loads(raw).get("intent")
+    except (json.JSONDecodeError, AttributeError):
+        return ""
+    return f"   ({intent})" if intent else ""
 
 
 def print_notices(outcome: TurnOutcome) -> None:

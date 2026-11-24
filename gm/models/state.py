@@ -66,6 +66,9 @@ class GameState(StrictModel):
     session_id: str
     turn: int = Field(ge=0, description="Number of legal player actions so far.")
     mode: Mode = Mode.EXPLORATION
+    talking_to: str | None = Field(
+        default=None, description="The NPC the player is in conversation with. Set by talking, cleared by leaving."
+    )
     player: PlayerState
     entities: dict[str, EntityState]
     journal: list[JournalEntry] = Field(default_factory=list)

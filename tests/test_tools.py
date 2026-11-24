@@ -159,9 +159,9 @@ def test_talking_to_merchant_returns_briefing_and_changes_only_memory(world, sta
     assert data["briefing"]["offers"] == {"sword": "gold"}
     assert data["briefing"]["first_meeting"] is True
     after = step.state_after.model_copy(deep=True)
-    after.turn, after.journal = step.state_before.turn, []
+    after.turn, after.journal, after.talking_to = step.state_before.turn, [], None
     after.entities["merchant"].memory = []
-    assert after == step.state_before, "talking only adds to memories and the journal"
+    assert after == step.state_before, "talking only adds to memories, the journal and the conversation focus"
 
 
 def test_attack_hit_uses_derived_attack(world, state):

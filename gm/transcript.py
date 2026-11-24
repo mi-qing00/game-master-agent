@@ -164,6 +164,12 @@ def _call_title(call: dict[str, Any], number: int, proposal: dict[str, Any] | No
         else:
             decision = "?"
         title += f" · {decision}"
+        try:
+            intent = json.loads(call.get("raw", "")).get("intent")
+        except (json.JSONDecodeError, AttributeError):
+            intent = None
+        if intent:
+            title += f" · intent *{intent}*"
     timing = f"{call.get('latency_ms', 0):,} ms"
     if call.get("prompt_tokens") is not None:
         timing += f" · {call['prompt_tokens']:,} in / {call.get('completion_tokens') or 0:,} out"

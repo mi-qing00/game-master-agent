@@ -108,3 +108,17 @@ def test_combat_begins_is_announced_before_the_first_blow(world, state):
     texts = [n.text for n in step.notices]
     assert texts[0] == "Combat begins. One action per turn."
     assert texts[1].startswith("The goblin attacks you")
+
+
+def test_conversation_focus_starts_with_talking_and_ends_when_walking_away(world, state):
+    from gm.engine import observe
+
+    move_to(state, "player", NEXT_TO_MERCHANT)
+    game = make_game(world, state)
+    game.act({"action": "interact", "argument": {"target": "merchant", "say": "hello"}})
+    assert game.state.talking_to == "merchant"
+    assert observe(world, game.state)["talking_to"] == "merchant"
+    game.act({"action": "use_item", "argument": {"item": "gold", "target": "merchant"}})
+    assert game.state.talking_to == "merchant", "trading with him keeps the conversation going"
+    game.act({"action": "move", "argument": {"to": "gate"}})
+    assert game.state.talking_to is None

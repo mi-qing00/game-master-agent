@@ -302,6 +302,19 @@
       "title": "Session Id",
       "type": "string"
     },
+    "talking_to": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The NPC the player is in conversation with. Set by talking, cleared by leaving.",
+      "title": "Talking To"
+    },
     "turn": {
       "description": "Number of legal player actions so far.",
       "minimum": 0,

@@ -145,6 +145,7 @@ def observe(world: World, state: GameState) -> dict[str, Any]:
         "hp_tag": hp_tag(state.player.hp, state.player.max_hp).value,
         "attack": player_attack(world, state),
         "wielding": state.player.equipped or "bare hands",
+        "talking_to": state.talking_to,
         "inventory": list(state.player.inventory),
         "equipped": state.player.equipped,
         "zones": list(world.zones),
@@ -190,6 +191,7 @@ class Game:
                 )
             refresh_knowledge(self.world, state)
             state.mode = compute_mode(self.world, state)
+            self._update_focus(state, player_call)
 
         notices = step_notices(self.world, before, state, player_call, monster_calls)
         events = [e for call in [player_call, *monster_calls] for e in events_from_call(self.world, state, call)]
@@ -205,6 +207,15 @@ class Game:
             state_before=before,
             state_after=state.model_copy(deep=True),
         )
+
+    def _update_focus(self, state: GameState, call: ToolCall) -> None:
+        """Talking to an NPC starts a conversation; walking away or fighting ends it."""
+        if call.proposal.get("action") == "interact" and "briefing" in call.result.data:
+            state.talking_to = call.result.data["target"]
+        elif state.talking_to is not None:
+            partner = state.entities[state.talking_to]
+            if state.mode != Mode.EXPLORATION or not adjacent(state.player.pos, partner.pos):
+                state.talking_to = None
 
     def record_speech(self, npc: str, line: str, fact_ids: list[str]) -> None:
         """Store an NPC's spoken line in its memory and the journal; mark shared facts as told."""

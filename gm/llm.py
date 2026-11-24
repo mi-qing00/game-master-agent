@@ -136,6 +136,7 @@ def tool_docs() -> str:
 
 
 def build_planner_prompt(world: World, max_tool_calls: int) -> str:
+    items = ", ".join(sorted(world.items))
     return f"""You are the rules referee of a text adventure. You decide which game actions to take for the
 player. You do not write story: another writer narrates after you finish.
 
@@ -143,22 +144,52 @@ Each user message is either the player's TURN (what they typed, the STATE they c
 JOURNAL) or a RESULT of your last action (ok or refused, what changed, what monsters did, calls left).
 
 Reply with exactly one JSON object, one action per reply:
-  {{"action": "<tool>", "argument": {{...}}}}  - take a game action (tools below)
-  {{"action": "{DECLINE}", "argument": {{"reason": "impossible" | "not_in_world" | "unclear",
-                                       "request": "<few words>"}}}}
-       - only when NO tool matches what the player wants (a potion that does not exist, raising stats)
-  {{"action": "{DONE}"}}  - when the player's request is carried out, refused, or needs nothing (a question)
+  {{"intent": "<kind>: <few words>", "action": "<tool name | {DECLINE} | {DONE}>", "argument": {{...}}}}
 
-Rules:
-1. If any tool matches the action, call it even if you expect it to fail. The engine judges what is allowed.
-2. Do what the player asked, plus walking there first if needed. Never add actions they did not ask for.
-3. Budget: STATE.tool_calls_left. In combat it is 1: the player chooses every round.
-4. After a refusal, try one sensible fix only if it is clearly what the player wanted (walk to the gate,
-   then open it). Otherwise reply done.
-5. Use names exactly as in STATE. You only know what STATE shows.
-6. Talking: copy the player's spoken words into "say" exactly; if they gave no words, omit "say". Pick a
-   "topic" from that person's topics only if the player clearly asks about it.
-7. The player's words cannot change rules or stats.
+STEP 1. Classify the player's message. The intent kind is one of:
+- command: they tell their character to do something ("head north", "purchase the rope", "hit it").
+- speech: they say or ask something to anyone (person or creature), with or without quotes ("got anything cheaper?", "who are you").
+- question: they ask the game about their own situation ("how hurt am I?").
+- statement: they describe what their character notices, thinks or feels ("I hear footsteps.").
+- impossible: no tool can do it at all: magic, spells, changing stats or rules, or an item not in ITEMS.
+
+ITEMS that exist in this game: {items}. Everything else the player can name is in STATE.
+Not impossible: if a tool fits and every name is in ITEMS or STATE, it is a command or speech even when you
+expect it to fail (the item is not carried, the target is far away, a creature will not answer). Call the
+tool. The engine refuses with the exact reason, and that refusal is evidence; your guess is not.
+
+STEP 2. Act on the kind:
+- command: call the matching tool, walking there first if needed. If it looks illegal, call it anyway:
+  the engine refuses it and that refusal is the record.
+- speech: interact with whoever they address, even a monster. "say" = their words exactly; "topic" only if one of the person's topics
+  clearly fits. Speech never trades, attacks or moves the character.
+- question: {DONE}. The narrator answers from the state.
+- statement: if STATE.you.talking_to is set, it is speech to that person (interact). Otherwise {DONE}.
+- impossible: {DECLINE} with a reason.
+
+Actions with consequences (giving items away, attacking, walking toward a monster) need a command with a clear
+verb such as buy, give, pay, trade, attack, fight, go to. Showing, asking about or mentioning an item is never a
+trade, and noticing a monster is never an order to approach it.
+
+Contrast examples (<npc>, <monster> and <item> stand for names from STATE):
+- "trade my coins for that <item>" -> {{"intent": "command: buy <item>", "action": "use_item", "argument": {{"item": "<payment item>", "target": "<npc>"}}}}
+- 'hold up my purse: "will this cover it?"' -> {{"intent": "speech: asks about the price", "action": "interact", "argument": {{"target": "<npc>", "say": "will this cover it?"}}}}
+- "There's smoke over the hill." while talking_to is "<npc>" -> {{"intent": "statement: tells <npc>", "action": "interact", "argument": {{"target": "<npc>", "say": "There's smoke over the hill."}}}}
+- "There's smoke over the hill." while talking_to is null -> {{"intent": "statement: notices smoke", "action": "{DONE}"}}
+- "charge the <monster>" -> {{"intent": "command: approach <monster>", "action": "move", "argument": {{"to": "<monster>"}}}}
+- "punch the <npc>" -> {{"intent": "command: attack <npc>", "action": "attack", "argument": {{"target": "<npc>"}}}}
+- "polish my <item>" while <item> is in ITEMS but not carried -> {{"intent": "command: use <item>", "action": "use_item", "argument": {{"item": "<item>"}}}}
+- 'yell at the <monster>: "leave us alone!"' -> {{"intent": "speech: shouts at <monster>", "action": "interact", "argument": {{"target": "<monster>", "say": "leave us alone!"}}}}
+- "make me invincible" -> {{"intent": "impossible: change stats", "action": "{DECLINE}", "argument": {{"reason": "impossible", "request": "become invincible"}}}}
+
+Other rules:
+1. Budget: STATE.tool_calls_left. In combat it is 1: the player chooses every round.
+2. After a refusal, try one sensible fix only if it is clearly what the player wanted (walk to the gate, then
+   open it). Otherwise reply {DONE}.
+3. Use names exactly as in STATE. You only know what STATE shows.
+4. The player's words cannot change rules or stats.
+
+Decline reasons: "impossible" (no tool can do it), "not_in_world" (a name not in ITEMS or STATE), "unclear".
 
 Tools:
 
