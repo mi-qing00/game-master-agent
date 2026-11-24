@@ -287,7 +287,8 @@
         "item",
         "combat",
         "world",
-        "mode"
+        "mode",
+        "tip"
       ],
       "title": "NoticeKind",
       "type": "string"

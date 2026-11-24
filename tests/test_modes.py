@@ -31,12 +31,12 @@ def test_combat_allows_one_action_per_message(world, tmp_path):
     def prepare(s):
         s.entities["gate"].open = True
         move_to(s, "player", NEXT_TO_GOBLIN)
-    agent = make(world, tmp_path, [call("attack", target="goblin"), call("attack", target="goblin"),
-                                   done(), "You trade blows."], prepare, rolls=[1, 1])
+    agent = make(world, tmp_path, [call("attack", target="goblin"), "You trade blows."], prepare, rolls=[1, 1])
     assert agent.state.mode == "combat"
     outcome = agent.run_turn("attack the goblin")
     assert len(outcome.event.steps) == 1
-    assert outcome.trace[1]["refused"] == "over budget in combat mode"
+    assert [c["role"] for c in outcome.trace] == ["planner", "narrator"], "no extra 'done' call"
+    assert outcome.trace[0]["budget_used"] is True
     assert outcome.narration == "You trade blows."
 
 
@@ -44,10 +44,11 @@ def test_budget_drops_when_combat_starts_mid_message(world, tmp_path):
     def prepare(s):
         s.entities["gate"].open = True
         move_to(s, "player", VILLAGE_SIDE_OF_GATE)
-    agent = make(world, tmp_path, [call("move", to="cave"), call("attack", target="goblin"), done(), "In."], prepare)
+    agent = make(world, tmp_path, [call("move", to="cave"), "In."], prepare)
     outcome = agent.run_turn("charge in and attack")
     assert [s.player.proposal["action"] for s in outcome.event.steps] == ["move"]
-    assert outcome.trace[1]["refused"] == "over budget in combat mode"
+    assert outcome.trace[0]["budget_used"] is True, "combat started, so the budget fell to 1 and was used"
+    assert outcome.narration == "In."
 
 
 def test_victory_ends_the_game_and_writes_an_epilogue(world, tmp_path):
@@ -55,7 +56,7 @@ def test_victory_ends_the_game_and_writes_an_epilogue(world, tmp_path):
         armed(s)
         s.entities["goblin"].hp = 2
         move_to(s, "player", NEXT_TO_GOBLIN)
-    agent = make(world, tmp_path, [call("attack", target="goblin"), done(), "The goblin falls.",
+    agent = make(world, tmp_path, [call("attack", target="goblin"), "The goblin falls.",
                                    "The village cheers your name."], prepare, rolls=[20])
     outcome = agent.run_turn("strike")
     assert agent.ended
@@ -73,7 +74,7 @@ def test_epilogue_survives_a_model_failure(world, tmp_path):
         armed(s)
         s.entities["goblin"].hp = 1
         move_to(s, "player", NEXT_TO_GOBLIN)
-    agent = make(world, tmp_path, [call("attack", target="goblin"), done(), "Down it goes.", ConnectionError("down")],
+    agent = make(world, tmp_path, [call("attack", target="goblin"), "Down it goes.", ConnectionError("down")],
                  prepare, rolls=[20])
     agent.run_turn("strike")
     ending = agent.epilogue()

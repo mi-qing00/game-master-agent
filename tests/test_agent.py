@@ -116,21 +116,14 @@ def test_question_needs_no_tool(world, tmp_path):
     assert agent.state == before
 
 
-def test_tool_limit_is_enforced(world, tmp_path):
+def test_planner_is_not_asked_again_after_the_last_action(world, tmp_path):
     moves = [call("move", direction="north", steps=1), call("move", direction="south", steps=1)] * 2
-    agent, llm = make_agent(world, tmp_path, moves + [done(), "You pace back and forth."])
+    agent, llm = make_agent(world, tmp_path, moves[:3] + ["You pace back and forth."])
     outcome = agent.run_turn("pace around")
     assert len(outcome.event.steps) == 3
-    assert outcome.trace[3]["refused"] == "over budget in exploration mode"
-    assert "LIMIT" in llm.messages_for("planner")[-1][-1]["content"]
-
-
-def test_planner_that_ignores_the_limit_is_cut_off(world, tmp_path):
-    moves = [call("move", direction="north", steps=1), call("move", direction="south", steps=1)] * 3
-    agent, _ = make_agent(world, tmp_path, moves[:5] + ["You pace."])
-    outcome = agent.run_turn("pace around forever")
-    assert len(outcome.event.steps) == 3
-    assert outcome.narration == "You pace."
+    assert len(llm.messages_for("planner")) == 3, "a fourth call could only answer 'done'"
+    assert outcome.trace[2]["budget_used"] is True
+    assert outcome.narration == "You pace back and forth."
 
 
 def test_bad_json_is_retried(world, tmp_path):

@@ -12,7 +12,6 @@ def play(world, tmp_path):
             (call("interact", target="gate"), "The gate is far. I should try anyway."),
             (call("move", to="gate"), "Refused as too far. Walk there first."),
             call("interact", target="gate"),
-            done(),
             ("You heave the gate open.", "Paint the gate opening."),
         ],
     )
@@ -34,8 +33,8 @@ def test_transcript_is_written_while_playing(world, tmp_path):
         "Fed to the model: RESULT (refused: target_not_adjacent)",
         "✅ **LEGAL**",
         '`entities.gate.open`: false → true',
-        "### 4. Planner · done",
-        "### 5. Narrator",
+        "that used the last action for this message; the planner is not asked again.",
+        "### 4. Narrator",
         "Fed to the model: PLAYER SAID",
         "### Narration · from the narrator",
         "> You heave the gate open.",

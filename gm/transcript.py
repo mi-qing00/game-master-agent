@@ -251,6 +251,9 @@ def render_event(event: Event) -> str:
                 step = next(steps, None)
                 if step is not None:
                     out += _engine_block(step) + [""]
+                if call.get("budget_used"):
+                    note = "that used the last action for this message; the planner is not asked again."
+                    out += [f"**Agent:** {note}", ""]
         else:
             out += ["**Reply**", "", _quote(call.get("raw", "") or "(empty)"), ""]
 

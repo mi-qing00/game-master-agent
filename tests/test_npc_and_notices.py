@@ -86,7 +86,14 @@ def test_trade_and_refusal_notices(world, state):
     move_to(state, "player", NEXT_TO_MERCHANT)
     game = make_game(world, state)
     trade = game.act({"action": "use_item", "argument": {"item": "gold", "target": "merchant"}})
-    assert [n.text for n in trade.notices] == ["Obtained: sword.", "Handed over: gold."]
+    assert [n.text for n in trade.notices] == [
+        "Obtained: sword.",
+        "Handed over: gold.",
+        "Tip: the sword is in your pack, not your hand. Draw it before a fight.",
+    ]
+    assert trade.notices[-1].kind == "tip"
+    drawn = game.act({"action": "use_item", "argument": {"item": "sword"}})
+    assert not any(n.kind == "tip" for n in drawn.notices), "the tip appears once, when the weapon arrives"
     refused = game.act({"action": "attack", "argument": {"target": "merchant"}})
     assert refused.notices[0].text == "The merchant is not hostile, so you will not attack them."
 

@@ -64,6 +64,10 @@ def step_notices(
             add(NoticeKind.ITEM, f"Handed over: {item}.")
     if after.player.equipped != before.player.equipped and after.player.equipped:
         add(NoticeKind.ITEM, f"Equipped: {after.player.equipped}.")
+    for item in after.player.inventory:
+        new_weapon = item not in before.player.inventory and isinstance(world.items[item].effect, EquipEffect)
+        if new_weapon and after.player.equipped != item:
+            add(NoticeKind.TIP, f"Tip: the {item} is in your pack, not your hand. Draw it before a fight.")
 
     for name, entity in after.entities.items():
         old = before.entities[name]

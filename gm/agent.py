@@ -206,6 +206,12 @@ class Agent:
             self.files.save(self.game.state)
             steps.append(step)
             after_view = planner_view(self.game.observe(), max(0, self.budget() - len(steps)))
+            if len(steps) >= self.budget():
+                # Nothing more is allowed this message, so asking the planner again would only cost
+                # a call that must answer "done". The mode may have changed (combat started), so the
+                # budget is read again here rather than before the step.
+                trace[-1]["budget_used"] = True
+                return
             payload = result_payload(step, before_view, after_view)
             messages.append({"role": "user", "content": planner_result_message(payload)})
 
