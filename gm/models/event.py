@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import Field
 
-from gm.models.base import StrictModel
+from gm.models.base import Pos, StrictModel
 from gm.models.enums import NoticeKind
 from gm.models.protocol import Result
 from gm.models.state import GameState
@@ -20,6 +20,27 @@ class ToolCall(StrictModel):
     proposal: dict[str, Any] = Field(description="Raw proposal, kept even when malformed.")
     result: Result
     rolls: list[int] = Field(default_factory=list, description="Every die value used, in order.")
+
+
+class WorldEvent(StrictModel):
+    """Something that physically happened, in neutral terms. The engine delivers it
+    to everyone who could perceive it (the player's journal, NPC memories)."""
+
+    actor: str
+    action: str
+    target: str | None = None
+    detail: dict[str, Any] = Field(default_factory=dict)
+    pos: Pos
+    zone: str | None = None
+
+
+class DialogueLine(StrictModel):
+    """A line spoken by an NPC, written by the NPC voice and recorded by the engine."""
+
+    npc: str
+    line: str
+    topic: str | None = None
+    facts_given: list[str] = Field(default_factory=list)
 
 
 class Notice(StrictModel):
@@ -33,6 +54,7 @@ class Step(StrictModel):
     player: ToolCall
     monsters: list[ToolCall] = Field(default_factory=list)
     notices: list[Notice] = Field(default_factory=list)
+    events: list[WorldEvent] = Field(default_factory=list)
     state_before: GameState
     state_after: GameState
 
@@ -45,5 +67,6 @@ class Event(StrictModel):
     player_input: str
     observation: dict[str, Any] = Field(default_factory=dict)
     steps: list[Step] = Field(default_factory=list)
+    dialogue: list[DialogueLine] = Field(default_factory=list)
     narration: str | None = None
     trace: dict[str, Any] = Field(default_factory=dict, description="Model calls: latency, tokens, raw replies.")

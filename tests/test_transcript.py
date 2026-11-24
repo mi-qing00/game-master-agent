@@ -1,7 +1,8 @@
-"""The readable transcript shows what the model was given, what it said, and what the engine did."""
+"""The readable transcript shows what each role was given, what it said, and what the engine did."""
 
 from gm.transcript import rebuild_transcript, transcript_path
-from tests.test_agent import call, make_agent, narrate
+from tests.conftest import NEXT_TO_MERCHANT, move_to
+from tests.test_agent import call, done, make_agent
 
 
 def play(world, tmp_path):
@@ -11,7 +12,8 @@ def play(world, tmp_path):
             (call("interact", target="gate"), "The gate is far. I should try anyway."),
             (call("move", to="gate"), "Refused as too far. Walk there first."),
             call("interact", target="gate"),
-            narrate("You heave the gate open."),
+            done(),
+            ("You heave the gate open.", "Paint the gate opening."),
         ],
     )
     agent.run_turn("open the gate")
@@ -23,22 +25,35 @@ def test_transcript_is_written_while_playing(world, tmp_path):
     text = transcript_path(agent.files).read_text()
     for expected in [
         "# Game transcript",
-        "System prompt",
+        "System prompts",
         '## Turn 1 · "open the gate"',
-        "### What the agent was given",
-        "Observation: what the character perceives",
-        "### Model call 1 · call `interact`",
+        "### 1. Planner · `interact`",
+        "Fed to the model: TURN",
         "> The gate is far. I should try anyway.",
         "❌ **REFUSED** `target_not_adjacent`",
-        "Fed to the model: TOOL RESULT (refused: target_not_adjacent)",
+        "Fed to the model: RESULT (refused: target_not_adjacent)",
         "✅ **LEGAL**",
         '`entities.gate.open`: false → true',
-        "### Model call 4 · narrate",
-        "### Narration · from the model",
+        "### 4. Planner · done",
+        "### 5. Narrator",
+        "Fed to the model: PLAYER SAID",
+        "### Narration · from the narrator",
         "> You heave the gate open.",
         "- You spot the goblin.",
     ]:
         assert expected in text, expected
+
+
+def test_npc_dialogue_section_lists_facts_shared(world, tmp_path):
+    agent, _ = make_agent(
+        world, tmp_path, [call("interact", target="merchant", say="hi"), done(), "I'm Odo.", "He waves."],
+        prepare=lambda s: move_to(s, "player", NEXT_TO_MERCHANT),
+    )
+    agent.run_turn('say "hi"')
+    text = transcript_path(agent.files).read_text()
+    assert "NPC voice (merchant)" in text
+    assert "System prompt for this role" in text
+    assert '**merchant** (topic `None`, facts shared: `intro`, `sword_teaser`): "I\'m Odo."' in text
 
 
 def test_transcript_can_be_rebuilt_from_the_event_log(world, tmp_path):
@@ -49,9 +64,3 @@ def test_transcript_can_be_rebuilt_from_the_event_log(world, tmp_path):
     assert count == 1
     strip = lambda t: t.split("\n---\n", 1)[1]  # noqa: E731  (header has a timestamp)
     assert strip(live) == strip(rebuilt)
-
-
-def test_every_model_call_records_what_it_was_fed(world, tmp_path):
-    agent = play(world, tmp_path)
-    calls = agent.files.events_path.read_text()
-    assert calls.count('"input_messages"') == 4

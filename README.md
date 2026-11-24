@@ -76,16 +76,20 @@ Type what you want in plain words, for example `walk over to the merchant`, `buy
 `open the gate`. Under each line of story the terminal shows the agent's decisions:
 
 ```text
-> open the gate
-  [model 1] calls interact {'target': 'gate'}
-  [engine]  ILLEGAL target_not_adjacent: gate is too far away.
-  [model 2] calls move {'to': 'gate'}
-  [engine]  LEGAL   player moved 4 tiles towards gate and arrived.
-  [model 3] calls interact {'target': 'gate'}
-  [engine]  LEGAL   The gate swings open.
-  [model 4] narrates
+[exploration] > open the gate
+  [planner]  interact {'target': 'gate'}
+  [engine]   REFUSED target_not_adjacent: the gate is too far away.
+  [planner]  move {'to': 'gate'}
+  [engine]   LEGAL   player moved 3 tiles towards gate and arrived.
+  [planner]  interact {'target': 'gate'}
+  [engine]   LEGAL   The gate swings open.
+  [planner]  done
+  [narrator] writes
+  » You spot the goblin.
+  » The gate is now open.
 
-You stride to the gate and haul it open.
+The old oak gate groans on its hinges. Cold air spills out of the hillside, and in the dark
+beyond, two yellow eyes blink at you.
 ```
 
 Each turn takes a few seconds, depending on the model's response time. Quit with `/quit` or Ctrl+C;
@@ -106,30 +110,64 @@ python scripts/show_log.py              # rebuild saves/demo/transcript.md from 
 
 ## How the agent works
 
-For each player message the model chooses a tool, reads the engine's result (including `ok`, a
-reason code when refused, what the goblin did, the notices shown to the player and the new
-observation) and decides what to do next: another tool, a different approach after a refusal, a
-`decline`, or narration. The model never edits state.
+Three model roles share one model (`glm-5.3-flash`) but never one context. The engine sits in the
+middle and is the only thing that changes the game.
+
+| Role | Sees | Decides | Never sees |
+| --- | --- | --- | --- |
+| **Planner** | Compact state, recent journal, tool docs generated from the code | Which tool to call next, one at a time, reading each result; `decline`; `done` | Lore, narration, NPC facts |
+| **NPC voice** (Odo) | His persona, his own memory, facts unlocked by the topic asked | What he says out loud | Anything he did not witness, facts nobody asked about |
+| **Narrator** | Lore, the scene, this turn's story beats, NPC lines to quote, last narration | How the moment reads | Tool docs, monster HP, unseen things |
+
+```text
+player text ─▶ PLANNER ─tool call─▶ ENGINE ─result (changes only)─▶ PLANNER ─ … ─ done
+                                      │ world events ─▶ journal + NPC memories
+                         (if talked) NPC VOICE ─line─▶ ENGINE records it
+                                      └─ story beats + NPC lines ─▶ NARRATOR ─▶ story
+```
 
 | Engine rule | What it means |
 | --- | --- |
-| Perception | The model only sees what the character has seen. The goblin stays hidden until the gate opens |
-| Modes | Exploration: up to 3 tools per message. Combat: 1 action per message, so the player decides every round. Ended: epilogue, then the session closes |
+| Perception | The model only learns what the character has seen. The goblin stays hidden until the gate opens |
+| World events | Every legal action becomes a neutral event, delivered to whoever could perceive it: your journal, Odo's memory. Refused requests produce nothing, because nothing happened |
+| Disclosure | Odo's facts unlock by topic and are marked as told, so he answers what you ask instead of reciting everything |
+| Modes | Exploration: up to 3 tools per message. Combat: 1, so you decide every round. Ended: epilogue, then the session closes |
 | Notices | Plain system lines from the engine (rolls, items, refusals, victory), shown apart from the story |
-| NPC briefings | Talking to the merchant returns his persona, the facts true right now and his current offers; the model voices him |
-| Hidden numbers | Monster health is never shown; the model gets condition words (wounded, badly wounded) and roll quality |
+| Hidden numbers | Monster health is never shown, only how hurt it looks |
 
-Problem cases the agent handles, each covered by a test in `tests/test_agent.py`:
+Problem cases the agent handles, each covered by tests:
 
 | Problem | What happens |
 | --- | --- |
-| Illegal action (gate closed, too far, item missing) | Engine refuses with a reason code; the model sees it and can try another step |
+| Illegal action (gate closed, too far, item missing, friendly target) | Engine refuses with a reason code; the planner sees it and can try another step |
 | Made-up action or cheating (`set_hp`) | Refused as `unknown_action`; state unchanged |
-| Model narrates something that did not happen | State still reflects only what the engine did |
-| Reply is not valid JSON | Up to two retries with the error shown to the model, then the engine's own words |
-| Request no tool covers (a potion that does not exist) | The model uses `decline`; logged and shown as a notice |
-| More tool calls than the mode allows | Refused; the model is told to narrate |
+| Request no tool covers (a potion that does not exist) | The planner uses `decline`; logged and shown as a notice |
+| Narration claims something that did not happen | State reflects only the engine; `check_consistency.py` flags it |
+| Reply is not valid JSON | Up to two retries, then the turn ends safely |
+| More tool calls than the mode allows | Refused; the planner is told to finish |
 | Network or API failure | Turn ends with a clear message; completed actions are already saved |
+| Reasoning setting not supported by the API | Retried without it; noted in the transcript |
+
+## Checking the narration
+
+```bash
+python scripts/check_consistency.py      # under a second
+```
+
+Compares every narration with the engine's record and writes `saves/demo/consistency.md`: a
+weapon mentioned in a fight while bare-handed, a monster named before it was seen, monster HP as a
+number, copied system labels, NPC lines not quoted exactly. On the second playtest log (before the
+three-role design) it found the 4 bare-handed contradictions we had spotted by hand.
+
+## Tuning speed
+
+```bash
+python scripts/benchmark_reasoning.py    # about 1 to 2 minutes
+```
+
+Times the planner and narrator with each reasoning setting (`default`, `low`, `high`, `off`) and
+shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PLANNER`,
+`ZAI_REASONING_NARRATOR` and `ZAI_REASONING_NPC` (default `low` for all three).
 
 ## Run the tests
 
@@ -137,7 +175,7 @@ Problem cases the agent handles, each covered by a test in `tests/test_agent.py`
 python -m pytest -v
 ```
 
-Takes about 1 second and needs no API key. Expected result: `115 passed`.
+Takes about 1 second and needs no API key. Expected result: `127 passed`.
 
 | Test file | What it proves |
 | --- | --- |
@@ -147,11 +185,12 @@ Takes about 1 second and needs no API key. Expected result: `115 passed`.
 | `test_monster.py` | The goblin waits, chases, attacks, and never leaves the cave |
 | `test_persistence.py` | Save and resume is exact; a crash during saving cannot corrupt the file |
 | `test_replay.py` | A logged turn re-runs to exactly the same result; a tampered log is detected |
-| `test_agent.py` | The agent loop with a scripted fake model: tool chaining, recovery, cheating, bad JSON, tool limit, API failure |
+| `test_agent.py` | The three-role loop with a scripted fake model: tool chaining, recovery, cheating, bad JSON, limits, API failure, and that each role sees only its own context |
 | `test_perception.py` | The model never learns about things the character has not seen |
 | `test_modes.py` | Combat allows one action per message; victory ends the game and writes an epilogue |
 | `test_npc_and_notices.py` | NPC facts follow the state; notices report rolls, items and refusals; monster HP stays hidden |
 | `test_transcript.py` | The readable transcript shows inputs, reasoning, replies and engine responses |
+| `test_checks.py` | The consistency checker flags contradictions and passes clean narration |
 
 ## Scripted demo without the model
 
@@ -184,13 +223,17 @@ gm/modes.py            exploration / combat / ended, and the tool budget for eac
 gm/notices.py          player-facing system lines built from state changes
 gm/conditions.py       `when` conditions for NPC facts and atmosphere hints
 gm/transcript.py       the readable per-turn transcript
+gm/witness.py          world events, the journal and NPC memories
+gm/views.py            what each role sees: planner view, result diffs, narrator scene, story beats
+gm/checks.py           narration consistency checks
 gm/config.py           settings from .env (API key, endpoint, model)
-gm/llm.py              Zhipu client, system prompt built from the tool registry, JSON reply parser
-gm/agent.py            the agent loop: up to 3 tool calls per message, then narration
+gm/llm.py              Zhipu client with per-role reasoning, the three role prompts, tool docs from schemas
+gm/agent.py            the three-role loop: planner, NPC voice, narrator; epilogue
 cli.py                 terminal game showing model decisions and engine results
 gm/migrations.py       upgrades for older schema versions
 schemas/               exported JSON Schema files (regenerate with scripts/export_schemas.py)
-scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer
+scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer,
+                       consistency checker, reasoning benchmark
 tests/                 pytest suite
 ```
 

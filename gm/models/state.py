@@ -21,10 +21,27 @@ class PlayerState(StrictModel):
     )
 
 
+class JournalEntry(StrictModel):
+    """One line of the player's journal, written by the engine, never by the model."""
+
+    turn: int
+    text: str
+
+
+class MemoryEntry(StrictModel):
+    """One thing an NPC perceived or said, from the NPC's own point of view."""
+
+    turn: int
+    kind: Literal["saw", "heard", "said"]
+    text: str
+
+
 class NpcState(StrictModel):
     kind: Literal[EntityKind.NPC]
     pos: Pos
     stock: list[str] = Field(default_factory=list)
+    memory: list[MemoryEntry] = Field(default_factory=list)
+    told: list[str] = Field(default_factory=list, description="Ids of facts this NPC has already shared.")
 
 
 class GateState(StrictModel):
@@ -51,3 +68,4 @@ class GameState(StrictModel):
     mode: Mode = Mode.EXPLORATION
     player: PlayerState
     entities: dict[str, EntityState]
+    journal: list[JournalEntry] = Field(default_factory=list)

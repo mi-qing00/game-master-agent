@@ -37,11 +37,12 @@ from gm.notices import step_notices
 from gm.perception import monster_condition, refresh_knowledge, visible_entities
 from gm.rules import hp_of, hp_tag, player_attack
 from gm.tools import TOOLS
+from gm.witness import deliver, events_from_call, record_speech
 
 DECLINE_TEXT = {
-    "impossible": "that is not possible in this world ({request}).",
-    "not_in_world": "there is no such thing here ({request}).",
-    "unclear": "the game master is not sure what you mean ({request}).",
+    "impossible": "you can't do that: {request}.",
+    "not_in_world": "that doesn't exist here: {request}.",
+    "unclear": "the game master didn't understand: {request}.",
 }
 
 
@@ -126,6 +127,10 @@ def observe(world: World, state: GameState) -> dict[str, Any]:
         elif isinstance(entity, NpcState):
             assert isinstance(definition, NpcDef)
             item["offers"] = {i: p for i, p in definition.sells.items() if i in entity.stock}
+            item["met"] = any(m.kind == "said" for m in entity.memory)
+            if item["met"]:
+                item["called"] = definition.display_name
+            item["topics"] = world.topics_of(name)
         nearby.append(item)
 
     zone = grid.zone_of(me)
@@ -139,6 +144,7 @@ def observe(world: World, state: GameState) -> dict[str, Any]:
         "max_hp": state.player.max_hp,
         "hp_tag": hp_tag(state.player.hp, state.player.max_hp).value,
         "attack": player_attack(world, state),
+        "wielding": state.player.equipped or "bare hands",
         "inventory": list(state.player.inventory),
         "equipped": state.player.equipped,
         "zones": list(world.zones),
@@ -185,14 +191,24 @@ class Game:
             refresh_knowledge(self.world, state)
             state.mode = compute_mode(self.world, state)
 
+        notices = step_notices(self.world, before, state, player_call, monster_calls)
+        events = [e for call in [player_call, *monster_calls] for e in events_from_call(self.world, state, call)]
+        if result.ok:
+            deliver(self.world, state, events, notices)
+
         self.state = state
         return Step(
             player=player_call,
             monsters=monster_calls,
-            notices=step_notices(self.world, before, state, player_call, monster_calls),
+            notices=notices,
+            events=events,
             state_before=before,
             state_after=state.model_copy(deep=True),
         )
+
+    def record_speech(self, npc: str, line: str, fact_ids: list[str]) -> None:
+        """Store an NPC's spoken line in its memory and the journal; mark shared facts as told."""
+        record_speech(self.world, self.state, npc, line, fact_ids)
 
     @staticmethod
     def _decline(proposal: dict[str, Any]) -> Result:

@@ -8,10 +8,13 @@ from gm.tools.base import Tool
 class UseItemTool(Tool):
     name = "use_item"
     Args = UseItemArgs
-    guide = (
-        '{"item": "gold", "target": "merchant"} or {"item": "sword"} : use an item you carry, '
-        "on someone next to you or on yourself (what happens depends on the item)"
-    )
+    guide = "Use a carried item on someone next to you, or on yourself. What happens depends on the item."
+    use_when = "Buying (give the payment item to the seller), equipping or drawing a weapon, using any item."
+    avoid_when = "The player does not carry the item."
+    examples = [
+        ({"item": "gold", "target": "merchant"}, 'player: "buy the sword"'),
+        ({"item": "sword"}, 'player: "draw my sword"'),
+    ]
 
     def check(self, world: World, state: GameState, actor: str, args: UseItemArgs) -> Result:
         if actor != PLAYER:

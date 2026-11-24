@@ -35,6 +35,7 @@ class Settings:
     max_tool_calls: int
     temperature: float
     timeout_s: float
+    reasoning: dict[str, str]
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -49,4 +50,11 @@ class Settings:
             max_tool_calls=int(os.environ.get("GM_MAX_TOOL_CALLS", "3")),
             temperature=float(os.environ.get("ZAI_TEMPERATURE", "0.6")),
             timeout_s=float(os.environ.get("ZAI_TIMEOUT_S", "60")),
+            # Per-role reasoning: default | low | high | max | off. See scripts/benchmark_reasoning.py.
+            reasoning={
+                "planner": os.environ.get("ZAI_REASONING_PLANNER", "low"),
+                "npc": os.environ.get("ZAI_REASONING_NPC", "low"),
+                "narrator": os.environ.get("ZAI_REASONING_NARRATOR", "low"),
+                "epilogue": os.environ.get("ZAI_REASONING_EPILOGUE", "default"),
+            },
         )

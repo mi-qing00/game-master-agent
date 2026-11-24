@@ -17,7 +17,7 @@ import sys
 
 from gm.agent import Agent, TurnOutcome
 from gm.config import Settings
-from gm.llm import NARRATE, ZhipuClient, parse_action
+from gm.llm import DONE, NARRATE, ZhipuClient, parse_action
 from gm.storage import SessionFiles, WorldMismatchError, load_world
 from gm.transcript import transcript_path
 
@@ -30,36 +30,42 @@ def paint(text: str, code: str) -> str:
 
 
 def print_trace(outcome: TurnOutcome) -> None:
-    """Interleave what the model asked for with what the engine did about it."""
+    """Interleave what each model role did with what the engine did about it."""
     steps = iter(outcome.event.steps)
-    for number, call in enumerate(outcome.trace, start=1):
+    for call in outcome.trace:
+        role = call.get("role", "planner")
         timing = paint(f"({call.get('latency_ms', 0)} ms)", DIM) if "latency_ms" in call else ""
         if "error" in call:
-            print(paint(f"  [model {number}] ERROR {call['error']}", RED))
+            print(paint(f"  [error]    {call['error']}", RED))
+            continue
+        if role == "npc":
+            print(paint(f"  [{call.get('npc')} voice] replies in character", CYAN), timing)
+            continue
+        if role in ("narrator", "epilogue"):
+            print(paint(f"  [{role}] writes", CYAN), timing)
             continue
         if call.get("format_error"):
-            print(paint(f"  [model {number}] unreadable reply: {call['format_error']}", RED), timing)
+            print(paint(f"  [planner]  unreadable reply: {call['format_error']}", RED), timing)
             continue
         proposal, _ = parse_action(call["raw"])
         assert proposal is not None
         if call.get("refused"):
-            line = f"  [model {number}] asked for {proposal['action']}, refused: {call['refused']}"
-            print(paint(line, YELLOW), timing)
+            print(paint(f"  [planner]  wanted {proposal['action']}, refused: {call['refused']}", YELLOW), timing)
             continue
-        if proposal["action"] == NARRATE:
-            print(paint(f"  [model {number}] narrates", CYAN), timing)
+        if proposal["action"] in (DONE, NARRATE):
+            print(paint("  [planner]  done", CYAN), timing)
             continue
-        print(paint(f"  [model {number}] {proposal['action']} {proposal['argument']}", CYAN), timing)
+        print(paint(f"  [planner]  {proposal['action']} {proposal['argument']}", CYAN), timing)
         step = next(steps)
         result = step.player.result
         if result.ok:
-            print(paint(f"  [engine]  LEGAL   {result.message}", GREEN))
+            print(paint(f"  [engine]   LEGAL   {result.message}", GREEN))
         else:
-            print(paint(f"  [engine]  REFUSED {result.reason}: {result.message}", RED))
+            print(paint(f"  [engine]   REFUSED {result.reason}: {result.message}", RED))
         for monster in step.monsters:
-            print(paint(f"  [{monster.actor}]  {monster.result.message}", YELLOW))
+            print(paint(f"  [{monster.actor}]   {monster.result.message}", YELLOW))
     if outcome.narration_source == "fallback":
-        print(paint("  [agent]   no usable narration from the model; showing the engine notices instead", YELLOW))
+        print(paint("  [agent]    no usable narration; showing the engine's own words", YELLOW))
 
 
 def print_notices(outcome: TurnOutcome) -> None:

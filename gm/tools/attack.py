@@ -9,7 +9,10 @@ from gm.tools.base import Tool
 class AttackTool(Tool):
     name = "attack"
     Args = AttackArgs
-    guide = '{"target": "goblin"} : attack a hostile creature standing on a neighbouring tile'
+    guide = "Attack someone on a neighbouring tile. The engine rolls the dice and refuses illegal targets."
+    use_when = "The player attacks anyone, even someone friendly: call it and let the engine refuse."
+    avoid_when = "The target is not adjacent yet (move first, outside combat)."
+    examples = [({"target": "goblin"}, 'player: "attack it"')]
 
     @staticmethod
     def _is_hostile_pair(world: World, actor: str, target: str) -> bool:
