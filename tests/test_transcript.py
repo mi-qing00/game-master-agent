@@ -52,7 +52,7 @@ def test_npc_dialogue_section_lists_facts_shared(world, tmp_path):
     text = transcript_path(agent.files).read_text()
     assert "NPC voice (merchant)" in text
     assert "System prompt for this role" in text
-    assert '**merchant** (talk, topic `None`, facts shared: `intro`, `sword_teaser`): "I\'m Odo."' in text
+    assert '**merchant** (talk, greet, facts shared: `intro`, `sword_teaser`): "I\'m Odo."' in text
 
 
 def test_transcript_can_be_rebuilt_from_the_event_log(world, tmp_path):

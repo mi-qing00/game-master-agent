@@ -104,7 +104,7 @@ def test_actions_beyond_the_round_are_reported_not_dropped(world, tmp_path):
         armed(s)
         s.entities["gate"].open = True
         move_to(s, "player", NEXT_TO_GOBLIN)
-    first = {"intent": "command: attack 3 times", "plan": ["attack goblin"] * 3,
+    first = {"addressed_to": "game master", "intent": "command: attack 3 times", "plan": ["attack goblin"] * 3,
              "action": "attack", "argument": {"target": "goblin"}}
     agent = make(world, tmp_path, [first, "Steel rings."], prepare, rolls=[2, 2])
     outcome = agent.run_turn("hit it three times")

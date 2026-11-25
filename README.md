@@ -130,7 +130,7 @@ middle and is the only thing that changes the game.
 | Role | Sees | Decides | Never sees |
 | --- | --- | --- | --- |
 | **Planner** | Compact state, the last 3 messages, the journal, the last narration (marked: not evidence), tool docs generated from the code | The kind of message, a plan, then which tool to call next, one at a time, reading each result; `done`, `decline`, `clarify` | Lore, NPC facts, monster HP |
-| **NPC voice** (Odo) | His persona, his own memory, facts unlocked by the topic asked, what he already told | What he says (talk), or how he reacts to what you did to him (react): a line, a gesture, or both | Anything he did not witness, facts nobody asked about |
+| **NPC voice** (Odo) | His persona, his own memory, facts the engine unlocked for the dialogue act, what he already told | What he says (talk), or how he reacts to what you did to him (react): a line, a gesture, or both | Anything he did not witness, facts nobody asked about |
 | **Narrator** | Lore, the scene, this turn's story beats, NPC lines and gestures to quote, last narration | How the moment reads; quotes are checked against what was really said | Tool docs, monster HP, unseen things |
 
 ```text
@@ -144,10 +144,11 @@ player text ─▶ PLANNER ─tool call─▶ ENGINE ─result (changes only)─
 | --- | --- |
 | Perception | The model only learns what the character has seen. The goblin stays hidden until the gate opens |
 | World events | Every legal action becomes a neutral event, delivered to whoever could perceive it: your journal, Odo's memory. Refused requests produce nothing, because nothing happened |
-| Disclosure | Odo's facts unlock by topic and are marked as told, so he answers what you ask instead of reciting everything |
+| Disclosure | The planner names a dialogue act (greet, ask_about, ask_for_help, ask_for, bargain, ...); the engine picks which of Odo's facts fit it and the game's progress, and marks them told. When nothing new fits, a fact already told can lead to the next one (`unlocks`), so talk moves on without guessing keywords; `secret` facts are only told when asked directly |
 | Modes | Exploration: up to 3 tools per message. Combat: one action each per round, in initiative order. Ended: epilogue, then the session closes |
 | Conversation memory | The last few messages, what the planner made of them and what came of them, kept in the save |
-| Topics | Odo's topics carry a short hint, are shown only to the planner, and drop out once told |
+| Player knowledge | The planner sees what the player could know: goods on display, and a price only after Odo has said it |
+| Opening | A hand-written intro and the goal come from `world.json` (`intro`, `goal`); the goal is shown again on resume |
 | Notices | Plain system lines from the engine (rolls, items, refusals, victory), shown apart from the story |
 | Hidden numbers | Monster health is never shown, only how hurt it looks |
 

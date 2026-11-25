@@ -37,6 +37,7 @@ from gm.notices import step_notices
 from gm.perception import monster_condition, refresh_knowledge, visible_entities
 from gm.rules import hp_of, hp_tag, player_attack
 from gm.tools import TOOLS
+from gm.tools.interact import revealed_prices
 from gm.witness import deliver, events_from_call, record_speech
 
 DECLINE_TEXT = {
@@ -127,15 +128,13 @@ def observe(world: World, state: GameState) -> dict[str, Any]:
             item["condition"] = monster_condition(entity.hp, definition.max_hp).value
         elif isinstance(entity, NpcState):
             assert isinstance(definition, NpcDef)
-            item["offers"] = {i: p for i, p in definition.sells.items() if i in entity.stock}
+            # What anyone can see on the stall, and only the prices the player has been told.
+            item["on_display"] = sorted(entity.stock)
+            known = revealed_prices(world, state, name)
+            item["prices"] = {i: p for i, p in definition.sells.items() if i in entity.stock and i in known}
             item["met"] = any(m.kind == "said" for m in entity.memory)
             if item["met"]:
                 item["called"] = definition.display_name
-            # Only topics with something left to tell: once a topic's facts have all been told it drops out,
-            # and it comes back if a new fact becomes true (the goblin dies).
-            untold = {f.topic for f in definition.facts
-                      if f.id not in entity.told and holds(state, f.when, npc=name)}
-            item["topics"] = {t: hint for t, hint in world.topic_hints(name).items() if t in untold}
         nearby.append(item)
 
     zone = grid.zone_of(me)
@@ -316,7 +315,8 @@ class Game:
             args = DeclineArgs.model_validate(proposal.get("argument", {}))
         except ValidationError as exc:
             return Result.fail(ReasonCode.MALFORMED_PROPOSAL, f"Bad argument for decline: {exc.errors()[0]['msg']}")
-        text = DECLINE_TEXT[args.reason.value].format(request=args.request)
+        text = DECLINE_TEXT[args.reason.value].format(request=args.request or "that request").replace(
+            ": that request.", ".")
         return Result.fail(ReasonCode.DECLINED, text, decline_reason=args.reason.value, request=args.request)
 
     def observe(self) -> dict[str, Any]:

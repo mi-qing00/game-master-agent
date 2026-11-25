@@ -47,12 +47,17 @@ class FakeLLM:
         return "\n".join(m["content"] for messages in self.messages_for(role) for m in messages)
 
 
+REASONING = {"addressed_to": "game master", "intent": "command: scripted"}
+
+
 def call(action: str, **argument) -> dict:
-    return {"action": action, "argument": argument}
+    """A scripted planner reply. It carries the reasoning fields the agent checks on a turn's first reply;
+    "plan" is left out so the agent's plan stays as the test sets it (an empty plan counts as given)."""
+    return {**REASONING, "plan": [], "action": action, "argument": argument}
 
 
 def done() -> dict:
-    return {"action": "done"}
+    return {**REASONING, "plan": [], "action": "done"}
 
 
 def make_agent(world, tmp_path, replies, rolls=None, prepare=None) -> tuple[Agent, FakeLLM]:
@@ -213,7 +218,7 @@ def test_npc_reveals_facts_only_when_asked(world, tmp_path):
     agent, llm = make_agent(
         world, tmp_path,
         [call("interact", target="merchant", say="hi"), done(), "I'm Odo.", "He waves.",
-         call("interact", target="merchant", say="any trouble around?", topic="trouble"), done(),
+         call("interact", target="merchant", say="any trouble around?", dialogue="ask_about", about="trouble"), done(),
          "A goblin raids us from the cave!", "He shivers."],
         prepare=lambda s: move_to(s, "player", NEXT_TO_MERCHANT),
     )
@@ -233,7 +238,7 @@ def test_npc_reveals_facts_only_when_asked(world, tmp_path):
 
 def test_planner_never_sees_npc_briefing(world, tmp_path):
     agent, llm = make_agent(
-        world, tmp_path, [call("interact", target="merchant", topic="trouble"), done(), "Hm.", "He frowns."],
+        world, tmp_path, [call("interact", target="merchant", dialogue="ask_about", about="trouble"), done(), "Hm.", "He frowns."],
         prepare=lambda s: move_to(s, "player", NEXT_TO_MERCHANT),
     )
     agent.run_turn("ask about trouble")

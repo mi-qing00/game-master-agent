@@ -17,22 +17,22 @@ def test_first_meeting_shares_only_greeting_facts(world, state):
 
 
 def test_merchant_sword_facts_change_after_the_trade(world, state):
-    before = npc_briefing(world, state, "merchant", "sword")
+    before = npc_briefing(world, state, "merchant", "ask_for", "sword")
     assert before["offers"] == {"sword": "gold"}
-    assert any("trade his sword" in f for f in before["facts_to_share"])
+    assert before["fact_ids"][-1] == "sword_offer"
 
     move_to(state, "player", NEXT_TO_MERCHANT)
     game = make_game(world, state)
     game.act({"action": "use_item", "argument": {"item": "gold", "target": "merchant"}})
-    after = npc_briefing(world, game.state, "merchant", "sword")
+    after = npc_briefing(world, game.state, "merchant", "ask_about", "the blade")
     assert after["offers"] == {}
-    assert not any("trade his sword" in f for f in after["facts_to_share"]), "no stale sales pitch"
+    assert "sword_offer" not in after["fact_ids"], "no stale sales pitch"
     assert any("draw it before any fight" in f for f in after["facts_to_share"])
 
 
 def test_merchant_celebrates_once_the_goblin_is_dead(world, state):
     state.entities["goblin"].hp = 0
-    facts = npc_briefing(world, state, "merchant", "trouble")["facts_to_share"]
+    facts = npc_briefing(world, state, "merchant", "ask_about", "goblin")["facts_to_share"]
     assert any("hero" in f for f in facts)
     assert not any("raiding" in f for f in facts)
 
@@ -56,8 +56,7 @@ def test_odo_remembers_only_what_he_witnessed(world, state):
 
 def test_world_rejects_a_fact_about_an_unknown_item(world_data):
     world_data["entities"]["merchant"]["facts"].append(
-        {"id": "x", "topic": "x", "text": "x", "when": {"player_has_item": "potion"}})
-    world_data["entities"]["merchant"]["topics"]["x"] = "x"
+        {"id": "x", "acts": ["chat"], "text": "x", "when": {"player_has_item": "potion"}})
     with pytest.raises(ValidationError, match="unknown item"):
         World.model_validate(world_data)
 
@@ -133,38 +132,65 @@ def test_conversation_focus_starts_with_talking_and_ends_when_walking_away(world
     assert game.state.talking_to is None
 
 
-def test_every_topic_needs_a_description(world_data):
-    del world_data["entities"]["merchant"]["topics"]["trouble"]
-    with pytest.raises(ValidationError, match="need a description"):
+def test_a_fact_can_only_reveal_the_price_of_something_sold(world_data):
+    world_data["entities"]["merchant"]["facts"][0]["reveals_price"] = "gold"
+    with pytest.raises(ValidationError, match="does not sell"):
         World.model_validate(world_data)
 
 
-def test_topic_descriptions_reach_only_the_planner(world, tmp_path):
+def test_unknown_dialogue_act_is_rejected(world_data):
+    world_data["entities"]["merchant"]["facts"][0]["acts"] = ["flirt"]
+    with pytest.raises(ValidationError, match="acts"):
+        World.model_validate(world_data)
+
+
+def test_facts_need_the_right_act_and_subject(world, state):
+    state.entities["merchant"].memory = []
+    def ids(act, about=None):
+        state.entities["merchant"].told = ["intro", "sword_teaser"]
+        return npc_briefing(world, state, "merchant", act, about)["fact_ids"]
+
+    assert ids("ask_about", "the goblin raids") == ["goblin_raids"]
+    assert ids("ask_about", "the weather") == [], "no matching subject: nothing new to tell"
+    assert ids("ask_for", "sword") == ["sword_offer"]
+    assert ids("chat") == ["village_fear"]
+    assert ids("ask_for_help") == ["help_arm"], "advice follows the player's progress"
+
+
+def test_guidance_moves_on_with_progress(world, state):
+    def advice():
+        return npc_briefing(world, state, "merchant", "ask_for_help")["fact_ids"]
+
+    assert "help_arm" in advice()
+    state.player.inventory = ["sword"]
+    assert "help_gate" in advice()
+    state.entities["gate"].open = True
+    assert "help_fight" in advice()
+    state.entities["goblin"].hp = 0
+    assert "goblin_dead" in advice() and not any(i.startswith("help_") for i in advice())
+
+
+def test_planner_sees_a_price_only_after_being_told(world, state):
+    from gm.engine import observe
+
+    def merchant():
+        return next(i for i in observe(world, state)["nearby"] if i["name"] == "merchant")
+
+    assert merchant()["on_display"] == ["sword"]
+    assert merchant()["prices"] == {}, "the player has not been told the price"
+    assert "topics" not in merchant()
+    state.entities["merchant"].told = ["sword_offer"]
+    assert merchant()["prices"] == {"sword": "gold"}
+
+
+def test_npc_data_never_reaches_the_planner(world, tmp_path):
     from tests.test_agent import call, done, make_agent
 
-    agent, llm = make_agent(world, tmp_path, [call("interact", target="merchant", say="any news?", topic="trouble"),
+    agent, llm = make_agent(world, tmp_path, [call("interact", target="merchant", say="any news?",
+                                                   dialogue="ask_about", about="news"),
                                               done(), "*frowns* Dark times.", "Odo frowns."],
                             prepare=lambda s: move_to(s, "player", NEXT_TO_MERCHANT))
     agent.run_turn('"any news?"')
-    hint = world.entities["merchant"].topics["trouble"]
-    assert hint in llm.all_text("planner")
-    assert hint not in llm.all_text("npc") and hint not in llm.all_text("narrator")
-
-
-def test_a_topic_disappears_once_told_and_returns_when_there_is_news(world, state):
-    from gm.engine import observe
-
-    def topics():
-        return observe(world, state)["nearby"][0]["topics"]
-
-    assert "trouble" in topics()
-    state.entities["merchant"].told = ["goblin_raids"]
-    assert "trouble" not in topics(), "everything on this topic has been said"
-    state.entities["goblin"].hp = 0
-    assert "trouble" in topics(), "the goblin's death is something new to tell"
-
-
-def test_the_planner_is_told_topics_are_not_game_state(world):
-    from gm.llm import build_planner_prompt
-
-    assert "TOPICS ARE NOT STATE" in build_planner_prompt(world, 3)
+    planner = llm.all_text("planner")
+    for fact in world.entities["merchant"].facts:
+        assert fact.text not in planner

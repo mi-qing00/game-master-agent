@@ -31,6 +31,32 @@
       "additionalProperties": false,
       "description": "A line spoken by an NPC, written by the NPC voice and recorded by the engine.",
       "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The subject of ask_about or ask_for.",
+          "title": "About"
+        },
+        "dialogue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The dialogue act the player made, if any.",
+          "title": "Dialogue"
+        },
         "facts_given": {
           "items": {
             "type": "string"
@@ -76,6 +102,7 @@
             }
           ],
           "default": null,
+          "description": "Before world version 5: the topic asked about.",
           "title": "Topic"
         }
       },

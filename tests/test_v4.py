@@ -23,7 +23,7 @@ def test_recent_messages_and_last_narration_reach_the_planner(world, tmp_path):
     agent.run_turn("ask Odo")
     second = llm.messages_for("planner")[1][1]["content"]
     assert second.startswith("TURN 2\nPLAYER: ask Odo")
-    assert '[turn 1] "what do i do next?" -> no action; the narrator answered' in second
+    assert '[turn 1] "what do i do next?" -> command: scripted -> no action; the narrator answered' in second
     assert "WHAT THE PLAYER LAST READ" in second and "Odo could tell you more." in second
 
 
@@ -42,7 +42,7 @@ def test_recent_messages_survive_a_restart(world, tmp_path):
 
 
 def test_buying_two_makes_two_attempts_and_the_second_is_refused(world, tmp_path):
-    first = {"intent": "command: buy two swords", "plan": ["buy sword", "buy sword"],
+    first = {"addressed_to": "game master", "intent": "command: buy two swords", "plan": ["buy sword", "buy sword"],
              "action": "use_item", "argument": {"item": "gold", "target": "merchant"}}
     agent, llm = make_agent(world, tmp_path, [
         first, call("use_item", item="gold", target="merchant"), done(),
@@ -73,7 +73,7 @@ def test_a_gesture_alone_is_not_recorded_as_speech(world, tmp_path):
 
 
 def test_clarify_asks_back_and_the_answer_is_read_with_the_question(world, tmp_path):
-    clarify = {"intent": "unclear: Odo or game master", "plan": [], "action": "clarify",
+    clarify = {"addressed_to": "game master", "intent": "unclear: Odo or game master", "plan": [], "action": "clarify",
                "argument": {"question": "Are you asking Odo, or asking me?"}}
     agent, llm = make_agent(world, tmp_path, [clarify, done(), "You could try the gate."], prepare=at_merchant)
     asked = agent.run_turn("what do i do next?")
@@ -166,7 +166,7 @@ def test_unchanged_landmarks_are_not_marked_new(world, state):
 
 
 def test_questions_for_the_game_master_are_flagged_to_the_narrator(world, tmp_path):
-    first = {"intent": "question: what to do next", "plan": [], "action": "done"}
+    first = {"addressed_to": "game master", "intent": "question: what to do next", "plan": [], "action": "done"}
     agent, llm = make_agent(world, tmp_path, [first, "The gate is your way forward."], prepare=at_merchant)
     agent.run_turn("what do i do next?")
     assert "PLAYER INTENT: question: what to do next (a question for the game master)" in llm.all_text("narrator")
@@ -178,7 +178,8 @@ def test_state_card_and_multiline_engine_record(world, state):
 
     card = state_card(observe(world, state)).split("\n")
     assert len({len(line) for line in card}) == 1, "every line of the card has the same width"
-    assert "selling" in " ".join(card) and "sword for gold" in " ".join(card)
+    flat = " ".join(" ".join(line.strip("|+- ").split()) for line in card)
+    assert "On the stall: a sword" in flat and "yours for" not in flat, "no price until told"
     text = format_record({"time": "2026-11-24T20:42:53.865+00:00", "turn": 18, "source": "engine",
                           "text": "LEGAL attack\nentities.goblin.hp: 5 → 2\nround: 2 → 3"}).split("\n")
     assert text[0].endswith("[18]  engine    LEGAL attack") and text[1].strip() == "entities.goblin.hp: 5 → 2"

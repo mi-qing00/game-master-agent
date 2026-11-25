@@ -26,7 +26,7 @@ def test_shipped_world_is_valid(world):
         (lambda d: d["items"]["gold"]["effect"].update(type="explode"), "type"),
         (lambda d: d["entities"]["merchant"].update(pos=[0, 0]), "not a floor tile"),
         (lambda d: d["entities"]["goblin"].update(home_zone="castle"), "home_zone"),
-        (lambda d: d["entities"]["merchant"].update(sells={"potion": "gold"}), "unknown item"),
+        (lambda d: d["entities"]["merchant"]["sells"].update(potion="gold"), "unknown item"),
         (lambda d: d["map"].append("####"), "length"),
     ],
     ids=["unknown-field", "missing-bonus", "unknown-behavior", "unknown-effect",

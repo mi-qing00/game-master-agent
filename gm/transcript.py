@@ -280,7 +280,10 @@ def render_event(event: Event) -> str:
             facts = ", ".join(f"`{f}`" for f in line.facts_given) or "none"
             gesture = f"*{line.gesture}* " if line.gesture else ""
             words = f'"{line.line}"' if line.line else "(no words)"
-            out += [f"- **{line.npc}** ({line.mode}, topic `{line.topic}`, facts shared: {facts}): {gesture}{words}"]
+            act = line.dialogue or line.topic or "no act"
+            if line.about:
+                act += f" {line.about}"
+            out += [f"- **{line.npc}** ({line.mode}, {act}, facts shared: {facts}): {gesture}{words}"]
         out += [""]
 
     source = event.trace.get("narration_source", "model")

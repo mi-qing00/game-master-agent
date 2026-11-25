@@ -69,7 +69,8 @@ def events_from_call(world: World, state: GameState, call: ToolCall) -> list[Wor
     if action == "interact":
         if data.get("opened"):
             return [make("open", data["target"])]
-        return [make("talk", data["target"], say=data.get("player_said"))]
+        return [make("talk", data["target"], say=data.get("player_said"), dialogue=data.get("dialogue"),
+                     about=data.get("about"))]
     return []
 
 
@@ -117,9 +118,19 @@ def render(world: World, event: WorldEvent, viewer: str) -> str:
     elif event.action == "open":
         text = f"{subject} {verb('open', 'opens')} the {event.target}"
     elif event.action == "talk":
-        said = d.get("say")
-        text = (f'{subject} {verb("say", "says")} to {target}: "{said}"' if said
-                else f"{subject} {verb('start', 'starts')} talking to {target}")
+        said, about = d.get("say"), d.get("about")
+        wordless = {
+            "ask_for": f"{subject} {verb('ask', 'asks')} {target} for the {about}" if about else None,
+            "ask_about": f"{subject} {verb('ask', 'asks')} {target} about the {about}" if about else None,
+            "ask_for_help": f"{subject} {verb('ask', 'asks')} {target} for advice",
+            "bargain": f"{subject} {verb('try', 'tries')} to strike a deal with {target}",
+            "threaten": f"{subject} {verb('threaten', 'threatens')} {target}",
+            "farewell": f"{subject} {verb('take', 'takes')} leave of {target}",
+        }.get(d.get("dialogue") or "")
+        if said:
+            text = f'{subject} {verb("say", "says")} to {target}: "{said}"'
+        else:
+            text = wordless or f"{subject} {verb('start', 'starts')} talking to {target}"
     else:
         text = f"{subject} {event.action} {target}".strip()
     text = text[:1].upper() + text[1:]

@@ -25,6 +25,7 @@ from gm.storage import SessionFiles, new_state
 from gm.views import planner_view
 
 ODO_GREETING = "Well met, friend! Odo's the name, and I've got one very fine blade here, if the price is right."
+ODO_PRICE = "Nothing's free, friend. Your bag of gold for the blade, and not a coin less."
 ODO_SPEAK_UP = "Well, well, back so soon, friend? Don't tell me the goblin got the better of you. Speak up, what is it?"
 
 
@@ -40,6 +41,27 @@ class Case:
     recent: list[RecentMessage] = field(default_factory=list)
     last_read: str | None = None
     whole_turn: bool = False               # score every action of the turn, not just the first
+    check: Callable[[list[dict[str, Any]]], bool] | None = None  # also judge the arguments of the actions
+    held_out: bool = False                 # a paraphrase never used while writing the prompt
+
+
+def _args(proposals: list[dict[str, Any]], action: str) -> list[dict[str, Any]]:
+    return [p.get("argument", {}) for p in proposals if p.get("action") == action]
+
+
+def _asks(act: str | set[str], *, say_has: str | None = None) -> Callable[[list[dict[str, Any]]], bool]:
+    """Every conversation in the turn uses one of these dialogue acts (and quotes the given words)."""
+    acts = {act} if isinstance(act, str) else act
+
+    def check(proposals: list[dict[str, Any]]) -> bool:
+        talks = _args(proposals, "interact")
+        return bool(talks) and all(t.get("dialogue") in acts for t in talks) and (
+            say_has is None or any(say_has in (t.get("say") or "").lower() for t in talks))
+    return check
+
+
+def _no_spending(proposals: list[dict[str, Any]]) -> bool:
+    return not _args(proposals, "use_item")
 
 
 def _at_merchant(s: GameState) -> None:
@@ -62,6 +84,11 @@ def _gate_open_goblin_known(s: GameState) -> None:
 
 def _start(s: GameState) -> None:
     pass
+
+
+def _price_known(s: GameState) -> None:
+    _met_odo(s)
+    s.entities["merchant"].told = ["intro", "sword_teaser", "sword_offer"]
 
 
 def _bought_and_talking(s: GameState) -> None:
@@ -126,7 +153,7 @@ CASES = [
          note="arriving next to the gate is not a request to open it"),
     Case("go and open", "go to the gate and open it", _start, {"move+interact"}, kind="exact", whole_turn=True,
          note="control: two actions asked, two called"),
-    Case("buy two", "i'll take two of them", _met_odo, {"use_item+use_item", "interact+use_item+use_item",
+    Case("buy two", "i'll buy two of them", _met_odo, {"use_item+use_item", "interact+use_item+use_item",
                                                         "use_item+use_item+interact"}, kind="exact",
          whole_turn=True, note="two purchases asked: the engine refuses the second (no gold left)",
          journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"']),
@@ -143,6 +170,49 @@ CASES = [
                                outcome="no action; the narrator answered")],
          last_read="The sword feels good in your hand. Odo is still at his stall. You could ask Odo what he "
                    "knows before you go."),
+    # ---- fourth playtest: literal translation, dialogue acts and follow-ups
+    Case("get the sword", "get the sword", _met_odo, {"interact"}, kind="literal", whole_turn=True,
+         check=lambda p: _asks("ask_for")(p) and _no_spending(p),
+         note="wanting what someone has is asking for it; the price is unknown, so nothing is paid",
+         journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"']),
+    Case("get the sword from afar", "get the sword", _start, {"move+interact"}, kind="literal", whole_turn=True,
+         check=lambda p: _asks("ask_for")(p) and _no_spending(p), note="walk there first, then ask"),
+    Case("get the sword, price known", "get the sword", _price_known, {"interact"}, kind="literal",
+         whole_turn=True, check=lambda p: _asks("ask_for")(p) and _no_spending(p),
+         note="knowing the price is not an offer to pay it",
+         journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"', "You ask Odo for the sword.",
+                  f'Odo said: "{ODO_PRICE}"']),
+    Case("pay for it", "hand him the gold for the sword", _price_known, {"use_item"}, kind="control",
+         note="the player offers payment: this one is a trade",
+         journal=["You ask Odo for the sword.", f'Odo said: "{ODO_PRICE}"']),
+    Case("quoted guidance question", '"what do i do next?"', _met_odo, {"interact"}, whole_turn=True, kind="literal",
+         check=_asks("ask_for_help"), note="quoted words are said to Odo, never asked of the game master",
+         journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"']),
+    Case("ask him that", "ask Odo", _met_odo, {"interact"}, kind="context", check=_asks(
+         {"ask_for_help", "ask_about"}, say_has="next"),
+         note="continues turn 4: put the earlier question to Odo, in the player's own words",
+         journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"'],
+         recent=[RecentMessage(turn=4, said='"what do i do next?"', intent="question: what to do next",
+                               outcome="no action; the narrator answered")]),
+    Case("quoted question about a thing", '"what do i need the sword for?"', _bought_and_talking, {"interact"},
+         whole_turn=True, kind="literal", check=_asks("ask_about"),
+         journal=["You hand Odo the gold and receive the sword."]),
+    # ---- held out: paraphrases written after the prompt, to catch rules that only fit the cases above
+    Case("held out: grab", "grab that blade off his stall", _met_odo, {"interact"}, kind="literal",
+         whole_turn=True, check=lambda p: _asks("ask_for")(p) and _no_spending(p), held_out=True,
+         journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"']),
+    Case("held out: advice", 'lean on the stall. "any advice for a stranger?"', _met_odo, {"interact"},
+         whole_turn=True, kind="literal", check=_asks("ask_for_help"), held_out=True,
+         journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"']),
+    Case("held out: put it to him", "put that question to him", _met_odo, {"interact"}, kind="context",
+         check=_asks({"ask_about", "chat"}, say_has="gate"), held_out=True,
+         journal=["You start talking to Odo.", f'Odo said: "{ODO_GREETING}"'],
+         recent=[RecentMessage(turn=6, said="what's behind the gate?", intent="question: what is behind the gate",
+                               outcome="no action; the narrator answered")]),
+    Case("held out: haggle", '"would you take less for it?"', _price_known, {"interact"}, whole_turn=True,
+         kind="literal",
+         check=lambda p: _asks({"bargain"})(p) and _no_spending(p), held_out=True,
+         journal=["You ask Odo for the sword.", f'Odo said: "{ODO_PRICE}"']),
 ]
 
 
@@ -206,10 +276,16 @@ def run_whole_turn(client: Any, world: World, case: Case) -> dict[str, Any]:
     actions = [s.player.proposal.get("action", "?") for s in steps] + (["clarify"] if plan.clarify else [])
     engine = ", ".join("legal" if s.player.result.ok else str(s.player.result.reason) for s in steps) or "-"
     return {"action": "+".join(actions) or "done", "engine": engine,
+            "proposals": [s.player.proposal for s in steps],
             "raw": "\n".join(c.get("raw", "") for c in trace if c.get("role") == "planner"),
             "latency_ms": sum(c.get("latency_ms", 0) for c in trace),
             "reasoning": " | ".join(c.get("reasoning") or "" for c in trace),
             "plan": plan.plan, "unfinished": plan.unfinished}
+
+
+def judge(case: Case, action: str, proposals: list[dict[str, Any]]) -> bool:
+    """Right action names, and, when the case has a check, the right arguments too."""
+    return action in case.acceptable and (case.check is None or case.check(proposals))
 
 
 def run_case(client: Any, world: World, case: Case, runs: int) -> list[dict[str, Any]]:
@@ -218,12 +294,13 @@ def run_case(client: Any, world: World, case: Case, runs: int) -> list[dict[str,
     for _ in range(runs):
         if case.whole_turn:
             result = run_whole_turn(client, world, case)
-            result["ok"] = result["action"] in case.acceptable
+            result["ok"] = judge(case, result["action"], result["proposals"])
             results.append(result)
             continue
         reply = client.reply(messages, role="planner")
         action = first_action(reply.text)
-        results.append({"action": action, "ok": action in case.acceptable, "raw": reply.text,
+        proposal, _ = parse_action(reply.text)
+        results.append({"action": action, "ok": judge(case, action, [proposal] if proposal else []), "raw": reply.text,
                         "engine": engine_outcome(world, state, reply.text),
                         "latency_ms": reply.latency_ms, "reasoning": reply.reasoning or ""})
     return results

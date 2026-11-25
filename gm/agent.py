@@ -5,7 +5,7 @@ For one player message:
      Each reply is one tool call, a decline, or "done". After each call it gets only what changed.
      The engine's mode sets the budget: 3 calls in exploration, 1 in combat, 0 once ended.
   2. NPC VOICE (only if the player talked to someone). Sees that NPC's persona, memory, and the
-     facts unlocked by the topic asked about. Its line is recorded by the engine as fact.
+     facts the engine unlocked for the dialogue act. Its line is recorded by the engine as fact.
   3. NARRATOR. Sees lore, the scene, this turn's story beats and NPC lines to quote. Writes prose.
 State is saved after every tool call; one event line and one transcript entry per message.
 While a message runs, every model call, engine verdict, notice and save also goes to the live
@@ -39,10 +39,13 @@ from gm.llm import (
     planner_result_message,
     planner_turn_message,
     reply_field,
+    split_quotes,
 )
 from gm.models import (
+    DECLINE,
     SCHEMA_VERSION,
     Clarification,
+    DialogueAct,
     DialogueLine,
     Event,
     GameState,
@@ -74,6 +77,9 @@ class TurnPlan:
     """What the planner made of one message."""
 
     intent: str | None = None
+    addressed_to: str | None = None
+    refers_back_to: str | None = None
+    flavour: str | None = None
     plan: list[str] = field(default_factory=list)
     clarify: str | None = None
     unfinished: list[str] = field(default_factory=list)
@@ -106,17 +112,24 @@ ATTEMPT_REASONS = {
     "target_not_hostile": "they stopped themselves from striking you",
     "target_not_adjacent": "they were too far away",
 }
-GESTURE = re.compile(r"\*([^*]+)\*")
+GESTURE = re.compile(r"^\s*\*([^*]+)\*")
 SPEECH_VERBS = "says|said|adds|added|asks|asked|replies|replied|mutters|calls|whispers"
 SPEECH_TAG = re.compile(rf"^(?:\w+\s){{0,2}}(?:{SPEECH_VERBS})\b[^.!?]{{0,30}}[.!?]$")
 
 
 def split_gesture(text: str) -> tuple[str | None, str]:
-    """'*nods* Fine blade.' -> ('nods', 'Fine blade.'). Gestures are body language, never speech."""
-    gestures = [g.strip() for g in GESTURE.findall(text) if g.strip()]
-    line = GESTURE.sub(" ", text)
+    """'*nods* Fine blade.' -> ('nods', 'Fine blade.'). Gestures are body language, never speech.
+
+    Only a gesture that opens the reply is a gesture. Asterisks later on mark emphasis inside the words
+    ("draw it *before* you go"), so they are kept as plain words."""
+    gesture = None
+    match = GESTURE.match(text)
+    if match and match.group(1).strip():
+        gesture = match.group(1).strip()
+        text = text[match.end():]
+    line = text.replace("*", "")
     line = " ".join(line.split()).strip().strip('"').strip()
-    return ("; ".join(gestures) or None), line
+    return gesture, line
 
 
 def strip_quotes(text: str, quotes: list[str]) -> str:
@@ -193,7 +206,7 @@ class Agent:
 
     def opening_scene(self) -> str:
         """Step 0: templated from saved state, no model call."""
-        return describe_scene(self.game.observe(), resumed=self.resumed)
+        return describe_scene(self.game.observe(), resumed=self.resumed, intro=self.world.intro, goal=self.world.goal)
 
     def budget(self) -> int:
         return self._actions_left([])
@@ -270,7 +283,7 @@ class Agent:
             else:
                 self.state.pending_clarification = None
                 dialogue = self._voice_npcs(steps, trace, plan)
-                narration = self._narrate(player_input, steps, dialogue, trace, plan.intent)
+                narration = self._narrate(player_input, steps, dialogue, trace, plan.intent, plan.flavour)
                 if narration is None:
                     narration, source = fallback_narration(steps, dialogue, self.world), "fallback"
         except Exception as exc:  # network failure, rate limit after retries, bad key...
@@ -346,7 +359,7 @@ class Agent:
                 self._last_narration(), answers, self.state.turn)},
         ]
         sent, format_errors, refusals = 0, 0, 0
-        first = True
+        first, rechecked = True, False
         while True:
             reply = self._call("planner", messages, sent, trace)
             messages.append({"role": "assistant", "content": reply.text})
@@ -362,11 +375,27 @@ class Agent:
                     return turn
                 messages.append({"role": "user", "content": f"FORMAT ERROR: {problem} Reply with one JSON object."})
                 continue
+            if first and not rechecked:
+                problem = self._first_reply_problem(reply.text, proposal, player_input, view)
+                if problem:
+                    rechecked = True
+                    trace[-1]["recheck"] = problem
+                    self.live.emit(AGENT, f"first reply sent back once: {problem}")
+                    messages.append({"role": "user", "content": f"CHECK: {problem} Reply again with one JSON object."})
+                    continue
             if first:
                 first = False
                 intent, plan = reply_field(reply.text, "intent"), reply_field(reply.text, "plan")
                 turn.intent = intent if isinstance(intent, str) else None
                 turn.plan = [str(p) for p in plan] if isinstance(plan, list) else []
+                for key in ("addressed_to", "refers_back_to", "flavour"):
+                    value = reply_field(reply.text, key)
+                    setattr(turn, key, value if isinstance(value, str) and value.strip() else None)
+                reading = [f"{k.replace('_', ' ')}: {getattr(turn, k)}"
+                           for k in ("addressed_to", "refers_back_to") if getattr(turn, k)]
+                if reading:
+                    self.live.emit(AGENT, "; ".join(reading), addressed_to=turn.addressed_to,
+                                   refers_back_to=turn.refers_back_to)
                 if turn.plan:
                     self.live.emit(AGENT, f"plan: {', '.join(turn.plan)}", plan=turn.plan)
             if proposal["action"] == CLARIFY:
@@ -386,11 +415,18 @@ class Agent:
                 messages.append({"role": "user", "content": self._limit_message()})
                 continue
 
+            if proposal["action"] == DECLINE and not proposal["argument"].get("request"):
+                # The decline is valid without it; the player's own words say what could not happen.
+                proposal["argument"]["request"] = player_input.strip()[:200]
             before_view = planner_view(self.game.observe(), self._actions_left(steps))
             step = self.game.act(proposal)
             self.files.save(self.game.state)
             steps.append(step)
             self._emit_step(step, len(steps))
+            if proposal["action"] == DECLINE:
+                # A decline ends the turn: the narrator explains it, so asking again only costs a call.
+                self.live.emit(AGENT, "declined; planner not asked again")
+                return turn
             left = self._actions_left(steps)
             after_view = planner_view(self.game.observe(), left)
             if left <= 0:
@@ -404,6 +440,28 @@ class Agent:
             self.live.emit(AGENT, f"{left} action(s) left; sending the result to the planner")
             payload = result_payload(step, before_view, after_view)
             messages.append({"role": "user", "content": planner_result_message(payload)})
+
+    @staticmethod
+    def _first_reply_problem(text: str, proposal: dict[str, Any], player_input: str,
+                             view: dict[str, Any]) -> str | None:
+        """Checked in code, sent back at most once per turn: the reasoning fields are missing, or words the
+        player spoke aloud would go undelivered although someone can hear them."""
+        if proposal["action"] == CLARIFY:
+            return None
+        missing = [k for k in ("addressed_to", "intent", "plan") if reply_field(text, k) is None]
+        if missing:
+            return (f"The first reply of a turn must give {', '.join(missing)} before the action "
+                    "(see HOW TO REASON).")
+        spoken, _ = split_quotes(player_input)
+        hearers = [k["name"] for k in view.get("known", [])
+                   if k.get("adjacent") and k.get("kind") in ("npc", "monster")]
+        talking_to = view.get("you", {}).get("talking_to")
+        if spoken and proposal["action"] in (DONE, NARRATE) and (talking_to or hearers):
+            who = talking_to or hearers[0]
+            return (f"The player spoke aloud {json.dumps(spoken)}. Spoken words are said to someone in the story, "
+                    f"and {who} can hear them: deliver them with interact and \"say\", unless you have a reason "
+                    "they are for nobody.")
+        return None
 
     def _note_unfinished(self, turn: TurnPlan, steps: list[Step]) -> None:
         """When the allowance runs out before the plan does, say so instead of dropping it silently."""
@@ -459,9 +517,9 @@ class Agent:
             reacting = npc not in talks
             data = talks[npc].player.result.data if not reacting else {}
             # Recompute with the current state: later actions this turn (a trade) may have changed the facts.
-            briefing = npc_briefing(self.world, self.state, npc, data.get("topic"))
+            briefing = npc_briefing(self.world, self.state, npc, data.get("dialogue"), data.get("about"))
             if reacting:
-                briefing = briefing | {"facts_to_share": [], "fact_ids": []}
+                briefing = briefing | {"facts_to_share": [], "may_bring_up": [], "fact_ids": []}
             step = talks.get(npc)
             seen = render(self.world, step.events[0], npc) if step and step.events else "The traveler approaches you."
             messages = [
@@ -482,13 +540,15 @@ class Agent:
             if gesture:
                 self.live.emit(AGENT, f"{definition.display_name} reacts: *{gesture}*")
             lines.append(DialogueLine(npc=npc, line=line, gesture=gesture, mode="react" if reacting else "talk",
-                                      topic=data.get("topic"), facts_given=briefing["fact_ids"]))
+                                      dialogue=data.get("dialogue"), about=data.get("about"),
+                                      facts_given=briefing["fact_ids"]))
         return lines
 
     # ------------------------------------------------------------ role 3: narrator
 
     def _narrate(self, player_input: str, steps: list[Step], dialogue: list[DialogueLine],
-                 trace: list[dict[str, Any]], intent: str | None = None) -> str | None:
+                 trace: list[dict[str, Any]], intent: str | None = None,
+                 flavour: str | None = None) -> str | None:
         observation = self.game.observe()
         atmosphere = observation.get("atmosphere", [])
         include_atmosphere = atmosphere != self._last_atmosphere
@@ -506,7 +566,7 @@ class Agent:
             {"role": "system", "content": self.narrator_prompt},
             {"role": "user", "content": narrator_message(
                 player_input, story_beats(self.world, steps), npc_lines, scene,
-                self._journal(NARRATOR_JOURNAL_LINES), self._last_narration(), shown_intent)},
+                self._journal(NARRATOR_JOURNAL_LINES), self._last_narration(), shown_intent, flavour)},
         ]
         said = [player_input] + [d.line for d in dialogue if d.line]
         reply = self._call("narrator", messages, 0, trace)
@@ -568,8 +628,10 @@ class Agent:
         feelings = {}
         for name, definition in self.world.entities.items():
             if isinstance(definition, NpcDef) and any(m.kind == "said" for m in self.state.entities[name].memory):
+                skip = {DialogueAct.GREET, DialogueAct.ASK_FOR_HELP}  # introductions and advice are not feelings
                 feelings[definition.display_name] = [
-                    f.text for f in definition.facts if f.topic != "greeting" and holds(self.state, f.when, npc=name)
+                    f.text for f in definition.facts
+                    if not skip & set(f.acts) and holds(self.state, f.when, npc=name)
                 ]
         return {
             "outcome": "victory" if self.state.player.hp > 0 else "defeat",

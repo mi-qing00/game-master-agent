@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Union
 from pydantic import Field, model_validator
 
 from gm.models.base import Pos, StrictModel
-from gm.models.enums import Behavior, EntityKind, ItemEffectType, Terrain
+from gm.models.enums import Behavior, DialogueAct, EntityKind, ItemEffectType, Terrain
 
 # ---------------------------------------------------------------- items
 
@@ -49,15 +49,37 @@ class When(StrictModel):
     gate_open: str | None = None
     gate_closed: str | None = None
     player_knows: str | None = None
+    npc_told: str | None = Field(
+        default=None, description="Only for NPC facts: this NPC has already told the player the fact with this id.")
 
 
 class NpcFact(StrictModel):
-    """One thing an NPC knows. It is only given to the NPC's voice when the player
-    asks about its topic (or, for topic "greeting", on first meeting), and only
-    while `when` holds. Unasked facts stay hidden."""
+    """One thing an NPC knows. It is only given to the NPC's voice when the player does one of
+    its dialogue `acts` (greet facts also come on first meeting), about one of its `about`
+    words when it has any, and only while `when` holds. Unasked facts stay hidden.
+
+    The engine decides which facts fit; the planner only names the act and the subject."""
 
     id: str
-    topic: str = Field(description='What the player must ask about to unlock it; "greeting" = first meeting.')
+    acts: list[DialogueAct] = Field(min_length=1, description="The dialogue acts that unlock this fact.")
+    about: list[str] = Field(
+        default_factory=list,
+        description="For ask_about / ask_for: words the player's subject must contain (e.g. goblin, raids). "
+        "Ignored for other acts. Empty: any subject.",
+    )
+    reveals_price: str | None = Field(
+        default=None, description="Once told, the player knows this item's price (shown in the planner's state)."
+    )
+    unlocks: list[str] = Field(
+        default_factory=list,
+        description="Fact ids this one leads to. Once it is told, they become things the NPC may bring up next, "
+        "whatever the player's words, so a conversation can move on without the player guessing keywords.",
+    )
+    secret: bool = Field(
+        default=False,
+        description="Never brought up as a lead: told only when the player's dialogue act and subject match it "
+        "and its `when` holds (use when.npc_told to require an earlier fact first).",
+    )
     text: str = Field(description="Something the NPC knows or feels, true while `when` holds.")
     when: When = Field(default_factory=When)
 
@@ -80,13 +102,6 @@ class NpcDef(StrictModel):
     appearance: str = Field(default="", description="What anyone can see. Given to the narrator.")
     persona: str = Field(description="How the NPC talks and what they care about. Given only to the NPC's voice.")
     facts: list[NpcFact] = Field(default_factory=list)
-    topics: dict[str, str] = Field(
-        default_factory=dict,
-        description=(
-            "Topic -> a short hint of what it covers, shown only to the planner so it can match a question to "
-            "a topic. A peek, never the content: it must not give away any fact."
-        ),
-    )
     sells: dict[str, str] = Field(
         default_factory=dict,
         description="Item sold -> item accepted as payment.",
@@ -152,6 +167,8 @@ class World(StrictModel):
         default_factory=list,
         description="Public background the narrator may use. Never put secrets here: the narrator can reveal it.",
     )
+    intro: str = Field(default="", description="Hand-written opening narration, shown once when a game starts.")
+    goal: str = Field(default="", description="What the player is trying to do, shown at the start and on resume.")
 
     # Cross-field checks. Each error names the exact field that is wrong.
     @model_validator(mode="after")
@@ -176,13 +193,22 @@ class World(StrictModel):
 
         for name, entity in self.entities.items():
             if isinstance(entity, NpcDef):
-                used = {f.topic for f in entity.facts if f.topic != "greeting"}
-                missing = sorted(used - set(entity.topics))
-                if missing:
-                    raise ValueError(f"{name}: topics {missing} need a description in 'topics'")
-                unused = sorted(set(entity.topics) - used)
-                if unused:
-                    raise ValueError(f"{name}: topics {unused} are described but no fact uses them")
+                ids = [f.id for f in entity.facts]
+                if len(set(ids)) != len(ids):
+                    raise ValueError(f"{name}: fact ids must be unique")
+                secret = {f.id for f in entity.facts if f.secret}
+                for fact in entity.facts:
+                    for target in fact.unlocks:
+                        if target not in ids:
+                            raise ValueError(f"{name}.{fact.id}: unlocks unknown fact {target!r}")
+                        if target in secret:
+                            raise ValueError(f"{name}.{fact.id}: unlocks secret fact {target!r}; secrets are "
+                                             "only told when asked")
+                    if fact.when.npc_told is not None and fact.when.npc_told not in ids:
+                        raise ValueError(f"{name}.{fact.id}: when.npc_told names unknown fact {fact.when.npc_told!r}")
+                    if fact.reveals_price is not None and fact.reveals_price not in entity.sells:
+                        raise ValueError(f"{name}.{fact.id}: reveals the price of {fact.reveals_price!r}, "
+                                         "which it does not sell")
 
         if not is_floor(self.player_start.pos):
             raise ValueError("player_start.pos is not a floor tile")
@@ -229,18 +255,6 @@ class World(StrictModel):
             value = getattr(when, field_name)
             if value is not None and value not in self.entities:
                 raise ValueError(f"{where}.{field_name} names unknown entity {value!r}")
-
-    def topics_of(self, npc: str) -> list[str]:
-        """Topics the player can ask this NPC about (shown to the planner, never the facts)."""
-        definition = self.entities[npc]
-        assert isinstance(definition, NpcDef)
-        return list(dict.fromkeys(f.topic for f in definition.facts if f.topic != "greeting"))
-
-    def topic_hints(self, npc: str) -> dict[str, str]:
-        """Topic -> its short description, for the planner only."""
-        definition = self.entities[npc]
-        assert isinstance(definition, NpcDef)
-        return {topic: definition.topics.get(topic, "") for topic in self.topics_of(npc)}
 
     def display_name(self, name: str) -> str:
         definition = self.entities.get(name)

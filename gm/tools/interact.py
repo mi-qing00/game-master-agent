@@ -1,13 +1,17 @@
+import re
+
 from gm.conditions import holds
 from gm.dice import Dice
 from gm.grid import adjacent
 from gm.models import (
     PLAYER,
+    DialogueAct,
     GameState,
     GateState,
     InteractArgs,
     MonsterDef,
     NpcDef,
+    NpcFact,
     NpcState,
     ReasonCode,
     Result,
@@ -17,29 +21,64 @@ from gm.perception import can_reference
 from gm.tools.base import Tool
 
 
-def npc_briefing(world: World, state: GameState, name: str, topic: str | None) -> dict:
+def _words(text: str | None) -> set[str]:
+    return set(re.findall(r"[a-z]+", (text or "").lower()))
+
+
+def matches(fact: NpcFact, act: DialogueAct | None, about: str | None) -> bool:
+    """Does this fact answer what the player is doing? The act must be one of the fact's acts. For
+    ask_about and ask_for, when the fact lists `about` words, the player's subject must contain one."""
+    if act is None or act not in fact.acts:
+        return False
+    if not fact.about or act not in (DialogueAct.ASK_ABOUT, DialogueAct.ASK_FOR):
+        return True
+    return bool(_words(about) & {w.lower() for w in fact.about})
+
+
+def revealed_prices(world: World, state: GameState, name: str) -> set[str]:
+    """Items whose price the player has been told by this NPC."""
+    definition = world.entities[name]
+    entity = state.entities[name]
+    assert isinstance(definition, NpcDef) and isinstance(entity, NpcState)
+    return {f.reveals_price for f in definition.facts if f.reveals_price and f.id in entity.told}
+
+
+# Acts after which an NPC may bring up a lead. Not farewell or threats: those end or sour the talk.
+LEAD_ACTS = {DialogueAct.GREET, DialogueAct.CHAT, DialogueAct.ASK_ABOUT, DialogueAct.ASK_FOR_HELP,
+             DialogueAct.ASK_FOR, DialogueAct.BARGAIN}
+
+
+def npc_briefing(world: World, state: GameState, name: str, act: DialogueAct | str | None = None,
+                 about: str | None = None) -> dict:
     """What the NPC's voice may use for this one reply.
 
-    Facts are disclosed gradually: greeting facts on first meeting, then only the
-    facts of the topic the player asked about, and only while their conditions hold.
-    Everything else the NPC knows stays out of the prompt, so it cannot leak.
+    The engine picks the facts, not a model: greet facts on first meeting, then the facts whose
+    dialogue acts (and subject words) match what the player did, and only while their conditions
+    hold. Everything else the NPC knows stays out of the prompt, so it cannot leak.
     """
     definition = world.entities[name]
     entity = state.entities[name]
     assert isinstance(definition, NpcDef) and isinstance(entity, NpcState)
+    act = DialogueAct(act) if act else None
     first_meeting = not any(m.kind == "said" for m in entity.memory)
-    wanted = {"greeting"} if first_meeting else set()
-    if topic:
-        wanted.add(topic)
     true_now = [f for f in definition.facts if holds(state, f.when, npc=name)]
-    share = [f for f in true_now if f.topic in wanted and f.id not in entity.told]
+    untold = [f for f in true_now if f.id not in entity.told]
+    share = [f for f in untold if matches(f, act, about) or (first_meeting and DialogueAct.GREET in f.acts)]
+    # Leads: when nothing the player asked unlocks anything new, the NPC may bring up one fact that an
+    # earlier fact led to, so the conversation moves on without the player guessing the designer's words.
+    leads: list[NpcFact] = []
+    if not share and act in LEAD_ACTS:
+        opened = {target for f in definition.facts if f.id in entity.told for target in f.unlocks}
+        leads = [f for f in untold if f.id in opened and not f.secret][:1]
     told = [f for f in true_now if f.id in entity.told]
     return {
         "persona": definition.persona,
         "first_meeting": first_meeting,
-        "asked_about": topic,
+        "dialogue": act.value if act else None,
+        "about": about,
         "facts_to_share": [f.text for f in share],
-        "fact_ids": [f.id for f in share],
+        "may_bring_up": [f.text for f in leads],
+        "fact_ids": [f.id for f in share + leads],
         "already_told": [f.text for f in told],
         "offers": {item: price for item, price in definition.sells.items() if item in entity.stock},
         "memory": [f"[{m.kind}] {m.text}" for m in entity.memory[-10:]],
@@ -50,13 +89,18 @@ class InteractTool(Tool):
     name = "interact"
     Args = InteractArgs
     guide = "Open a gate, or talk to a person, standing on a neighbouring tile."
-    use_when = "The player opens something, or says or asks anything to a person, including about items or prices."
-    avoid_when = "The target is a monster (use attack) or is not adjacent yet (move first)."
+    use_when = ("The player opens something, says anything to a person, or wants something from a person "
+                "(information, advice, an item, a deal). Name the dialogue act; the engine decides what the "
+                "person may reveal.")
+    avoid_when = ("The target is a monster (use attack), or the player pays or gives an item (use_item). "
+                  "Not adjacent yet: move first.")
     examples = [
         ({"target": "gate"}, 'player: "pull the gate open"'),
-        ({"target": "merchant", "say": "anything strange lately?", "topic": "trouble"},
+        ({"target": "merchant", "say": "anything strange lately?", "dialogue": "ask_about", "about": "strange"},
          'player: ask the merchant "anything strange lately?"'),
-        ({"target": "merchant"}, 'player: "talk to the merchant" (no words given, so no say)'),
+        ({"target": "merchant", "dialogue": "ask_for", "about": "<item>"},
+         'player: "I want the <item>" (wanting what someone has: ask for it, pay nothing)'),
+        ({"target": "merchant", "dialogue": "greet"}, 'player: "talk to the merchant" (no words given, so no say)'),
     ]
 
     def check(self, world: World, state: GameState, actor: str, args: InteractArgs) -> Result:
@@ -80,13 +124,14 @@ class InteractTool(Tool):
         if isinstance(entity, GateState):
             entity.open = True
             return Result.success("The gate swings open.", target=target, opened=True)
-        topics = world.topics_of(target)
-        topic = args.topic if args.topic in topics else None
+        entity = state.entities[target]
+        first_meeting = not any(m.kind == "said" for m in entity.memory)
+        act = args.dialogue or (DialogueAct.CHAT if args.say and not first_meeting else DialogueAct.GREET)
         return Result.success(
             f"You speak with the {target}.",
             target=target,
             player_said=args.say,
-            topic=topic,
-            topic_ignored=args.topic if args.topic and topic is None else None,
-            briefing=npc_briefing(world, state, target, topic),
+            dialogue=act.value,
+            about=args.about,
+            briefing=npc_briefing(world, state, target, act, args.about),
         )

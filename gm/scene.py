@@ -28,9 +28,12 @@ def _describe_entity(item: dict[str, Any]) -> str:
         where = f"to the {item['direction']}, out of reach"
 
     extra = ""
-    if kind == "npc" and item.get("offers"):
-        goods = ", ".join(f"{i} for {p}" for i, p in item["offers"].items())
-        extra = f", selling {goods}"
+    if kind == "npc" and item.get("on_display"):
+        # In-world: what is on the stall, and a price only once the player has been told it.
+        prices = item.get("prices", {})
+        goods = ", ".join(f"a {i} (yours for your {prices[i]})" if i in prices else f"a {i}"
+                          for i in item["on_display"])
+        extra = f". On the stall: {goods}"
     return f"- {label}: {where}{extra}."
 
 
@@ -41,10 +44,14 @@ HOW_TO_PLAY = (
 )
 
 
-def describe_scene(observation: dict[str, Any], resumed: bool | None = None) -> str:
-    """resumed=False: new-game opening. True: resume opening. None: no opening line."""
+def describe_scene(observation: dict[str, Any], resumed: bool | None = None, intro: str = "",
+                   goal: str = "") -> str:
+    """resumed=False: new-game opening (the world's hand-written intro, if any). True: resume opening.
+    None: no opening line. The goal is shown with either opening."""
     o = observation
-    opening = {False: "A new adventure begins.", True: "Welcome back. The game resumes.", None: None}[resumed]
+    opening = {False: intro or "A new adventure begins.", True: "Welcome back. The game resumes.", None: None}[resumed]
+    if opening and goal:
+        opening += f"\n\nGoal: {goal}\n"
     carry = ", ".join(o["inventory"]) if o["inventory"] else "nothing"
     equipped = o["equipped"] or "nothing"
     lines = [

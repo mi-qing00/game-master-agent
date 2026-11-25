@@ -27,4 +27,7 @@ def holds(state: GameState, when: When, npc: str | None = None) -> bool:
         checks.append(isinstance(gate, GateState) and not gate.open)
     if when.player_knows is not None:
         checks.append(when.player_knows in state.player.known)
+    if when.npc_told is not None:
+        entity = state.entities.get(npc) if npc else None
+        checks.append(isinstance(entity, NpcState) and when.npc_told in entity.told)
     return all(checks)

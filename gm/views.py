@@ -1,6 +1,6 @@
 """Role-specific views of the game. Each role gets only what it needs.
 
-planner_view    compact and mechanical: positions as distances, offers, topics, budget
+planner_view    compact and mechanical: positions as distances, stock and known prices, budget
 result_payload  what changed after one action, instead of resending the whole state
 narrator_scene  what the player perceives, in describable terms, with appearances
 story_beats     what happened this turn, as structured beats (never the engine's wording)
@@ -173,7 +173,8 @@ def story_beats(world: World, steps: list[Step]) -> list[dict[str, Any]]:
             if d.get("opened"):
                 beats.append({"what": "you open", "target": d["target"]})
             else:
-                beats.append({"what": "you talk", "to": d["target"], "you_said": d.get("player_said")})
+                beats.append({"what": "you talk", "to": d["target"], "you_said": d.get("player_said"),
+                              "doing": d.get("dialogue"), "about": d.get("about")})
         for monster in step.monsters[step.monsters_first:]:
             beats.append(_monster_beat(monster))
         for name in after.player.known:

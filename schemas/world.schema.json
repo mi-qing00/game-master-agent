@@ -7,6 +7,21 @@
       "title": "Behavior",
       "type": "string"
     },
+    "DialogueAct": {
+      "description": "What the player is doing in a conversation. The planner picks one; the world data decides\nwhich facts each act unlocks, so the planner never has to guess the designer's labels.",
+      "enum": [
+        "greet",
+        "chat",
+        "ask_about",
+        "ask_for_help",
+        "ask_for",
+        "bargain",
+        "threaten",
+        "farewell"
+      ],
+      "title": "DialogueAct",
+      "type": "string"
+    },
     "EquipEffect": {
       "additionalProperties": false,
       "description": "The item can be equipped and adds to the holder's attack.",
@@ -253,14 +268,6 @@
           "description": "Item sold -> item accepted as payment.",
           "title": "Sells",
           "type": "object"
-        },
-        "topics": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Topic -> a short hint of what it covers, shown only to the planner so it can match a question to a topic. A peek, never the content: it must not give away any fact.",
-          "title": "Topics",
-          "type": "object"
         }
       },
       "required": [
@@ -274,21 +281,60 @@
     },
     "NpcFact": {
       "additionalProperties": false,
-      "description": "One thing an NPC knows. It is only given to the NPC's voice when the player\nasks about its topic (or, for topic \"greeting\", on first meeting), and only\nwhile `when` holds. Unasked facts stay hidden.",
+      "description": "One thing an NPC knows. It is only given to the NPC's voice when the player does one of\nits dialogue `acts` (greet facts also come on first meeting), about one of its `about`\nwords when it has any, and only while `when` holds. Unasked facts stay hidden.\n\nThe engine decides which facts fit; the planner only names the act and the subject.",
       "properties": {
+        "about": {
+          "description": "For ask_about / ask_for: words the player's subject must contain (e.g. goblin, raids). Ignored for other acts. Empty: any subject.",
+          "items": {
+            "type": "string"
+          },
+          "title": "About",
+          "type": "array"
+        },
+        "acts": {
+          "description": "The dialogue acts that unlock this fact.",
+          "items": {
+            "$ref": "#/$defs/DialogueAct"
+          },
+          "minItems": 1,
+          "title": "Acts",
+          "type": "array"
+        },
         "id": {
           "title": "Id",
           "type": "string"
+        },
+        "reveals_price": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Once told, the player knows this item's price (shown in the planner's state).",
+          "title": "Reveals Price"
+        },
+        "secret": {
+          "default": false,
+          "description": "Never brought up as a lead: told only when the player's dialogue act and subject match it and its `when` holds (use when.npc_told to require an earlier fact first).",
+          "title": "Secret",
+          "type": "boolean"
         },
         "text": {
           "description": "Something the NPC knows or feels, true while `when` holds.",
           "title": "Text",
           "type": "string"
         },
-        "topic": {
-          "description": "What the player must ask about to unlock it; \"greeting\" = first meeting.",
-          "title": "Topic",
-          "type": "string"
+        "unlocks": {
+          "description": "Fact ids this one leads to. Once it is told, they become things the NPC may bring up next, whatever the player's words, so a conversation can move on without the player guessing keywords.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Unlocks",
+          "type": "array"
         },
         "when": {
           "$ref": "#/$defs/When"
@@ -296,7 +342,7 @@
       },
       "required": [
         "id",
-        "topic",
+        "acts",
         "text"
       ],
       "title": "NpcFact",
@@ -473,6 +519,19 @@
           "description": "Only for NPC facts: this NPC still sells the item.",
           "title": "Npc Has Stock"
         },
+        "npc_told": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for NPC facts: this NPC has already told the player the fact with this id.",
+          "title": "Npc Told"
+        },
         "player_has_item": {
           "anyOf": [
             {
@@ -566,12 +625,24 @@
       "title": "Entities",
       "type": "object"
     },
+    "goal": {
+      "default": "",
+      "description": "What the player is trying to do, shown at the start and on resume.",
+      "title": "Goal",
+      "type": "string"
+    },
     "hints": {
       "items": {
         "$ref": "#/$defs/Hint"
       },
       "title": "Hints",
       "type": "array"
+    },
+    "intro": {
+      "default": "",
+      "description": "Hand-written opening narration, shown once when a game starts.",
+      "title": "Intro",
+      "type": "string"
     },
     "items": {
       "additionalProperties": {
