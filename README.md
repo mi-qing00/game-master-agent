@@ -7,8 +7,10 @@ propose anything but can only change the game through legal actions.
 
 **Core rule: the model proposes, the engine decides.**
 
-> Status: weeks 1 and 2 of 3. Rules engine, schemas, save/resume, the LLM agent loop
-> (Zhipu `glm-5.3-flash`), the terminal game and tests are done. The React GUI comes in week 3.
+> Status: complete for the course hand-in (v4). Rules engine, schemas, save and resume, the three-role
+> LLM agent loop (Zhipu `glm-5.3-flash`), the terminal game with a live system log, 164 tests and a
+> planner evaluation (69/69). The project document is `docs/project_document.pdf`, the slides are
+> `presentation/game_master_agent.pptx`, and a recorded run is in `docs/sample_run/`.
 
 ## The game
 
@@ -18,7 +20,7 @@ An 11 by 5 tile map with two zones joined by a gate that starts closed.
 ###########
 #..M.#....#      M  Odo the merchant: sells a sword for your bag of gold
 #....G..g.#      G  gate: closed until you open it; you cannot see past it
-#P...#....#      g  goblin: hidden at first; chases you once you enter the cave
+#P...#....#      g  goblin: hidden at first; chases you in the cave, fights on contact
 ###########      P  you, starting with 10 HP, attack 1 and a bag of gold
   village  cave
 ```
@@ -31,6 +33,13 @@ Four actions, each a tool the model can choose:
 | `interact` | `{"target": "gate"}`, `{"target": "merchant", "say": "what's next?"}` | Opens the gate, or talks to the merchant |
 | `use_item` | `{"item": "gold", "target": "merchant"}`, `{"item": "sword"}` | Trades gold for the sword, or equips it (attack 1 to 3) |
 | `attack` | `{"target": "goblin"}` | d20 roll, 8 or more hits, damage equals your attack |
+
+The planner can also stop without a tool: `done` (finished, or the message was only a question),
+`decline` (no tool can do it: magic, cheats, an item that does not exist) or `clarify` (the message
+could mean different things, so the game master asks one question back).
+
+Combat starts when you and the goblin become adjacent. Both roll initiative (d20, ties to you) and
+then each side gets one action per round, in that order.
 
 Every illegal proposal is rejected with a reason code (for example `gate_closed`,
 `target_not_adjacent`, `item_not_in_inventory`) and leaves the game state unchanged.
@@ -48,8 +57,8 @@ pip install -r requirements.txt
 
 Takes about 30 seconds. Expected result: `Successfully installed ... openai-... pydantic-... pytest-...`.
 
-Then create a file named `.env` in the project folder with your Zhipu key (it is in
-`.gitignore`, so it never reaches GitHub):
+Then copy `.env.example` to `.env` and put your Zhipu key in it (`.env` is in `.gitignore`, so it
+never reaches GitHub):
 
 ```bash
 ZAI_API_KEY=your-key-here
@@ -72,27 +81,32 @@ python cli.py          # resume session "demo", or start it
 python cli.py --new    # start over
 ```
 
-Type what you want in plain words, for example `walk over to the merchant`, `buy the sword and equip it`,
-`open the gate`. Under each line of story the terminal shows the agent's decisions:
+Type what you want in plain words, for example `walk over to the merchant`, `buy the sword and draw it`,
+`open the gate`. Put words your character says aloud in quotes: `ask Odo "what do you sell?"`.
+While a turn runs, the terminal prints the live system log: each model call, each engine verdict
+with the state it changed, and each save, as it happens. Then the system lines (») and the story:
 
 ```text
-[exploration] > open the gate
-  [planner]  interact {'target': 'gate'}
-  [engine]   REFUSED target_not_adjacent: the gate is too far away.
-  [planner]  move {'to': 'gate'}
-  [engine]   LEGAL   player moved 3 tiles towards gate and arrived.
-  [planner]  interact {'target': 'gate'}
-  [engine]   LEGAL   The gate swings open.
-  [planner]  done
-  [narrator] writes
-  » You spot the goblin.
-  » The gate is now open.
+[exploration] > yea sure. i'll buy two
+  21:42:10.512  [5]   turn      input "yea sure. i'll buy two"
+  21:42:10.513  [5]   planner   asking the planner model
+  21:42:13.435  [5]   planner   -> use_item {"item": "gold", "target": "merchant"}  (command: buy two swords)  [2922 ms]
+  21:42:13.436  [5]   agent     plan: buy sword, buy sword
+  21:42:13.440  [5]   engine    LEGAL use_item
+                                  entities.merchant.stock: ["sword"] → []
+                                  player.inventory: ["gold"] → ["sword"]
+  21:42:15.010  [5]   planner   -> use_item {"item": "gold", "target": "merchant"}  (command: buy two swords)  [1570 ms]
+  21:42:15.012  [5]   engine    REFUSED use_item (item_not_in_inventory): You are not carrying gold.; state unchanged
+  ...
+  » Obtained: sword.
+  » Handed over: gold.
+  » You are not carrying gold.
 
-The old oak gate groans on its hinges. Cold air spills out of the hillside, and in the dark
-beyond, two yellow eyes blink at you.
+Odo pockets the coins with a delighted grin. "Pleasure doing business, friend! ..."
 ```
 
-Each turn takes a few seconds, depending on the model's response time. Quit with `/quit` or Ctrl+C;
+Each turn takes about 5 to 10 seconds, depending on the model's response time. `/state` prints a
+character card. To follow the log from a second terminal: `python scripts/tail_live.py`. Quit with `/quit` or Ctrl+C;
 every action is already saved. Running `python cli.py` again resumes from `saves/demo/state.json`.
 
 ### Reading the transcript
@@ -115,9 +129,9 @@ middle and is the only thing that changes the game.
 
 | Role | Sees | Decides | Never sees |
 | --- | --- | --- | --- |
-| **Planner** | Compact state, recent journal, tool docs generated from the code | Which tool to call next, one at a time, reading each result; `decline`; `done` | Lore, narration, NPC facts |
-| **NPC voice** (Odo) | His persona, his own memory, facts unlocked by the topic asked | What he says out loud | Anything he did not witness, facts nobody asked about |
-| **Narrator** | Lore, the scene, this turn's story beats, NPC lines to quote, last narration | How the moment reads | Tool docs, monster HP, unseen things |
+| **Planner** | Compact state, the last 3 messages, the journal, the last narration (marked: not evidence), tool docs generated from the code | The kind of message, a plan, then which tool to call next, one at a time, reading each result; `done`, `decline`, `clarify` | Lore, NPC facts, monster HP |
+| **NPC voice** (Odo) | His persona, his own memory, facts unlocked by the topic asked, what he already told | What he says (talk), or how he reacts to what you did to him (react): a line, a gesture, or both | Anything he did not witness, facts nobody asked about |
+| **Narrator** | Lore, the scene, this turn's story beats, NPC lines and gestures to quote, last narration | How the moment reads; quotes are checked against what was really said | Tool docs, monster HP, unseen things |
 
 ```text
 player text ─▶ PLANNER ─tool call─▶ ENGINE ─result (changes only)─▶ PLANNER ─ … ─ done
@@ -131,7 +145,9 @@ player text ─▶ PLANNER ─tool call─▶ ENGINE ─result (changes only)─
 | Perception | The model only learns what the character has seen. The goblin stays hidden until the gate opens |
 | World events | Every legal action becomes a neutral event, delivered to whoever could perceive it: your journal, Odo's memory. Refused requests produce nothing, because nothing happened |
 | Disclosure | Odo's facts unlock by topic and are marked as told, so he answers what you ask instead of reciting everything |
-| Modes | Exploration: up to 3 tools per message. Combat: 1, so you decide every round. Ended: epilogue, then the session closes |
+| Modes | Exploration: up to 3 tools per message. Combat: one action each per round, in initiative order. Ended: epilogue, then the session closes |
+| Conversation memory | The last few messages, what the planner made of them and what came of them, kept in the save |
+| Topics | Odo's topics carry a short hint, are shown only to the planner, and drop out once told |
 | Notices | Plain system lines from the engine (rolls, items, refusals, victory), shown apart from the story |
 | Hidden numbers | Monster health is never shown, only how hurt it looks |
 
@@ -144,9 +160,21 @@ Problem cases the agent handles, each covered by tests:
 | Request no tool covers (a potion that does not exist) | The planner uses `decline`; logged and shown as a notice |
 | Narration claims something that did not happen | State reflects only the engine; `check_consistency.py` flags it |
 | Reply is not valid JSON | Up to two retries, then the turn ends safely |
-| More tool calls than the mode allows | Refused; the planner is told to finish |
+| More tool calls than the mode allows | The planner is not asked again; unfinished plan entries are reported as a notice |
+| Ambiguous message | The planner uses `clarify`; the answer is read together with the question next turn |
+| Narrator invents a quote | Detected, rewritten once, then the sentence is removed |
 | Network or API failure | Turn ends with a clear message; completed actions are already saved |
 | Reasoning setting not supported by the API | Retried without it; noted in the transcript |
+
+## Measuring the planner
+
+```bash
+python scripts/eval_planner.py --settings low    # about 5 minutes, needs the API key
+```
+
+Runs 23 fixed game moments (ambiguous speech, commands, illegal actions, whole turns) against the
+real model 3 times each and writes a report to `saves/evals/`. Expected result: `low 69/69 correct`.
+The test sentences never appear in the prompt; `tests/test_evals.py` fails if they do.
 
 ## Checking the narration
 
@@ -175,7 +203,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 1 second and needs no API key. Expected result: `127 passed`.
+Takes about 2 seconds and needs no API key. Expected result: `164 passed`.
 
 | Test file | What it proves |
 | --- | --- |
@@ -187,10 +215,13 @@ Takes about 1 second and needs no API key. Expected result: `127 passed`.
 | `test_replay.py` | A logged turn re-runs to exactly the same result; a tampered log is detected |
 | `test_agent.py` | The three-role loop with a scripted fake model: tool chaining, recovery, cheating, bad JSON, limits, API failure, and that each role sees only its own context |
 | `test_perception.py` | The model never learns about things the character has not seen |
-| `test_modes.py` | Combat allows one action per message; victory ends the game and writes an epilogue |
+| `test_modes.py` | Combat starts on contact, initiative order, one action each per round; victory ends the game with an epilogue |
 | `test_npc_and_notices.py` | NPC facts follow the state; notices report rolls, items and refusals; monster HP stays hidden |
 | `test_transcript.py` | The readable transcript shows inputs, reasoning, replies and engine responses |
 | `test_checks.py` | The consistency checker flags contradictions and passes clean narration |
+| `test_live.py` | The live log records each step in order and survives a crash mid-turn |
+| `test_evals.py` | The planner eval builds its moments correctly and its sentences never leak into the prompt |
+| `test_v4.py` | Conversation memory, exact plans, clarify, NPC reactions, the dialogue guard, the narrator's scene |
 
 ## Scripted demo without the model
 
@@ -228,13 +259,17 @@ gm/views.py            what each role sees: planner view, result diffs, narrator
 gm/checks.py           narration consistency checks
 gm/config.py           settings from .env (API key, endpoint, model)
 gm/llm.py              Zhipu client with per-role reasoning, the three role prompts, tool docs from schemas
-gm/agent.py            the three-role loop: planner, NPC voice, narrator; epilogue
+gm/agent.py            the agent loop: planner (run_turn, _plan), NPC voice, narrator; epilogue
+gm/live.py             the live system log (live.jsonl and the terminal view)
+gm/evals.py            the planner evaluation cases
 cli.py                 terminal game showing model decisions and engine results
 gm/migrations.py       upgrades for older schema versions
 schemas/               exported JSON Schema files (regenerate with scripts/export_schemas.py)
 scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer,
-                       consistency checker, reasoning benchmark
+                       consistency checker, reasoning benchmark, planner eval, live log follower
 tests/                 pytest suite
+docs/                  project document (PDF) and a recorded sample run
+presentation/          slides (PPTX) and the script that builds them
 ```
 
 ## Extending the game

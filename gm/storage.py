@@ -159,6 +159,7 @@ class SessionFiles:
         self.folder = saves_dir / session_id
         self.state_path = self.folder / "state.json"
         self.events_path = self.folder / "events.jsonl"
+        self.live_path = self.folder / "live.jsonl"
 
     def open(self, world: World) -> tuple[GameState, bool]:
         """Returns (state, resumed). Creates and saves a new game if none exists."""

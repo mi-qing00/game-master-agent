@@ -59,13 +59,41 @@ class MonsterState(StrictModel):
 EntityState = Annotated[Union[NpcState, GateState, MonsterState], Field(discriminator="kind")]
 
 
+class RecentMessage(StrictModel):
+    """One past player message as the planner remembers it: words, its reading, what came of it."""
+
+    turn: int = Field(ge=1)
+    said: str
+    intent: str | None = None
+    outcome: str
+
+
+class Clarification(StrictModel):
+    """A question the game master asked back. The player's next message answers it."""
+
+    turn: int = Field(ge=1)
+    said: str = Field(description="The player's message that was unclear.")
+    question: str
+
+
 class GameState(StrictModel):
     schema_version: int
     world_id: str
     world_version: int
     session_id: str
-    turn: int = Field(ge=0, description="Number of legal player actions so far.")
+    turn: int = Field(ge=0, description="Number of the current player message (1 = the first message).")
     mode: Mode = Mode.EXPLORATION
+    talking_to: str | None = Field(
+        default=None, description="The NPC the player is in conversation with. Set by talking, cleared by leaving."
+    )
+    initiative: list[str] = Field(
+        default_factory=list, description="Combat turn order, highest initiative first. Empty outside combat."
+    )
+    round: int = Field(default=0, ge=0, description="Combat round number. 0 outside combat.")
     player: PlayerState
     entities: dict[str, EntityState]
     journal: list[JournalEntry] = Field(default_factory=list)
+    recent: list[RecentMessage] = Field(
+        default_factory=list, description="The last few player messages, for the planner's context."
+    )
+    pending_clarification: Clarification | None = None

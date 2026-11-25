@@ -81,6 +81,7 @@ class NoticeKind(StrEnum):
     COMBAT = "combat"
     WORLD = "world"
     MODE = "mode"
+    TIP = "tip"
 
 
 class DeclineReason(StrEnum):

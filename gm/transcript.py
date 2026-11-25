@@ -64,6 +64,16 @@ def _flatten(value: Any, prefix: str = "") -> dict[str, Any]:
     return {prefix: value}
 
 
+def _appended(old: list, new: list) -> list | None:
+    """The items added to the end of a list, also when old items fell off the front (a memory kept to its
+    last N entries). None when the change is not an append."""
+    for dropped in range(len(old)) if old else [0]:  # keep at least one old item, so [1, 3] -> [2, 1] is a change
+        kept = old[dropped:]
+        if new[: len(kept)] == kept and len(new) > len(kept):
+            return new[len(kept):]
+    return None
+
+
 def state_changes(step: Step) -> list[str]:
     before = _flatten(step.state_before.model_dump(mode="json"))
     after = _flatten(step.state_after.model_dump(mode="json"))
@@ -72,11 +82,13 @@ def state_changes(step: Step) -> list[str]:
         old_value, new_value = before.get(key), after.get(key)
         if key == "turn" or old_value == new_value:
             continue
-        if isinstance(old_value, list) and isinstance(new_value, list) and new_value[: len(old_value)] == old_value:
-            for added in new_value[len(old_value):]:
-                shown = added.get("text", added) if isinstance(added, dict) else added
-                lines.append(f"`{key}` + {json.dumps(shown, ensure_ascii=False)}")
-            continue
+        if isinstance(old_value, list) and isinstance(new_value, list) and (old_value or len(new_value) == 1):
+            added = _appended(old_value, new_value)
+            if added is not None:
+                for item in added:
+                    shown = item.get("text", item) if isinstance(item, dict) else item
+                    lines.append(f"`{key}` + {json.dumps(shown, ensure_ascii=False)}")
+                continue
         old = json.dumps(old_value, ensure_ascii=False)
         new = json.dumps(new_value, ensure_ascii=False)
         lines.append(f"`{key}`: {old} → {new}")
@@ -112,11 +124,16 @@ def _engine_block(step: Step) -> list[str]:
     else:
         lines = [f"**Engine:** ❌ **REFUSED** `{result.reason}` · {result.message}"]
     rows = []
-    rolls = step.player.rolls + [r for c in step.monsters for r in c.rolls]
+    rolls = step.dice or step.player.rolls + [r for c in step.monsters for r in c.rolls]
     if rolls:
         rows.append(("Dice", ", ".join(str(r) for r in rolls)))
-    for call in step.monsters:
-        rows.append((f"{call.actor.capitalize()}'s turn", f"{call.proposal.get('action')}: {call.result.message}"))
+    if step.initiative:
+        order = step.state_after.initiative or list(step.initiative)
+        rows.append(("Initiative", ", ".join(f"{n} {step.initiative[n]}" for n in order)))
+    for i, call in enumerate(step.monsters):
+        when = "before you" if i < step.monsters_first else "after you"
+        rows.append((f"{call.actor.capitalize()}'s turn ({when})",
+                     f"{call.proposal.get('action')}: {call.result.message}"))
     changes = state_changes(step)
     rows.append(("State changes", "<br>".join(changes) if changes else "none"))
     rows.append(("Notices shown to player", "<br>".join(n.text for n in step.notices) or "none"))
@@ -164,6 +181,12 @@ def _call_title(call: dict[str, Any], number: int, proposal: dict[str, Any] | No
         else:
             decision = "?"
         title += f" · {decision}"
+        try:
+            intent = json.loads(call.get("raw", "")).get("intent")
+        except (json.JSONDecodeError, AttributeError):
+            intent = None
+        if intent:
+            title += f" · intent *{intent}*"
     timing = f"{call.get('latency_ms', 0):,} ms"
     if call.get("prompt_tokens") is not None:
         timing += f" · {call['prompt_tokens']:,} in / {call.get('completion_tokens') or 0:,} out"
@@ -245,19 +268,25 @@ def render_event(event: Event) -> str:
                 step = next(steps, None)
                 if step is not None:
                     out += _engine_block(step) + [""]
+                if call.get("budget_used"):
+                    note = "that used the last action for this message; the planner is not asked again."
+                    out += [f"**Agent:** {note}", ""]
         else:
             out += ["**Reply**", "", _quote(call.get("raw", "") or "(empty)"), ""]
 
     if event.dialogue:
-        out += ["### Spoken lines recorded by the engine", ""]
+        out += ["### NPC lines and reactions recorded by the engine", ""]
         for line in event.dialogue:
             facts = ", ".join(f"`{f}`" for f in line.facts_given) or "none"
-            out += [f"- **{line.npc}** (topic `{line.topic}`, facts shared: {facts}): \"{line.line}\""]
+            gesture = f"*{line.gesture}* " if line.gesture else ""
+            words = f'"{line.line}"' if line.line else "(no words)"
+            out += [f"- **{line.npc}** ({line.mode}, topic `{line.topic}`, facts shared: {facts}): {gesture}{words}"]
         out += [""]
 
     source = event.trace.get("narration_source", "model")
     label = {"model": "from the narrator", "fallback": "fallback written by the engine",
-             "model_error": "model unavailable"}.get(source, source)
+             "model_error": "model unavailable", "clarify": "the game master asks back (no narrator call)"
+             }.get(source, source)
     out += [f"### {'Epilogue' if is_epilogue else 'Narration'} · {label}", "", _quote(event.narration or ""), ""]
     notices = [n.text for s in event.steps for n in s.notices]
     if notices:

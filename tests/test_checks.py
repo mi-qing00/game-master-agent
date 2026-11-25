@@ -18,7 +18,7 @@ def unarmed_next_to_goblin(s):
 
 
 def test_flags_a_sword_when_fighting_bare_handed(world, tmp_path):
-    found = checks_for(world, tmp_path, [call("attack", target="goblin"), done(), "Your sword flashes."],
+    found = checks_for(world, tmp_path, [call("attack", target="goblin"), "Your sword flashes."],
                        "attack", prepare=unarmed_next_to_goblin, rolls=[1, 1])
     assert "weapon" in found
 
@@ -29,7 +29,7 @@ def test_flags_a_monster_the_player_has_not_seen(world, tmp_path):
 
 
 def test_flags_copied_engine_labels_and_hp_numbers(world, tmp_path):
-    found = checks_for(world, tmp_path, [call("attack", target="goblin"), done(),
+    found = checks_for(world, tmp_path, [call("attack", target="goblin"),
                                          "A clean miss! The goblin has 5 hp left."],
                        "attack", prepare=unarmed_next_to_goblin, rolls=[2, 1])
     assert {"engine wording", "hidden numbers"} <= found

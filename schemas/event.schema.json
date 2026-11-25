@@ -1,5 +1,32 @@
 {
   "$defs": {
+    "Clarification": {
+      "additionalProperties": false,
+      "description": "A question the game master asked back. The player's next message answers it.",
+      "properties": {
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "said": {
+          "description": "The player's message that was unclear.",
+          "title": "Said",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "said",
+        "question"
+      ],
+      "title": "Clarification",
+      "type": "object"
+    },
     "DialogueLine": {
       "additionalProperties": false,
       "description": "A line spoken by an NPC, written by the NPC voice and recorded by the engine.",
@@ -11,8 +38,28 @@
           "title": "Facts Given",
           "type": "array"
         },
+        "gesture": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Body language, e.g. raises an eyebrow.",
+          "title": "Gesture"
+        },
         "line": {
+          "description": "Words spoken aloud. Empty when the NPC only reacted with a gesture.",
           "title": "Line",
+          "type": "string"
+        },
+        "mode": {
+          "default": "talk",
+          "description": "talk: the player spoke to them; react: they were involved.",
+          "title": "Mode",
           "type": "string"
         },
         "npc": {
@@ -67,6 +114,14 @@
           "title": "Entities",
           "type": "object"
         },
+        "initiative": {
+          "description": "Combat turn order, highest initiative first. Empty outside combat.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Initiative",
+          "type": "array"
+        },
         "journal": {
           "items": {
             "$ref": "#/$defs/JournalEntry"
@@ -78,8 +133,34 @@
           "$ref": "#/$defs/Mode",
           "default": "exploration"
         },
+        "pending_clarification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Clarification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "player": {
           "$ref": "#/$defs/PlayerState"
+        },
+        "recent": {
+          "description": "The last few player messages, for the planner's context.",
+          "items": {
+            "$ref": "#/$defs/RecentMessage"
+          },
+          "title": "Recent",
+          "type": "array"
+        },
+        "round": {
+          "default": 0,
+          "description": "Combat round number. 0 outside combat.",
+          "minimum": 0,
+          "title": "Round",
+          "type": "integer"
         },
         "schema_version": {
           "title": "Schema Version",
@@ -89,8 +170,21 @@
           "title": "Session Id",
           "type": "string"
         },
+        "talking_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The NPC the player is in conversation with. Set by talking, cleared by leaving.",
+          "title": "Talking To"
+        },
         "turn": {
-          "description": "Number of legal player actions so far.",
+          "description": "Number of the current player message (1 = the first message).",
           "minimum": 0,
           "title": "Turn",
           "type": "integer"
@@ -274,7 +368,8 @@
         "item",
         "combat",
         "world",
-        "mode"
+        "mode",
+        "tip"
       ],
       "title": "NoticeKind",
       "type": "string"
@@ -423,6 +518,44 @@
       "title": "ReasonCode",
       "type": "string"
     },
+    "RecentMessage": {
+      "additionalProperties": false,
+      "description": "One past player message as the planner remembers it: words, its reading, what came of it.",
+      "properties": {
+        "intent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intent"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "said": {
+          "title": "Said",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "said",
+        "outcome"
+      ],
+      "title": "RecentMessage",
+      "type": "object"
+    },
     "Result": {
       "additionalProperties": false,
       "description": "The envelope every tool returns, legal or not.",
@@ -462,6 +595,14 @@
     "Step": {
       "additionalProperties": false,
       "properties": {
+        "dice": {
+          "description": "Every die rolled in this step, in the order rolled.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Dice",
+          "type": "array"
+        },
         "events": {
           "items": {
             "$ref": "#/$defs/WorldEvent"
@@ -469,12 +610,28 @@
           "title": "Events",
           "type": "array"
         },
+        "initiative": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Initiative rolls, when combat started in this step.",
+          "title": "Initiative",
+          "type": "object"
+        },
         "monsters": {
+          "description": "Every monster action, in the order taken.",
           "items": {
             "$ref": "#/$defs/ToolCall"
           },
           "title": "Monsters",
           "type": "array"
+        },
+        "monsters_first": {
+          "default": 0,
+          "description": "How many of `monsters` acted before the player (they won initiative).",
+          "minimum": 0,
+          "title": "Monsters First",
+          "type": "integer"
         },
         "notices": {
           "items": {

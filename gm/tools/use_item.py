@@ -9,11 +9,11 @@ class UseItemTool(Tool):
     name = "use_item"
     Args = UseItemArgs
     guide = "Use a carried item on someone next to you, or on yourself. What happens depends on the item."
-    use_when = "Buying (give the payment item to the seller), equipping or drawing a weapon, using any item."
-    avoid_when = "The player does not carry the item."
+    use_when = "A command to buy, give, pay, trade, equip, draw or use an item."
+    avoid_when = "The player only shows, mentions or asks about an item (that is speech: use interact)."
     examples = [
-        ({"item": "gold", "target": "merchant"}, 'player: "buy the sword"'),
-        ({"item": "sword"}, 'player: "draw my sword"'),
+        ({"item": "gold", "target": "merchant"}, 'player: "pay the merchant for the blade"'),
+        ({"item": "sword"}, 'player: "ready my weapon"'),
     ]
 
     def check(self, world: World, state: GameState, actor: str, args: UseItemArgs) -> Result:

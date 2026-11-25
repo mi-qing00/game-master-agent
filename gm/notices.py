@@ -33,8 +33,20 @@ def _attack_line(call: ToolCall) -> str:
     return f"{who} {whom}: {roll}, {d['quality']}."
 
 
+def _initiative_line(initiative: dict[str, int], order: list[str]) -> str:
+    rolls = ", ".join(f"{'you' if n == PLAYER else 'the ' + n} {initiative[n]}" for n in order)
+    first = "You act first." if order[0] == PLAYER else f"The {order[0]} acts first."
+    return f"Combat begins. Initiative: {rolls}. {first} Everyone gets one action per round."
+
+
 def step_notices(
-    world: World, before: GameState, after: GameState, player: ToolCall, monsters: list[ToolCall]
+    world: World,
+    before: GameState,
+    after: GameState,
+    player: ToolCall,
+    monsters: list[ToolCall],
+    monsters_first: int = 0,
+    initiative: dict[str, int] | None = None,
 ) -> list[Notice]:
     notices: list[Notice] = []
 
@@ -47,10 +59,11 @@ def step_notices(
             add(NoticeKind.REFUSAL, "Nothing happened: the game master's request was malformed.")
         else:
             add(NoticeKind.REFUSAL, result.message[:1].upper() + result.message[1:])
-        return notices
+        if not monsters:
+            return notices  # a refusal passes no time: nothing else happened
 
-    if after.mode == Mode.COMBAT and before.mode != Mode.COMBAT:
-        add(NoticeKind.MODE, "Combat begins. One action per turn.")
+    if initiative:
+        add(NoticeKind.MODE, _initiative_line(initiative, after.initiative or list(initiative)))
 
     for name in after.player.known:
         if name not in before.player.known:
@@ -64,6 +77,10 @@ def step_notices(
             add(NoticeKind.ITEM, f"Handed over: {item}.")
     if after.player.equipped != before.player.equipped and after.player.equipped:
         add(NoticeKind.ITEM, f"Equipped: {after.player.equipped}.")
+    for item in after.player.inventory:
+        new_weapon = item not in before.player.inventory and isinstance(world.items[item].effect, EquipEffect)
+        if new_weapon and after.player.equipped != item:
+            add(NoticeKind.TIP, f"Tip: the {item} is in your pack, not your hand. Draw it before a fight.")
 
     for name, entity in after.entities.items():
         old = before.entities[name]
@@ -75,7 +92,7 @@ def step_notices(
     if fighting and after.player.equipped is None and sheathed and after.player.hp > 0:
         add(NoticeKind.COMBAT, f"You are fighting bare-handed; your {sheathed[0]} is still sheathed.")
 
-    for call in [player, *monsters]:
+    for call in [*monsters[:monsters_first], player, *monsters[monsters_first:]]:
         if call.result.ok and call.proposal.get("action") == "attack":
             add(NoticeKind.COMBAT, _attack_line(call))
 

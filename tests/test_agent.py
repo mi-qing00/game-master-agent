@@ -14,7 +14,7 @@ from gm.dice import Dice
 from gm.engine import replay_step
 from gm.llm import ModelReply, parse_action
 from gm.storage import SessionFiles, load_state, read_events
-from tests.conftest import NEXT_TO_MERCHANT, move_to
+from tests.conftest import NEXT_TO_MERCHANT, move_to, world_part
 
 
 class FakeLLM:
@@ -113,24 +113,18 @@ def test_question_needs_no_tool(world, tmp_path):
     before = agent.state.model_copy(deep=True)
     outcome = agent.run_turn("what am I carrying?")
     assert outcome.event.steps == []
-    assert agent.state == before
+    assert world_part(agent.state) == world_part(before)
+    assert agent.state.recent[-1].outcome == "no action; the narrator answered"
 
 
-def test_tool_limit_is_enforced(world, tmp_path):
+def test_planner_is_not_asked_again_after_the_last_action(world, tmp_path):
     moves = [call("move", direction="north", steps=1), call("move", direction="south", steps=1)] * 2
-    agent, llm = make_agent(world, tmp_path, moves + [done(), "You pace back and forth."])
+    agent, llm = make_agent(world, tmp_path, moves[:3] + ["You pace back and forth."])
     outcome = agent.run_turn("pace around")
     assert len(outcome.event.steps) == 3
-    assert outcome.trace[3]["refused"] == "over budget in exploration mode"
-    assert "LIMIT" in llm.messages_for("planner")[-1][-1]["content"]
-
-
-def test_planner_that_ignores_the_limit_is_cut_off(world, tmp_path):
-    moves = [call("move", direction="north", steps=1), call("move", direction="south", steps=1)] * 3
-    agent, _ = make_agent(world, tmp_path, moves[:5] + ["You pace."])
-    outcome = agent.run_turn("pace around forever")
-    assert len(outcome.event.steps) == 3
-    assert outcome.narration == "You pace."
+    assert len(llm.messages_for("planner")) == 3, "a fourth call could only answer 'done'"
+    assert outcome.trace[2]["budget_used"] is True
+    assert outcome.narration == "You pace back and forth."
 
 
 def test_bad_json_is_retried(world, tmp_path):
@@ -145,7 +139,7 @@ def test_bad_json_three_times_changes_nothing(world, tmp_path):
     agent, _ = make_agent(world, tmp_path, ["nope", "[1, 2]", '{"argument": {}}', "Nothing happens."])
     before = agent.state.model_copy(deep=True)
     agent.run_turn("do something")
-    assert agent.state == before
+    assert world_part(agent.state) == world_part(before)
 
 
 # ---------------------------------------------------------------- problem cases
@@ -255,8 +249,8 @@ def test_events_are_logged_and_replay_exactly(world, tmp_path):
         world, tmp_path,
         [call("move", to="gate"), call("interact", target="gate"), done(), "Open.",
          call("move", to="cave"), done(), "In.",
-         call("attack", target="goblin"), done(), "Hit."],
-        rolls=[15, 3],
+         call("attack", target="goblin"), "Hit."],
+        rolls=[15, 3, 15, 3],  # initiative: you 15, goblin 3; then your attack, then the goblin's
     )
     agent.run_turn("go to the gate and open it")
     agent.run_turn("enter the cave")

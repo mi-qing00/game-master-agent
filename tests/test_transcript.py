@@ -12,7 +12,6 @@ def play(world, tmp_path):
             (call("interact", target="gate"), "The gate is far. I should try anyway."),
             (call("move", to="gate"), "Refused as too far. Walk there first."),
             call("interact", target="gate"),
-            done(),
             ("You heave the gate open.", "Paint the gate opening."),
         ],
     )
@@ -34,8 +33,8 @@ def test_transcript_is_written_while_playing(world, tmp_path):
         "Fed to the model: RESULT (refused: target_not_adjacent)",
         "✅ **LEGAL**",
         '`entities.gate.open`: false → true',
-        "### 4. Planner · done",
-        "### 5. Narrator",
+        "that used the last action for this message; the planner is not asked again.",
+        "### 4. Narrator",
         "Fed to the model: PLAYER SAID",
         "### Narration · from the narrator",
         "> You heave the gate open.",
@@ -53,7 +52,7 @@ def test_npc_dialogue_section_lists_facts_shared(world, tmp_path):
     text = transcript_path(agent.files).read_text()
     assert "NPC voice (merchant)" in text
     assert "System prompt for this role" in text
-    assert '**merchant** (topic `None`, facts shared: `intro`, `sword_teaser`): "I\'m Odo."' in text
+    assert '**merchant** (talk, topic `None`, facts shared: `intro`, `sword_teaser`): "I\'m Odo."' in text
 
 
 def test_transcript_can_be_rebuilt_from_the_event_log(world, tmp_path):

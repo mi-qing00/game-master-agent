@@ -43,5 +43,8 @@ def test_tampered_log_is_detected(world, state):
 def test_tampered_dice_are_detected(world, state):
     steps = play(world, state, seed=3)
     attack = next(s for s in steps if s.player.rolls)
-    attack.player.rolls = [1 if attack.player.rolls[0] >= 8 else 20]  # flip hit and miss
+    flipped = 1 if attack.player.rolls[0] >= 8 else 20  # flip hit and miss
+    at = sum(len(m.rolls) for m in attack.monsters[: attack.monsters_first])
+    attack.player.rolls = [flipped]
+    attack.dice[at] = flipped
     assert replay_step(world, attack) != []

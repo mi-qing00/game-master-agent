@@ -145,7 +145,7 @@ def test_equipping_sword_raises_derived_attack_from_1_to_3(world, state):
 
 def test_interacting_with_gate_opens_it(world, state):
     move_to(state, "player", VILLAGE_SIDE_OF_GATE)
-    game = make_game(world, state)
+    game = make_game(world, state, rolls=[10, 5])  # walking in draws the goblin: initiative
     assert game.act({"action": "interact", "argument": {"target": "gate"}}).player.result.ok
     assert game.state.entities["gate"].open is True
     assert game.act({"action": "move", "argument": {"to": "cave"}}).player.result.ok
@@ -159,9 +159,9 @@ def test_talking_to_merchant_returns_briefing_and_changes_only_memory(world, sta
     assert data["briefing"]["offers"] == {"sword": "gold"}
     assert data["briefing"]["first_meeting"] is True
     after = step.state_after.model_copy(deep=True)
-    after.turn, after.journal = step.state_before.turn, []
+    after.turn, after.journal, after.talking_to = step.state_before.turn, [], None
     after.entities["merchant"].memory = []
-    assert after == step.state_before, "talking only adds to memories and the journal"
+    assert after == step.state_before, "talking only adds to memories, the journal and the conversation focus"
 
 
 def test_attack_hit_uses_derived_attack(world, state):
@@ -188,13 +188,6 @@ def test_hp_never_goes_below_zero(world, state):
     step = make_game(world, state, rolls=[20]).act({"action": "attack", "argument": {"target": "goblin"}})
     assert step.state_after.entities["goblin"].hp == 0
     assert step.player.result.data["defeated"] is True
-
-
-def test_turn_counts_only_legal_actions(world, state):
-    game = make_game(world, state)
-    game.act({"action": "move", "argument": {"direction": "west"}})   # illegal
-    game.act({"action": "move", "argument": {"to": "merchant"}})      # legal
-    assert game.state.turn == 1
 
 
 def test_start_position_constant_matches_world(world):

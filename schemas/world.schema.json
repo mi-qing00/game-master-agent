@@ -253,6 +253,14 @@
           "description": "Item sold -> item accepted as payment.",
           "title": "Sells",
           "type": "object"
+        },
+        "topics": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Topic -> a short hint of what it covers, shown only to the planner so it can match a question to a topic. A peek, never the content: it must not give away any fact.",
+          "title": "Topics",
+          "type": "object"
         }
       },
       "required": [

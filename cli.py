@@ -2,13 +2,15 @@
 
     python cli.py              # resume session "demo", or start it if it does not exist
     python cli.py --new        # delete session "demo" and start over
-    python cli.py --quiet      # hide the model and engine trace (notices and story only)
+    python cli.py --quiet      # hide the live system log (notices and story only)
 
 Inside the game: type what you want to do in plain words.
     /state   show the current scene again      /quit   leave (progress is already saved)
 
-Every turn is also written to saves/<session>/transcript.md: what the model was given,
-its reasoning and replies, and how the engine responded.
+While a turn runs, each model call, engine verdict and save is printed as it happens and
+appended to saves/<session>/live.jsonl (follow it from another terminal with
+python scripts/tail_live.py). When the turn ends it is written to saves/<session>/transcript.md:
+what each model was given, its reasoning and replies, and how the engine responded.
 """
 
 import argparse
@@ -17,55 +19,34 @@ import sys
 
 from gm.agent import Agent, TurnOutcome
 from gm.config import Settings
-from gm.llm import DONE, NARRATE, ZhipuClient, parse_action
+from gm.live import ENGINE, ERROR, MONSTER, NOTICE, PLANNER, TURN, format_record
+from gm.llm import ZhipuClient
+from gm.scene import HOW_TO_PLAY, state_card
 from gm.storage import SessionFiles, WorldMismatchError, load_world
 from gm.transcript import transcript_path
 
 USE_COLOR = sys.stdout.isatty()
 DIM, CYAN, GREEN, RED, YELLOW, MAGENTA, BOLD = "2", "36", "32", "31", "33", "35", "1"
+LIVE_COLORS = {TURN: BOLD, PLANNER: CYAN, "npc": CYAN, "narrator": CYAN, "epilogue": CYAN,
+               MONSTER: YELLOW, ERROR: RED}
 
 
 def paint(text: str, code: str) -> str:
     return f"\033[{code}m{text}\033[0m" if USE_COLOR else text
 
 
-def print_trace(outcome: TurnOutcome) -> None:
-    """Interleave what each model role did with what the engine did about it."""
-    steps = iter(outcome.event.steps)
-    for call in outcome.trace:
-        role = call.get("role", "planner")
-        timing = paint(f"({call.get('latency_ms', 0)} ms)", DIM) if "latency_ms" in call else ""
-        if "error" in call:
-            print(paint(f"  [error]    {call['error']}", RED))
-            continue
-        if role == "npc":
-            print(paint(f"  [{call.get('npc')} voice] replies in character", CYAN), timing)
-            continue
-        if role in ("narrator", "epilogue"):
-            print(paint(f"  [{role}] writes", CYAN), timing)
-            continue
-        if call.get("format_error"):
-            print(paint(f"  [planner]  unreadable reply: {call['format_error']}", RED), timing)
-            continue
-        proposal, _ = parse_action(call["raw"])
-        assert proposal is not None
-        if call.get("refused"):
-            print(paint(f"  [planner]  wanted {proposal['action']}, refused: {call['refused']}", YELLOW), timing)
-            continue
-        if proposal["action"] in (DONE, NARRATE):
-            print(paint("  [planner]  done", CYAN), timing)
-            continue
-        print(paint(f"  [planner]  {proposal['action']} {proposal['argument']}", CYAN), timing)
-        step = next(steps)
-        result = step.player.result
-        if result.ok:
-            print(paint(f"  [engine]   LEGAL   {result.message}", GREEN))
-        else:
-            print(paint(f"  [engine]   REFUSED {result.reason}: {result.message}", RED))
-        for monster in step.monsters:
-            print(paint(f"  [{monster.actor}]   {monster.result.message}", YELLOW))
-    if outcome.narration_source == "fallback":
-        print(paint("  [agent]    no usable narration; showing the engine's own words", YELLOW))
+def live_printer(record: dict) -> None:
+    """Print one live-log record the moment the agent writes it (the system's view of the turn)."""
+    source = record["source"]
+    if source == NOTICE:
+        return  # shown to the player as » lines after the turn; still in live.jsonl
+    code = LIVE_COLORS.get(source, DIM)
+    if source == ENGINE:
+        code = GREEN if record.get("data", {}).get("ok") else RED
+    first, *changes = format_record(record).split("\n")
+    print(paint("  " + first, code), flush=True)
+    for line in changes:  # one state change per line, under its verdict
+        print(paint("  " + line, DIM), flush=True)
 
 
 def print_notices(outcome: TurnOutcome) -> None:
@@ -77,7 +58,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Game Master Agent")
     parser.add_argument("--session", default="demo")
     parser.add_argument("--new", action="store_true", help="delete this session and start over")
-    parser.add_argument("--quiet", action="store_true", help="hide the agent trace")
+    parser.add_argument("--quiet", action="store_true", help="hide the live system log (notices and story only)")
     args = parser.parse_args()
 
     settings = Settings.from_env()
@@ -87,13 +68,18 @@ def main() -> None:
         shutil.rmtree(files.folder)
 
     try:
-        agent = Agent(world, files, ZhipuClient(settings), max_tool_calls=settings.max_tool_calls)
+        listeners = [] if args.quiet else [live_printer]
+        agent = Agent(world, files, ZhipuClient(settings), max_tool_calls=settings.max_tool_calls,
+                      listeners=listeners)
     except WorldMismatchError as exc:
         sys.exit(f"{exc}\nThis save belongs to an older version of the world. Start over with: python cli.py --new")
 
     print(paint(f"Model: {settings.model}   Session: {args.session}   Transcript: {transcript_path(files)}", DIM))
     print()
+    print(paint("── Intro ──", BOLD))
     print(agent.opening_scene())
+    print()
+    print(paint(HOW_TO_PLAY, DIM))
 
     if agent.ended:
         print()
@@ -114,15 +100,16 @@ def main() -> None:
         if player_input == "/quit":
             break
         if player_input == "/state":
-            print(agent.opening_scene().split("\n", 1)[1])
+            print(state_card(agent.game.observe()))
             continue
 
         outcome = agent.run_turn(player_input)
-        if not args.quiet:
-            print_trace(outcome)
         print_notices(outcome)
         print()
-        print(outcome.narration)
+        if outcome.narration_source == "clarify":
+            print(paint(f"(Game master) {outcome.narration}", YELLOW))
+        else:
+            print(outcome.narration)
 
         if agent.ended:
             ending = agent.epilogue()

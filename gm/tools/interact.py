@@ -50,11 +50,12 @@ class InteractTool(Tool):
     name = "interact"
     Args = InteractArgs
     guide = "Open a gate, or talk to a person, standing on a neighbouring tile."
-    use_when = "The player opens something, or talks to or asks a person anything."
+    use_when = "The player opens something, or says or asks anything to a person, including about items or prices."
     avoid_when = "The target is a monster (use attack) or is not adjacent yet (move first)."
     examples = [
-        ({"target": "gate"}, 'player: "open the gate"'),
-        ({"target": "merchant", "say": "what's next?", "topic": "trouble"}, 'player: ask the merchant "what\'s next?"'),
+        ({"target": "gate"}, 'player: "pull the gate open"'),
+        ({"target": "merchant", "say": "anything strange lately?", "topic": "trouble"},
+         'player: ask the merchant "anything strange lately?"'),
         ({"target": "merchant"}, 'player: "talk to the merchant" (no words given, so no say)'),
     ]
 
