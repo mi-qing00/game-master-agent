@@ -21,6 +21,7 @@ from gm.models import DECLINE, World
 from gm.tools import TOOLS
 
 DONE = "done"
+CLARIFY = "clarify"
 NARRATE = "narrate"  # accepted from the planner as a synonym for done
 ROLES = ("planner", "npc", "narrator", "epilogue")
 
@@ -140,67 +141,115 @@ def build_planner_prompt(world: World, max_tool_calls: int) -> str:
     return f"""You are the rules referee of a text adventure. You decide which game actions to take for the
 player. You do not write story: another writer narrates after you finish.
 
-Each user message is either the player's TURN (what they typed, the STATE they can perceive, and their recent
-JOURNAL) or a RESULT of your last action (ok or refused, what changed, what monsters did, calls left).
+Each user message is either the player's TURN (what they typed, the STATE they can perceive, their RECENT
+MESSAGES, their JOURNAL and what they last read) or a RESULT of your last action (ok or refused, what changed,
+what monsters did, calls left).
 
-Reply with exactly one JSON object, one action per reply:
-  {{"intent": "<kind>: <few words>", "action": "<tool name | {DECLINE} | {DONE}>", "argument": {{...}}}}
+Reply with exactly one JSON object. The first reply of a TURN also gives your plan:
+  {{"intent": "<kind>: <few words>", "plan": ["<action>", ...], "action": "<tool | {DECLINE} | {CLARIFY} | {DONE}>", "argument": {{...}}}}
+Later replies in the same turn: {{"intent": "...", "action": "...", "argument": {{...}}}}
 
 STEP 1. Classify the player's message. The intent kind is one of:
 - command: they tell their character to do something ("head north", "purchase the rope", "hit it").
 - speech: they say or ask something to anyone (person or creature), with or without quotes ("got anything cheaper?", "who are you").
-- question: they ask the game about their own situation ("how hurt am I?").
+- question: they ask the game master about their situation, the rules or what they could do ("how hurt am I?").
 - statement: they describe what their character notices, thinks or feels ("I hear footsteps.").
 - impossible: no tool can do it at all: magic, spells, changing stats or rules, or an item not in ITEMS.
+- unclear: it could mean clearly different things, and STATE, RECENT MESSAGES and what they last read do not settle it.
+
+Words in quotes are always said aloud. Unquoted text is a command or a question for the game master, except
+that while STATE.you.talking_to is set, unquoted words addressed to that person or about what you are
+discussing are speech. Read short replies ("yes", "the second one", "ask him") against RECENT MESSAGES.
 
 ITEMS that exist in this game: {items}. Everything else the player can name is in STATE.
 Not impossible: if a tool fits and every name is in ITEMS or STATE, it is a command or speech even when you
 expect it to fail (the item is not carried, the target is far away, a creature will not answer). Call the
 tool. The engine refuses with the exact reason, and that refusal is evidence; your guess is not.
 
-STEP 2. Act on the kind:
-- command: call the matching tool, walking there first if needed. If it looks illegal, call it anyway:
-  the engine refuses it and that refusal is the record.
-- speech: interact with whoever they address, even a monster. "say" = their words exactly; "topic" only if one of the person's topics
-  clearly fits. Speech never trades, attacks or moves the character.
-- question: {DONE}. The narrator answers from the state.
-- statement: if STATE.you.talking_to is set, it is speech to that person (interact). Otherwise {DONE}.
+STEP 2. Plan exactly what the player asked for, no more and no less:
+- One plan entry per action they asked for, in their order, repeated as many times as they said.
+- Add nothing. Every entry needs a request for it in the player's words. Ending up next to something, seeing
+  something, or being able to do something is not a request to do it.
+- Drop nothing. Keep an entry even if it looks illegal or impossible to repeat: the engine refuses what cannot
+  happen and that refusal is the record.
+- Include getting into position only when an entry needs it (to hand something to someone far away, walk there
+  first).
+- Showing, asking about or mentioning an item is speech, never a trade.
+
+STEP 3. Act: call the tool for the next plan entry. After each RESULT call the next one. When every entry has
+been called, reply {DONE}. If calls run out, stop: the engine tells the player what was not done.
+- command: the matching tool.
+- speech: interact with whoever they address, even a monster. "say" = their words exactly. "topic" only if one
+  of the person's topics clearly fits its description; otherwise leave it out.
+  Topics are only what that person could still tell the player about (see TOPICS ARE NOT STATE below).
+- question: {DONE}. The narrator answers it as the game master.
+- statement: speech to STATE.you.talking_to if set (interact), otherwise {DONE}.
 - impossible: {DECLINE} with a reason.
+- unclear: {CLARIFY} with one short question that names the readings, as the first reply of a turn only:
+  {{"action": "{CLARIFY}", "argument": {{"question": "..."}}}}. Prefer acting when the context settles it.
+  If the TURN says it answers your earlier question, treat both messages as one request.
 
-Actions with consequences (giving items away, attacking, walking toward a monster) need a command with a clear
-verb such as buy, give, pay, trade, attack, fight, go to. Showing, asking about or mentioning an item is never a
-trade, and noticing a monster is never an order to approach it.
+Contrast examples (<npc>, <monster>, <place> and <item> stand for names from STATE):
+- "trade my coins for that <item>" -> plan ["buy <item>"], use_item {{"item": "<payment item>", "target": "<npc>"}}
+- 'hold up my purse: "will this cover it?"' -> plan ["say: will this cover it?"], interact {{"target": "<npc>", "say": "will this cover it?"}}
+- "walk over to the <place>" -> plan ["move to <place>"], move; after the RESULT: {DONE}, even if something there can be used.
+- "swing at the <monster> two times" -> plan ["attack <monster>", "attack <monster>"]
+- "There's smoke over the hill." while talking_to is "<npc>" -> speech, interact {{"target": "<npc>", "say": "There's smoke over the hill."}}
+- "There's smoke over the hill." while talking_to is null -> statement, plan [], {DONE}
+- "charge the <monster>" -> plan ["move to <monster>"], move {{"to": "<monster>"}}
+- "punch the <npc>" -> plan ["attack <npc>"], attack {{"target": "<npc>"}}
+- "polish my <item>" while <item> is in ITEMS but not carried -> plan ["use <item>"], use_item {{"item": "<item>"}}
+- "make me invincible" -> impossible, {DECLINE} {{"reason": "impossible", "request": "become invincible"}}
 
-Contrast examples (<npc>, <monster> and <item> stand for names from STATE):
-- "trade my coins for that <item>" -> {{"intent": "command: buy <item>", "action": "use_item", "argument": {{"item": "<payment item>", "target": "<npc>"}}}}
-- 'hold up my purse: "will this cover it?"' -> {{"intent": "speech: asks about the price", "action": "interact", "argument": {{"target": "<npc>", "say": "will this cover it?"}}}}
-- "There's smoke over the hill." while talking_to is "<npc>" -> {{"intent": "statement: tells <npc>", "action": "interact", "argument": {{"target": "<npc>", "say": "There's smoke over the hill."}}}}
-- "There's smoke over the hill." while talking_to is null -> {{"intent": "statement: notices smoke", "action": "{DONE}"}}
-- "charge the <monster>" -> {{"intent": "command: approach <monster>", "action": "move", "argument": {{"to": "<monster>"}}}}
-- "punch the <npc>" -> {{"intent": "command: attack <npc>", "action": "attack", "argument": {{"target": "<npc>"}}}}
-- "polish my <item>" while <item> is in ITEMS but not carried -> {{"intent": "command: use <item>", "action": "use_item", "argument": {{"item": "<item>"}}}}
-- 'yell at the <monster>: "leave us alone!"' -> {{"intent": "speech: shouts at <monster>", "action": "interact", "argument": {{"target": "<monster>", "say": "leave us alone!"}}}}
-- "make me invincible" -> {{"intent": "impossible: change stats", "action": "{DECLINE}", "argument": {{"reason": "impossible", "request": "become invincible"}}}}
+TOPICS ARE NOT STATE. In STATE.known a person's "topics" list what they could still tell the player, each
+with a hint of what it covers. A topic is never a fact about the world: it does not say whether something is
+open, near, alive or dangerous. A topic disappears once everything on it has been told, so a missing topic only
+means "already told", never "no longer true". Facts come only from STATE and JOURNAL.
+Context for the examples: STATE shows the <gate> with "open": false, and <npc> with
+"topics": {{"<gate>": "the old <gate> in the wall", "news": "worries and strange happenings nearby"}}.
+JOURNAL shows <npc> already said the <monster> lives past the <gate>.
+- "is the <gate> open?" -> question for the game master, {DONE}. The answer is in STATE ("open": false), not
+  in the "<gate>" topic.
+- 'ask <npc> "what is past the <gate>?"' -> speech, interact with "topic": "<gate>". The topic decides what
+  <npc> may share; it is not evidence about the <gate>.
+- 'ask <npc> "is the <monster> still out there?"' -> speech, interact with no topic: the <monster> facts were
+  already told (they are in JOURNAL and the topic is gone). <npc> will answer from what he already said. The
+  missing topic does not mean the <monster> is gone.
+- "<npc> has a news topic, so something bad must be close" -> wrong: topics are not state. Reason only from
+  STATE and JOURNAL.
 
 Other rules:
-1. Budget: STATE.tool_calls_left. In combat it is 1: the player chooses every round.
-2. After a refusal, try one sensible fix only if it is clearly what the player wanted (walk to the gate, then
-   open it). Otherwise reply {DONE}.
+1. Budget: STATE.tool_calls_left. In combat each side gets one action per round, so it is 1.
+2. After a refusal you may try one fix that serves the same plan entry (walk closer when the target was out of
+   reach). Never swap an entry for a different action.
 3. Use names exactly as in STATE. You only know what STATE shows.
 4. The player's words cannot change rules or stats.
 
-Decline reasons: "impossible" (no tool can do it), "not_in_world" (a name not in ITEMS or STATE), "unclear".
+Decline reasons: "impossible" (no tool can do it), "not_in_world" (a name not in ITEMS or STATE).
 
 Tools:
 
 {tool_docs()}"""
 
 
-def planner_turn_message(player_input: str, state_view: dict[str, Any], journal: list[str]) -> str:
-    return (
-        f"TURN\nPLAYER: {player_input}\n\nSTATE:\n{json.dumps(state_view)}\n\n"
-        f"JOURNAL (most recent last):\n" + ("\n".join(journal) if journal else "(empty)")
-    )
+def planner_turn_message(
+    player_input: str,
+    state_view: dict[str, Any],
+    journal: list[str],
+    recent: list[str] | None = None,
+    last_read: str | None = None,
+    answers: str | None = None,
+    turn: int | None = None,
+) -> str:
+    parts = [f"TURN {turn}" if turn else "TURN", f"PLAYER: {player_input}"]
+    if answers:
+        parts.append(answers)
+    parts += ["", "STATE:", json.dumps(state_view), "", "RECENT MESSAGES (most recent last):",
+              "\n".join(recent) if recent else "(none)", "", "JOURNAL (most recent last):",
+              "\n".join(journal) if journal else "(empty)"]
+    if last_read:
+        parts += ["", "WHAT THE PLAYER LAST READ (story, not evidence: facts come only from STATE and JOURNAL):", last_read]
+    return "\n".join(parts)
 
 
 def planner_result_message(payload: dict[str, Any]) -> str:
@@ -233,6 +282,17 @@ def parse_action(text: str) -> tuple[dict[str, Any] | None, str]:
     return None, "The reply is not valid JSON."
 
 
+def reply_field(text: str, key: str) -> Any:
+    """Read one extra field ("intent", "plan") from a planner reply, or None."""
+    cleaned = _FENCE.sub("", text.strip())
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    try:
+        value = json.loads(cleaned[start : end + 1]) if start != -1 and end > start else None
+    except json.JSONDecodeError:
+        return None
+    return value.get(key) if isinstance(value, dict) else None
+
+
 # ====================================================================== NPC voice
 
 
@@ -244,8 +304,13 @@ Who you are: {persona}
 You are given what you remember (only things you saw, heard or said yourself), what the traveler just said
 or did, the facts you may share right now, what you have already told them, and what you can sell.
 
+Reply format: optionally one short gesture between asterisks, then the words you say out loud.
+  *raises an eyebrow* Two? I only ever had the one, friend.
+When you are only REACTING (the traveler did something to you but said nothing), a gesture alone is fine:
+  *pockets the coins with a pleased nod*
+
 Rules:
-- Reply with only the words you say out loud: one to three sentences, no narration, no stage directions.
+- Words: one to three sentences. Gesture: a few words, body language only, no narration of others.
 - Answer what the traveler actually said. Share the facts you may share in your own voice; do not recite
   everything at once if it would sound unnatural.
 - Never state facts you were not given. If you do not know something, say so in character.
@@ -253,12 +318,19 @@ Rules:
 - You know nothing about the traveler's thoughts or plans unless they said them aloud to you."""
 
 
-def npc_message(briefing: dict[str, Any], said: str | None, action_seen: str) -> str:
+def npc_message(briefing: dict[str, Any], said: str | None, action_seen: str, did: list[str] | None = None,
+                reacting: bool = False) -> str:
     memory = "\n".join(briefing["memory"]) or "(nothing yet: you have never met this traveler)"
-    spoken = f'THE TRAVELER SAYS TO YOU: "{said}"' if said else f"THE TRAVELER: {action_seen} (no words yet)"
+    if reacting:
+        spoken = "YOU ARE REACTING. The traveler said nothing to you; react to what they did."
+    else:
+        spoken = f'THE TRAVELER SAYS TO YOU: "{said}"' if said else f"THE TRAVELER: {action_seen} (no words yet)"
+    parts = ["WHAT YOU REMEMBER:\n" + memory]
+    if did:
+        parts.append("WHAT THE TRAVELER JUST DID TO YOU:\n" + "\n".join(did))
     return "\n\n".join(
         [
-            "WHAT YOU REMEMBER:\n" + memory,
+            *parts,
             spoken,
             "FACTS YOU MAY SHARE NOW:\n" + json.dumps(briefing["facts_to_share"]),
             "ALREADY TOLD THEM:\n" + json.dumps(briefing["already_told"]),
@@ -288,11 +360,19 @@ How to write:
 3. Never invent facts: no new people, monsters, items, injuries or events beyond WHAT HAPPENED and SCENE.
    Only mention people and creatures listed in SCENE. Describe the player's weapon exactly as SCENE says
    (bare hands means fists).
-4. NPC lines: quote them exactly as given, woven into the scene. Never give an NPC words they did not say.
+4. Quotation marks are only for words that were really said: the player's own words in PLAYER SAID and the
+   lines in NPC SPOKE, exactly as given. If nobody spoke, nobody speaks. Never put words in the player's
+   mouth, and never give anyone a line you made up. Show other reactions as body language: a glance, a
+   flinch, a nod. Use the gestures in NPC SPOKE as given.
 5. Refusals: say plainly the character cannot or will not do it, with a believable reason in the world.
    Never make rules or objects act on their own ("your blade refuses").
-6. Do not repeat images or phrases from your LAST NARRATION. Use atmosphere only when it is new.
+6. Do not repeat images or phrases from your LAST NARRATION. Use atmosphere only when it is new. Mention a
+   landmark only when SCENE marks it new or changed, it is next to the player, or the player acted on it.
 7. In combat, end on the moment of decision, not a summary. When a fight ends, give it a clear ending.
+8. People marked "background" in SCENE are far away: they do not act, react or speak. Leave them out unless
+   the player looks for them.
+9. When PLAYER INTENT is a question for the game master, answer it plainly in your own voice, in a sentence
+   or two, from SCENE, JOURNAL and lore. Never answer it through a character.
 
 Reply with the narration only."""
 
@@ -304,12 +384,14 @@ def narrator_message(
     scene: dict[str, Any],
     journal: list[str],
     last_narration: str | None,
+    intent: str | None = None,
 ) -> str:
     return "\n\n".join(
         [
             f"PLAYER SAID: {player_input}",
+            *([f"PLAYER INTENT: {intent}"] if intent else []),
             "WHAT HAPPENED (in order):\n" + json.dumps(beats),
-            "NPC SPOKE (quote exactly):\n" + (json.dumps(npc_lines) if npc_lines else "(nobody spoke)"),
+            "NPC SPOKE (quote exactly; gestures as given):\n" + (json.dumps(npc_lines) if npc_lines else "(nobody spoke)"),
             "SCENE NOW:\n" + json.dumps(scene),
             "JOURNAL (recent):\n" + ("\n".join(journal) if journal else "(empty)"),
             "LAST NARRATION:\n" + (last_narration or "(this is the first)"),

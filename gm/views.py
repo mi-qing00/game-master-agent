@@ -9,7 +9,7 @@ story_beats     what happened this turn, as structured beats (never the engine's
 import json
 from typing import Any
 
-from gm.models import NpcDef, Step, World
+from gm.models import PLAYER, NpcDef, Step, World
 
 # ---------------------------------------------------------------- planner
 
@@ -74,14 +74,28 @@ def result_payload(step: Step, before_view: dict[str, Any], after_view: dict[str
 # ---------------------------------------------------------------- narrator
 
 
-def narrator_scene(world: World, observation: dict[str, Any], include_atmosphere: bool) -> dict[str, Any]:
+def narrator_scene(world: World, observation: dict[str, Any], include_atmosphere: bool,
+                   last: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """What the narrator may describe. People outside the player's zone are "background": seen, but
+    too far to take part, and left out entirely during combat. "new" marks things that appeared or
+    changed since the last narration, so fixed landmarks are not described again every turn."""
     o = observation
     in_sight = []
     for item in o["nearby"]:
         if not item["visible"]:
             continue
         definition = world.entities[item["name"]]
+        far = item.get("zone") != o["zone"] and not item.get("adjacent")
+        if far and isinstance(definition, NpcDef) and o["mode"] == "combat":
+            continue
         entry: dict[str, Any] = {"name": item["name"], "kind": item["kind"]}
+        if far and isinstance(definition, NpcDef):
+            entry["background"] = True
+        if last is not None:
+            before = last.get(item["name"])
+            keys = ("visible", "open", "condition", "adjacent")
+            if before is None or any(before.get(k) != item.get(k) for k in keys):
+                entry["new"] = True
         if isinstance(definition, NpcDef) and item.get("met"):
             entry["called"] = definition.display_name
         appearance = getattr(definition, "appearance", "")
@@ -109,6 +123,16 @@ def _margin(roll: int, needed: int, hit: bool) -> str:
     return "fumbled" if roll == 1 else ("narrowly" if gap >= -3 else "badly")
 
 
+def _monster_beat(monster: Any) -> dict[str, Any]:
+    m = monster.result.data
+    if monster.proposal.get("action") == "attack" and monster.result.ok:
+        return {"what": f"the {monster.actor} attacks you", "outcome": "hit" if m["hit"] else "miss",
+                "how": _margin(m["roll"], m["needed"], m["hit"]), "you_now": m.get("target_hp_tag")}
+    if monster.result.ok:
+        return {"what": f"the {monster.actor} moves", "towards": "you", "now_adjacent": m.get("arrived")}
+    return {"what": f"the {monster.actor} hesitates"}
+
+
 def story_beats(world: World, steps: list[Step]) -> list[dict[str, Any]]:
     """What happened, as facts for the narrator to dramatise. No engine sentences, no numbers."""
     beats: list[dict[str, Any]] = []
@@ -117,11 +141,18 @@ def story_beats(world: World, steps: list[Step]) -> list[dict[str, Any]]:
         action = call.proposal.get("action")
         argument = call.proposal.get("argument", {})
         before, after = step.state_before, step.state_after
+        if step.initiative:
+            order = after.initiative or list(step.initiative)
+            beats.append({"what": "a fight begins", "first": "you" if order[0] == PLAYER else f"the {order[0]}"})
+        for monster in step.monsters[: step.monsters_first]:
+            beats.append(_monster_beat(monster))
         if not result.ok:
             beat = {"what": "refused", "attempt": f"{action} {json.dumps(argument)}", "why": result.message}
             if action == "decline":
                 beat = {"what": "cannot happen", "request": argument.get("request"), "why": result.message}
             beats.append(beat)
+            for monster in step.monsters[step.monsters_first:]:
+                beats.append(_monster_beat(monster))
             continue
         if action == "move":
             beats.append({"what": "you move", "towards": argument.get("to") or argument.get("direction"),
@@ -143,19 +174,12 @@ def story_beats(world: World, steps: list[Step]) -> list[dict[str, Any]]:
                 beats.append({"what": "you open", "target": d["target"]})
             else:
                 beats.append({"what": "you talk", "to": d["target"], "you_said": d.get("player_said")})
-        for monster in step.monsters:
-            m = monster.result.data
-            if monster.proposal.get("action") == "attack" and monster.result.ok:
-                beats.append({"what": f"the {monster.actor} attacks you", "outcome": "hit" if m["hit"] else "miss",
-                              "how": _margin(m["roll"], m["needed"], m["hit"]),
-                              "you_now": m.get("target_hp_tag")})
-            elif monster.result.ok:
-                beats.append({"what": f"the {monster.actor} moves", "towards": "you",
-                              "now_adjacent": monster.result.data.get("arrived")})
+        for monster in step.monsters[step.monsters_first:]:
+            beats.append(_monster_beat(monster))
         for name in after.player.known:
             if name not in before.player.known:
                 beats.append({"what": "you notice", "who": name})
-        if after.mode != before.mode:
+        if after.mode != before.mode and not step.initiative:
             beats.append({"what": "situation", "now": {"combat": "a fight begins", "exploration": "the fight is over",
                                                       "ended": "the adventure is over"}[after.mode.value]})
         if after.player.equipped is None and after.mode == "combat":

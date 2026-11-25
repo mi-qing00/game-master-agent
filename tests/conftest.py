@@ -47,3 +47,11 @@ VILLAGE_SIDE_OF_GATE = (4, 2)
 CAVE_SIDE_OF_GATE = (6, 2)
 GOBLIN = (8, 2)
 NEXT_TO_GOBLIN = (7, 2)
+
+
+BOOKKEEPING = {"turn", "recent", "pending_clarification"}
+
+
+def world_part(state: GameState) -> dict:
+    """The state minus the agent's per-message bookkeeping: what a refusal or a question must not change."""
+    return state.model_dump(exclude=BOOKKEEPING)

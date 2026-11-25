@@ -1,5 +1,9 @@
 """The mode state machine. The engine sets the mode after every action; the
-agent loop reads it to decide how many tools the model may call."""
+agent loop reads it to decide how many tools the model may call.
+
+Combat starts when the player and a known, living monster are adjacent. Once started it
+continues while that monster lives and the player stays next to it or inside its home zone,
+so stepping back one tile does not end a fight."""
 
 from gm.grid import Grid, adjacent
 from gm.models import GameState, Mode, MonsterDef, MonsterState, World
@@ -15,7 +19,9 @@ def compute_mode(world: World, state: GameState) -> Mode:
         assert isinstance(definition, MonsterDef)
         if monster.hp <= 0 or name not in state.player.known:
             continue
-        if adjacent(monster.pos, state.player.pos) or player_zone == definition.home_zone:
+        if adjacent(monster.pos, state.player.pos):
+            return Mode.COMBAT
+        if state.mode == Mode.COMBAT and player_zone == definition.home_zone:
             return Mode.COMBAT
     return Mode.EXPLORATION
 

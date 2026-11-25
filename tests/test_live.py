@@ -31,10 +31,10 @@ def test_a_turn_is_logged_step_by_step_in_order(world, tmp_path):
     ]
     assert records[0]["text"] == 'input "walk to the merchant"'
     assert records[2]["text"].startswith('-> move {"to": "merchant"}')
-    assert records[3]["text"].startswith("LEGAL move:") and "player.pos: [1, 3] → [2, 1]" in records[3]["text"]
+    assert records[3]["text"].startswith("LEGAL move\n") and "\nplayer.pos: [1, 3] → [2, 1]" in records[3]["text"]
     assert records[-1]["text"].startswith("done: 3 model calls, 1 tool calls")
-    assert {r["turn"] for r in records} == {0}
-    assert format_record(records[3]).split()[1] == "engine"
+    assert {r["turn"] for r in records} == {1}, "the first message is turn 1, as in the journal"
+    assert format_record(records[3]).split()[1:3] == ["[1]", "engine"]
 
 
 def test_a_refusal_says_the_state_did_not_change(world, tmp_path):
@@ -95,6 +95,6 @@ def test_the_epilogue_is_logged_as_its_own_turn(world, tmp_path):
     agent.run_turn("strike")
     agent.epilogue()
     records = read_live(agent.files.live_path)
-    epilogue = [r for r in records if r["turn"] == 1]
+    epilogue = [r for r in records if r["turn"] == 2]
     assert epilogue[0]["text"] == 'input "(epilogue)"'
     assert "epilogue" in sources(epilogue)

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "world_id": "village-and-cave",
-  "world_version": 3,
+  "world_version": 4,
   "lore": [
     "Setting: Thornfield, a small farming village of thatched roofs and muddy lanes. Cozy fantasy with real danger, like a tabletop one-shot.",
     "The east side of the village ends at an old stone wall. An oak gate in the wall leads to a cave in the hillside.",
@@ -169,7 +169,13 @@
             "entity_defeated": "goblin"
           }
         }
-      ]
+      ],
+      "topics": {
+        "trouble": "worries, dangers or strange happenings around the village",
+        "sword": "the blade he has for sale: its price, quality and use",
+        "gate": "the old gate in the village wall",
+        "village": "Thornfield and how its people are doing"
+      }
     },
     "gate": {
       "kind": "gate",

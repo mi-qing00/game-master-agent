@@ -55,6 +55,6 @@ class Settings:
                 "planner": os.environ.get("ZAI_REASONING_PLANNER", "low"),
                 "npc": os.environ.get("ZAI_REASONING_NPC", "low"),
                 "narrator": os.environ.get("ZAI_REASONING_NARRATOR", "low"),
-                "epilogue": os.environ.get("ZAI_REASONING_EPILOGUE", "default"),
+                "epilogue": os.environ.get("ZAI_REASONING_EPILOGUE", "low"),
             },
         )

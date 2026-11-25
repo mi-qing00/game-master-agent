@@ -17,7 +17,17 @@ from gm.models.enums import (
 )
 from gm.models.event import DialogueLine, Event, Notice, Step, ToolCall, WorldEvent
 from gm.models.protocol import AttackArgs, DeclineArgs, InteractArgs, MoveArgs, Proposal, Result, UseItemArgs
-from gm.models.state import GameState, GateState, JournalEntry, MemoryEntry, MonsterState, NpcState, PlayerState
+from gm.models.state import (
+    Clarification,
+    GameState,
+    GateState,
+    JournalEntry,
+    MemoryEntry,
+    MonsterState,
+    NpcState,
+    PlayerState,
+    RecentMessage,
+)
 from gm.models.world import EquipEffect, GateDef, Hint, MonsterDef, NpcDef, NpcFact, TradeEffect, When, World
 
 __all__ = [
@@ -26,6 +36,7 @@ __all__ = [
     "Mode", "NoticeKind", "ReasonCode", "Terrain",
     "DialogueLine", "Event", "Notice", "Step", "ToolCall", "WorldEvent",
     "AttackArgs", "DeclineArgs", "InteractArgs", "MoveArgs", "Proposal", "Result", "UseItemArgs",
-    "GameState", "GateState", "JournalEntry", "MemoryEntry", "MonsterState", "NpcState", "PlayerState",
+    "Clarification", "GameState", "GateState", "JournalEntry", "MemoryEntry", "MonsterState", "NpcState",
+    "PlayerState", "RecentMessage",
     "EquipEffect", "GateDef", "Hint", "MonsterDef", "NpcDef", "NpcFact", "TradeEffect", "When", "World",
 ]

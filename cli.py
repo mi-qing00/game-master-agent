@@ -21,6 +21,7 @@ from gm.agent import Agent, TurnOutcome
 from gm.config import Settings
 from gm.live import ENGINE, ERROR, MONSTER, NOTICE, PLANNER, TURN, format_record
 from gm.llm import ZhipuClient
+from gm.scene import HOW_TO_PLAY, state_card
 from gm.storage import SessionFiles, WorldMismatchError, load_world
 from gm.transcript import transcript_path
 
@@ -42,7 +43,10 @@ def live_printer(record: dict) -> None:
     code = LIVE_COLORS.get(source, DIM)
     if source == ENGINE:
         code = GREEN if record.get("data", {}).get("ok") else RED
-    print(paint("  " + format_record(record), code), flush=True)
+    first, *changes = format_record(record).split("\n")
+    print(paint("  " + first, code), flush=True)
+    for line in changes:  # one state change per line, under its verdict
+        print(paint("  " + line, DIM), flush=True)
 
 
 def print_notices(outcome: TurnOutcome) -> None:
@@ -72,7 +76,10 @@ def main() -> None:
 
     print(paint(f"Model: {settings.model}   Session: {args.session}   Transcript: {transcript_path(files)}", DIM))
     print()
+    print(paint("── Intro ──", BOLD))
     print(agent.opening_scene())
+    print()
+    print(paint(HOW_TO_PLAY, DIM))
 
     if agent.ended:
         print()
@@ -93,13 +100,16 @@ def main() -> None:
         if player_input == "/quit":
             break
         if player_input == "/state":
-            print(agent.opening_scene().split("\n", 1)[1])
+            print(state_card(agent.game.observe()))
             continue
 
         outcome = agent.run_turn(player_input)
         print_notices(outcome)
         print()
-        print(outcome.narration)
+        if outcome.narration_source == "clarify":
+            print(paint(f"(Game master) {outcome.narration}", YELLOW))
+        else:
+            print(outcome.narration)
 
         if agent.ended:
             ending = agent.epilogue()

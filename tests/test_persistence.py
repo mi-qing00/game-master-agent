@@ -39,12 +39,12 @@ def test_restart_continues_from_the_saved_turn(world, tmp_path):
     del game, state
     reopened, resumed = SessionFiles("demo", saves_dir=tmp_path).open(world)
     assert resumed is True
-    assert reopened.turn == 3
+    assert [j.text for j in reopened.journal][-1] == "You draw the sword."
     assert reopened.player.equipped == "sword"
     assert describe_scene(Game(world, reopened).observe(), resumed=True) == scene_before
 
     step = make_game(world, reopened).act({"action": "move", "argument": {"to": "gate"}})
-    assert step.player.result.ok and step.state_after.turn == 4
+    assert step.player.result.ok
 
 
 def test_crash_mid_save_keeps_the_old_file(world, state, tmp_path, monkeypatch):

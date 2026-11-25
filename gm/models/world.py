@@ -80,6 +80,13 @@ class NpcDef(StrictModel):
     appearance: str = Field(default="", description="What anyone can see. Given to the narrator.")
     persona: str = Field(description="How the NPC talks and what they care about. Given only to the NPC's voice.")
     facts: list[NpcFact] = Field(default_factory=list)
+    topics: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Topic -> a short hint of what it covers, shown only to the planner so it can match a question to "
+            "a topic. A peek, never the content: it must not give away any fact."
+        ),
+    )
     sells: dict[str, str] = Field(
         default_factory=dict,
         description="Item sold -> item accepted as payment.",
@@ -167,6 +174,16 @@ class World(StrictModel):
             if not 0 <= low <= high < width:
                 raise ValueError(f"zone {name!r} columns {zone.x} are outside the map")
 
+        for name, entity in self.entities.items():
+            if isinstance(entity, NpcDef):
+                used = {f.topic for f in entity.facts if f.topic != "greeting"}
+                missing = sorted(used - set(entity.topics))
+                if missing:
+                    raise ValueError(f"{name}: topics {missing} need a description in 'topics'")
+                unused = sorted(set(entity.topics) - used)
+                if unused:
+                    raise ValueError(f"{name}: topics {unused} are described but no fact uses them")
+
         if not is_floor(self.player_start.pos):
             raise ValueError("player_start.pos is not a floor tile")
         for item in self.player_start.inventory:
@@ -218,6 +235,12 @@ class World(StrictModel):
         definition = self.entities[npc]
         assert isinstance(definition, NpcDef)
         return list(dict.fromkeys(f.topic for f in definition.facts if f.topic != "greeting"))
+
+    def topic_hints(self, npc: str) -> dict[str, str]:
+        """Topic -> its short description, for the planner only."""
+        definition = self.entities[npc]
+        assert isinstance(definition, NpcDef)
+        return {topic: definition.topics.get(topic, "") for topic in self.topics_of(npc)}
 
     def display_name(self, name: str) -> str:
         definition = self.entities.get(name)

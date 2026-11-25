@@ -33,6 +33,29 @@ def _without_speech(text: str) -> str:
     return re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d', " ", text)
 
 
+QUOTE = re.compile(r'"([^"]+)"|\u201c([^\u201d]+)\u201d')
+MIN_QUOTE_WORDS = 3
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9']+", _normalise(text)))
+
+
+def invented_quotes(narration: str, said: list[str]) -> list[str]:
+    """Quoted speech in the narration that nobody said: not the player's words, not a recorded NPC line.
+    Short quotes (a name, a single word) are ignored. A quote may be any part of a real line."""
+    allowed = [_words(s) for s in said if s]
+    found = []
+    for match in QUOTE.finditer(narration):
+        quote = match.group(1) or match.group(2)
+        words = _words(quote)
+        if len(words.split()) < MIN_QUOTE_WORDS:
+            continue
+        if not any(words in a or a in words for a in allowed if a):
+            found.append(quote.strip())
+    return found
+
+
 def check_event(world: World, event: Event) -> list[Finding]:
     if event.player_input == EPILOGUE_INPUT or not event.narration:
         return []
@@ -66,6 +89,10 @@ def check_event(world: World, event: Event) -> list[Finding]:
         if _normalise(line.line) not in _normalise(text):
             findings.append(Finding(turn, "npc quote", "style",
                                     f"{line.npc}'s recorded line is not quoted exactly in the narration"))
+
+    for quote in invented_quotes(text, [event.player_input] + [d.line for d in event.dialogue]):
+        findings.append(Finding(turn, "invented dialogue", "error",
+                                f'narration quotes words nobody said: "{quote[:80]}"'))
 
     for label in ENGINE_LABELS:
         if label.lower() in text.lower():

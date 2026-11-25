@@ -1,5 +1,32 @@
 {
   "$defs": {
+    "Clarification": {
+      "additionalProperties": false,
+      "description": "A question the game master asked back. The player's next message answers it.",
+      "properties": {
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "said": {
+          "description": "The player's message that was unclear.",
+          "title": "Said",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "said",
+        "question"
+      ],
+      "title": "Clarification",
+      "type": "object"
+    },
     "GateState": {
       "additionalProperties": false,
       "properties": {
@@ -251,6 +278,44 @@
       ],
       "title": "PlayerState",
       "type": "object"
+    },
+    "RecentMessage": {
+      "additionalProperties": false,
+      "description": "One past player message as the planner remembers it: words, its reading, what came of it.",
+      "properties": {
+        "intent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intent"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "said": {
+          "title": "Said",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "said",
+        "outcome"
+      ],
+      "title": "RecentMessage",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -280,6 +345,14 @@
       "title": "Entities",
       "type": "object"
     },
+    "initiative": {
+      "description": "Combat turn order, highest initiative first. Empty outside combat.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Initiative",
+      "type": "array"
+    },
     "journal": {
       "items": {
         "$ref": "#/$defs/JournalEntry"
@@ -291,8 +364,34 @@
       "$ref": "#/$defs/Mode",
       "default": "exploration"
     },
+    "pending_clarification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Clarification"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "player": {
       "$ref": "#/$defs/PlayerState"
+    },
+    "recent": {
+      "description": "The last few player messages, for the planner's context.",
+      "items": {
+        "$ref": "#/$defs/RecentMessage"
+      },
+      "title": "Recent",
+      "type": "array"
+    },
+    "round": {
+      "default": 0,
+      "description": "Combat round number. 0 outside combat.",
+      "minimum": 0,
+      "title": "Round",
+      "type": "integer"
     },
     "schema_version": {
       "title": "Schema Version",
@@ -316,7 +415,7 @@
       "title": "Talking To"
     },
     "turn": {
-      "description": "Number of legal player actions so far.",
+      "description": "Number of the current player message (1 = the first message).",
       "minimum": 0,
       "title": "Turn",
       "type": "integer"

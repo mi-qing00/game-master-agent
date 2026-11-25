@@ -2,7 +2,7 @@
 
 run_tool     one proposal -> validate, check, apply (on a copy)
 observe      the world as the player's character perceives it: no coordinates, no unseen things
-Game         one session: a player action, then each monster's reply, then knowledge, mode and notices
+Game         one session: a player action and the monsters' turns, then knowledge, mode and notices
 replay_step  re-run a logged step and report any difference
 """
 
@@ -47,12 +47,13 @@ DECLINE_TEXT = {
 
 
 def run_tool(
-    world: World, state: GameState, actor: str, raw: dict[str, Any], dice: Dice
+    world: World, state: GameState, actor: str, raw: dict[str, Any], dice: Dice, check_only: bool = False
 ) -> tuple[GameState, Result]:
     """Run one proposal. Returns (new_state, result).
 
     On any rejection the original state object is returned untouched.
     On success a modified deep copy is returned.
+    With check_only, stop after the rules check: nothing is applied and no dice are rolled.
     """
     try:
         proposal = Proposal.model_validate(raw)
@@ -76,7 +77,7 @@ def run_tool(
         return state, Result.fail(ReasonCode.MALFORMED_PROPOSAL, f"Bad argument for {tool.name}: {problem}")
 
     verdict = tool.check(world, state, actor, args)
-    if not verdict.ok:
+    if not verdict.ok or check_only:
         return state, verdict
 
     work = state.model_copy(deep=True)
@@ -130,7 +131,11 @@ def observe(world: World, state: GameState) -> dict[str, Any]:
             item["met"] = any(m.kind == "said" for m in entity.memory)
             if item["met"]:
                 item["called"] = definition.display_name
-            item["topics"] = world.topics_of(name)
+            # Only topics with something left to tell: once a topic's facts have all been told it drops out,
+            # and it comes back if a new fact becomes true (the goblin dies).
+            untold = {f.topic for f in definition.facts
+                      if f.id not in entity.told and holds(state, f.when, npc=name)}
+            item["topics"] = {t: hint for t, hint in world.topic_hints(name).items() if t in untold}
         nearby.append(item)
 
     zone = grid.zone_of(me)
@@ -166,47 +171,130 @@ class Game:
         self.state.mode = compute_mode(world, self.state)
 
     def act(self, proposal: dict[str, Any]) -> Step:
-        """One player tool call. If it is legal, each living monster replies once.
-        Then knowledge, mode and notices are updated from the result."""
-        before = self.state.model_copy(deep=True)
-        if isinstance(proposal, dict) and proposal.get("action") == DECLINE:
-            state, result = self.state, self._decline(proposal)
-        else:
-            state, result = run_tool(self.world, self.state, PLAYER, proposal, self.dice)
-        player_call = ToolCall(actor=PLAYER, proposal=proposal, result=result, rolls=self.dice.take_rolls())
+        """One player tool call and the time it takes.
 
-        monster_calls: list[ToolCall] = []
-        if result.ok:
-            state.turn += 1
-            refresh_knowledge(self.world, state)
-            for name, definition in self.world.entities.items():
-                if not isinstance(definition, MonsterDef):
-                    continue
-                monster_proposal = BEHAVIORS[definition.behavior](self.world, state, name)
-                if monster_proposal is None:
-                    continue
-                state, monster_result = run_tool(self.world, state, name, monster_proposal, self.dice)
-                monster_calls.append(
-                    ToolCall(actor=name, proposal=monster_proposal, result=monster_result, rolls=self.dice.take_rolls())
-                )
+        Exploration: the player acts, then each monster takes its turn (a chase moves it closer).
+        The moment the player and a monster become adjacent, combat starts: whoever is left
+        does not act, and initiative is rolled (1d20 each, ties go to the player).
+
+        Combat: one round per player action, each side acting once in initiative order:
+        monsters ahead of the player act first, then the player, then the rest. A refused
+        action passes no time, so nobody acts. Questions and "done" never reach the engine.
+        """
+        before = self.state.model_copy(deep=True)
+        dice: list[int] = []
+
+        def rolls() -> list[int]:
+            taken = self.dice.take_rolls()
+            dice.extend(taken)
+            return taken
+
+        monsters: list[ToolCall] = []
+        monsters_first = 0
+        initiative: dict[str, int] = {}
+        state = self.state
+        if isinstance(proposal, dict) and proposal.get("action") == DECLINE:
+            result = self._decline(proposal)
+            player_call = ToolCall(actor=PLAYER, proposal=proposal, result=result, rolls=rolls())
+            time_passed = False
+        elif state.mode == Mode.COMBAT:
+            _, verdict = run_tool(self.world, state, PLAYER, proposal, self.dice, check_only=True)
+            if not verdict.ok:
+                result, time_passed = verdict, False
+                player_call = ToolCall(actor=PLAYER, proposal=proposal, result=result, rolls=rolls())
+            else:
+                time_passed = True
+                ahead, behind = self._turn_order(state)
+                state = state.model_copy(deep=True)
+                state, monsters = self._monster_turns(state, ahead, rolls)
+                monsters_first = len(monsters)
+                after_player, result = run_tool(self.world, state, PLAYER, proposal, self.dice)
+                if result.ok:
+                    state = after_player
+                player_call = ToolCall(actor=PLAYER, proposal=proposal, result=result, rolls=rolls())
+                state, later = self._monster_turns(state, behind, rolls)
+                monsters += later
+                state.round += 1
+        else:
+            state, result = run_tool(self.world, state, PLAYER, proposal, self.dice)
+            player_call = ToolCall(actor=PLAYER, proposal=proposal, result=result, rolls=rolls())
+            time_passed = result.ok
+            if result.ok:
+                refresh_knowledge(self.world, state)
+                if compute_mode(self.world, state) == Mode.COMBAT:
+                    initiative = self._start_combat(state, rolls)
+                else:
+                    for name in self._monsters():
+                        state, taken = self._monster_turns(state, [name], rolls)
+                        monsters += taken
+                        refresh_knowledge(self.world, state)
+                        if compute_mode(self.world, state) == Mode.COMBAT:
+                            initiative = self._start_combat(state, rolls)
+                            break
+
+        if time_passed:
             refresh_knowledge(self.world, state)
             state.mode = compute_mode(self.world, state)
+            if state.mode != Mode.COMBAT:
+                state.initiative, state.round = [], 0
             self._update_focus(state, player_call)
 
-        notices = step_notices(self.world, before, state, player_call, monster_calls)
-        events = [e for call in [player_call, *monster_calls] for e in events_from_call(self.world, state, call)]
-        if result.ok:
+        notices = step_notices(self.world, before, state, player_call, monsters, monsters_first, initiative)
+        ordered = [*monsters[:monsters_first], player_call, *monsters[monsters_first:]]
+        events = [e for call in ordered for e in events_from_call(self.world, state, call)]
+        if time_passed:
             deliver(self.world, state, events, notices)
 
         self.state = state
         return Step(
             player=player_call,
-            monsters=monster_calls,
+            monsters=monsters,
+            monsters_first=monsters_first,
+            initiative=initiative,
+            dice=dice,
             notices=notices,
             events=events,
             state_before=before,
             state_after=state.model_copy(deep=True),
         )
+
+    def _monsters(self) -> list[str]:
+        return [n for n, d in self.world.entities.items() if isinstance(d, MonsterDef)]
+
+    def _monster_turns(self, state: GameState, names: list[str], rolls: Any) -> tuple[GameState, list[ToolCall]]:
+        """Each named monster takes one turn, chosen by its behavior. Defeated monsters and
+        monsters with nothing to do are skipped; nothing acts once the adventure is over."""
+        calls = []
+        for name in names:
+            if compute_mode(self.world, state) == Mode.ENDED:
+                break
+            definition = self.world.entities[name]
+            assert isinstance(definition, MonsterDef)
+            monster_proposal = BEHAVIORS[definition.behavior](self.world, state, name)
+            if monster_proposal is None:
+                continue
+            state, monster_result = run_tool(self.world, state, name, monster_proposal, self.dice)
+            calls.append(ToolCall(actor=name, proposal=monster_proposal, result=monster_result, rolls=rolls()))
+        return state, calls
+
+    def _start_combat(self, state: GameState, rolls: Any) -> dict[str, int]:
+        """Roll initiative for the player and every living monster, and set the turn order."""
+        fighters = [PLAYER] + [n for n in self._monsters() if (hp_of(self.world, state, n) or (0, 0))[0] > 0]
+        initiative = {}
+        for name in fighters:
+            initiative[name] = self.dice.roll(self.world.rules.hit_die)
+        rolls()
+        state.initiative = sorted(fighters, key=lambda n: (-initiative[n], n != PLAYER, n))
+        state.round = 1
+        state.mode = Mode.COMBAT
+        return initiative
+
+    def _turn_order(self, state: GameState) -> tuple[list[str], list[str]]:
+        """Who acts before and after the player this round. A state that is already in combat
+        without an order (written by hand, or saved before initiative existed) lets the player go first."""
+        order = state.initiative or [PLAYER, *self._monsters()]
+        index = order.index(PLAYER) if PLAYER in order else 0
+        return order[:index], order[index + 1:]
 
     def _update_focus(self, state: GameState, call: ToolCall) -> None:
         """Talking to an NPC starts a conversation; walking away or fighting ends it."""
@@ -240,7 +328,7 @@ def replay_step(world: World, step: Step) -> list[str]:
 
     Returns a list of differences; an empty list means the log is faithful.
     """
-    rolls = list(step.player.rolls) + [r for call in step.monsters for r in call.rolls]
+    rolls = step.dice or list(step.player.rolls) + [r for call in step.monsters for r in call.rolls]
     game = Game(world, step.state_before.model_copy(deep=True), Dice(scripted=rolls))
     try:
         again = game.act(step.player.proposal)
@@ -254,6 +342,8 @@ def replay_step(world: World, step: Step) -> list[str]:
         problems.append("monster proposals differ")
     if [c.result for c in again.monsters] != [c.result for c in step.monsters]:
         problems.append("monster results differ")
+    if again.monsters_first != step.monsters_first or again.initiative != step.initiative:
+        problems.append("turn order differs")
     if again.notices != step.notices:
         problems.append("notices differ")
     if again.state_after != step.state_after:

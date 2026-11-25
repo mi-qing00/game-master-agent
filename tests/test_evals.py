@@ -9,7 +9,7 @@ from tests.test_agent import FakeLLM
 def test_every_case_builds_a_planner_prompt(world):
     for case in CASES:
         messages = build_messages(world, case)
-        assert messages[1]["content"].startswith("TURN\nPLAYER: " + case.player_input)
+        assert messages[1]["content"].split("\n")[1] == "PLAYER: " + case.player_input
 
 
 def test_statement_case_carries_odos_question_in_the_journal(world):
@@ -68,3 +68,21 @@ def test_planner_prompt_lists_world_items():
     world = load_world()
     prompt = build_planner_prompt(world, 3)
     assert "ITEMS that exist in this game: " + ", ".join(sorted(world.items)) in prompt
+
+
+def test_whole_turn_cases_score_the_full_sequence(world):
+    case = next(c for c in CASES if c.name == "buy two")
+    buy = {"intent": "command: buy two", "plan": ["buy sword", "buy sword"], "action": "use_item",
+           "argument": {"item": "gold", "target": "merchant"}}
+    replies = [json.dumps(buy), json.dumps(buy), json.dumps({"action": "done"})]
+    [result] = run_case(FakeLLM(replies), world, case, runs=1)
+    assert result["action"] == "use_item+use_item" and result["ok"]
+    assert result["engine"] == "legal, item_not_in_inventory"
+
+
+def test_context_case_carries_recent_messages_and_last_read(world):
+    case = next(c for c in CASES if c.name == "follow a suggestion")
+    content = build_messages(world, case)[1]["content"]
+    assert content.startswith("TURN 6\nPLAYER: ok, ask him then")
+    assert '[turn 5] "where should I go from here?"' in content
+    assert "You could ask Odo what he knows" in content

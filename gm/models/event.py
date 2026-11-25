@@ -38,7 +38,9 @@ class DialogueLine(StrictModel):
     """A line spoken by an NPC, written by the NPC voice and recorded by the engine."""
 
     npc: str
-    line: str
+    line: str = Field(description="Words spoken aloud. Empty when the NPC only reacted with a gesture.")
+    gesture: str | None = Field(default=None, description="Body language, e.g. raises an eyebrow.")
+    mode: str = Field(default="talk", description="talk: the player spoke to them; react: they were involved.")
     topic: str | None = None
     facts_given: list[str] = Field(default_factory=list)
 
@@ -52,7 +54,14 @@ class Notice(StrictModel):
 
 class Step(StrictModel):
     player: ToolCall
-    monsters: list[ToolCall] = Field(default_factory=list)
+    monsters: list[ToolCall] = Field(default_factory=list, description="Every monster action, in the order taken.")
+    monsters_first: int = Field(
+        default=0, ge=0, description="How many of `monsters` acted before the player (they won initiative)."
+    )
+    initiative: dict[str, int] = Field(
+        default_factory=dict, description="Initiative rolls, when combat started in this step."
+    )
+    dice: list[int] = Field(default_factory=list, description="Every die rolled in this step, in the order rolled.")
     notices: list[Notice] = Field(default_factory=list)
     events: list[WorldEvent] = Field(default_factory=list)
     state_before: GameState

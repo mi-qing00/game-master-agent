@@ -50,8 +50,9 @@ class LiveLog:
             listener(record)
         return record
 
-    def start_turn(self, index: int, player_input: str) -> None:
-        self.turn = index
+    def start_turn(self, number: int, player_input: str) -> None:
+        """number: the player message number, 1 for the first, the same as state.turn and the journal."""
+        self.turn = number
         self._turn_started = time.monotonic()
         self.emit(TURN, f'input "{player_input}"', input=player_input)
 
@@ -72,4 +73,7 @@ def read_live(path: Path) -> list[Record]:
 def format_record(record: Record) -> str:
     """One aligned line: local time, source, text. Used by the CLI and by scripts/tail_live.py."""
     stamp = datetime.datetime.fromisoformat(record["time"]).astimezone().strftime("%H:%M:%S.%f")[:-3]
-    return f"{stamp}  {record['source']:<9} {record['text']}"
+    turn = f"[{record['turn']}]" if record.get("turn") is not None else "[-]"
+    head = f"{stamp}  {turn:<5} {record['source']:<9} "
+    first, *rest = record["text"].split("\n")
+    return "\n".join([head + first, *(" " * len(head) + "  " + line for line in rest)])
