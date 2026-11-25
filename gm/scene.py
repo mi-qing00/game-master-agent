@@ -62,6 +62,7 @@ def describe_scene(observation: dict[str, Any], resumed: bool | None = None, int
         f"You carry: {carry}. Equipped: {equipped}.",
         "Around you:",
         *(_describe_entity(item) for item in o["nearby"]),
+        *(f"- the {name}: not seen yet; said to be in the {zone}." for name, zone in o.get("heard_of", {}).items()),
         *o.get("atmosphere", []),
     ]
     if o["status"] == "won":

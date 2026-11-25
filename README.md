@@ -147,7 +147,8 @@ player text ─▶ PLANNER ─tool call─▶ ENGINE ─result (changes only)─
 | Disclosure | The planner names a dialogue act (greet, ask_about, ask_for_help, ask_for, bargain, ...); the engine picks which of Odo's facts fit it and the game's progress, and marks them told. When nothing new fits, a fact already told can lead to the next one (`unlocks`), so talk moves on without guessing keywords; `secret` facts are only told when asked directly |
 | Modes | Exploration: up to 3 tools per message. Combat: one action each per round, in initiative order. Ended: epilogue, then the session closes |
 | Conversation memory | The last few messages, what the planner made of them and what came of them, kept in the save |
-| Player knowledge | The planner sees what the player could know: goods on display, and a price only after Odo has said it |
+| Player knowledge | The planner sees what the player could know: goods on display, a price only after Odo has said it, and things heard of but not seen (`heard_of`), with where they are said to be |
+| Plan held in code | The planner's first reply lists its calls as entries; each call must be the next entry or the engine's suggested fix (walk up to an out-of-reach target), so it cannot add actions the player did not ask for |
 | Opening | A hand-written intro and the goal come from `world.json` (`intro`, `goal`); the goal is shown again on resume |
 | Notices | Plain system lines from the engine (rolls, items, refusals, victory), shown apart from the story |
 | Hidden numbers | Monster health is never shown, only how hurt it looks |

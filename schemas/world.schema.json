@@ -304,6 +304,14 @@
           "title": "Id",
           "type": "string"
         },
+        "mentions": {
+          "description": "Entities this fact tells the player about. Once told, the player has heard of them and where they are said to be, without having seen them.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Mentions",
+          "type": "array"
+        },
         "reveals_price": {
           "anyOf": [
             {
@@ -355,6 +363,14 @@
           "minimum": 0,
           "title": "Base Attack",
           "type": "integer"
+        },
+        "heard_of": {
+          "description": "Entities the player knows of from the start (the intro names them).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Heard Of",
+          "type": "array"
         },
         "hp": {
           "exclusiveMinimum": 0,

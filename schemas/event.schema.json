@@ -473,6 +473,14 @@
           "default": null,
           "title": "Equipped"
         },
+        "heard_of": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Entities the player has been told about but not seen -> the zone they are said to be in.",
+          "title": "Heard Of",
+          "type": "object"
+        },
         "hp": {
           "minimum": 0,
           "title": "Hp",

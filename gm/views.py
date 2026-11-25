@@ -31,6 +31,7 @@ def planner_view(observation: dict[str, Any], tool_calls_left: int) -> dict[str,
             "talking_to": o.get("talking_to"),
         },
         "known": known,
+        "heard_of": {name: f"not seen; said to be in the {zone}" for name, zone in o.get("heard_of", {}).items()},
         "zones": o["zones"],
     }
 

@@ -75,7 +75,8 @@ def check_event(world: World, event: Event) -> list[Finding]:
         findings.append(Finding(turn, "weapon", "error",
                                 f'narration mentions "{match.group(0)}" in a fight, but the player was bare-handed'))
 
-    known = set(states[0].player.known) if states else {i["name"] for i in event.observation.get("nearby", [])}
+    known = set(states[0].player.known) | set(states[0].player.heard_of) if states else {
+        i["name"] for i in event.observation.get("nearby", [])} | set(event.observation.get("heard_of", {}))
     for name, definition in world.entities.items():
         if name in known:
             continue

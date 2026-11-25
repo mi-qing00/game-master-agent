@@ -23,7 +23,7 @@ def test_a_turn_is_logged_step_by_step_in_order(world, tmp_path):
     assert sources(records) == [
         "turn",                 # input
         "planner", "planner",   # asking, reply
-        "agent",                # what the planner read: addressed to
+        "agent", "agent",       # what the planner read: addressed to, and the plan
         "engine", "save",       # verdict, save after the step
         "agent",                # actions left, result sent back
         "planner", "planner",   # asking, done
@@ -33,10 +33,11 @@ def test_a_turn_is_logged_step_by_step_in_order(world, tmp_path):
     assert records[0]["text"] == 'input "walk to the merchant"'
     assert records[2]["text"].startswith('-> move {"to": "merchant"}')
     assert records[3]["text"] == "addressed to: game master"
-    assert records[4]["text"].startswith("LEGAL move\n") and "\nplayer.pos: [1, 3] → [2, 1]" in records[4]["text"]
+    assert records[4]["text"] == "plan: move to merchant"
+    assert records[5]["text"].startswith("LEGAL move\n") and "\nplayer.pos: [1, 3] → [2, 1]" in records[5]["text"]
     assert records[-1]["text"].startswith("done: 3 model calls, 1 tool calls")
     assert {r["turn"] for r in records} == {1}, "the first message is turn 1, as in the journal"
-    assert format_record(records[4]).split()[1:3] == ["[1]", "engine"]
+    assert format_record(records[5]).split()[1:3] == ["[1]", "engine"]
 
 
 def test_a_refusal_says_the_state_did_not_change(world, tmp_path):

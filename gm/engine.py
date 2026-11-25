@@ -78,6 +78,11 @@ def run_tool(
         return state, Result.fail(ReasonCode.MALFORMED_PROPOSAL, f"Bad argument for {tool.name}: {problem}")
 
     verdict = tool.check(world, state, actor, args)
+    if not verdict.ok and verdict.reason == ReasonCode.TARGET_NOT_ADJACENT and actor == PLAYER:
+        # The one refusal with a mechanical fix: walk up to the same target. Anything else ends the attempt.
+        target = getattr(args, "target", None)
+        if target:
+            verdict.data["fix"] = {"action": "move", "argument": {"to": target}}
     if not verdict.ok or check_only:
         return state, verdict
 
@@ -154,6 +159,7 @@ def observe(world: World, state: GameState) -> dict[str, Any]:
         "equipped": state.player.equipped,
         "zones": list(world.zones),
         "nearby": nearby,
+        "heard_of": dict(state.player.heard_of),
         "atmosphere": hints,
     }
 

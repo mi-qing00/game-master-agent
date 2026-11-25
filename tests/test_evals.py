@@ -72,8 +72,9 @@ def test_planner_prompt_lists_world_items():
 
 def test_whole_turn_cases_score_the_full_sequence(world):
     case = next(c for c in CASES if c.name == "buy two")
-    buy = {"addressed_to": "game master", "intent": "command: buy two", "plan": ["buy sword", "buy sword"], "action": "use_item",
-           "argument": {"item": "gold", "target": "merchant"}}
+    buy = {"addressed_to": "game master", "intent": "command: buy two",
+           "plan": [{"action": "use_item", "item": "gold", "target": "merchant"}, {"action": "use_item", "item": "gold", "target": "merchant"}],
+           "action": "use_item", "argument": {"item": "gold", "target": "merchant"}}
     replies = [json.dumps(buy), json.dumps(buy), json.dumps({"action": "done"})]
     [result] = run_case(FakeLLM(replies), world, case, runs=1)
     assert result["action"] == "use_item+use_item" and result["ok"]

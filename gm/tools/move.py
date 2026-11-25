@@ -70,6 +70,15 @@ class MoveTool(Tool):
             if grid.zone_of(start) == target:
                 return Plan(path=[], arrived=True)
             goals = set(grid.zone_tiles(target))
+        elif actor == PLAYER and target in state.player.heard_of:
+            # Heard of, not seen: head for where it is said to be. The engine, not the model, finds the way.
+            zone = state.player.heard_of[target]
+            if zone not in world.zones:
+                return Result.fail(ReasonCode.UNKNOWN_TARGET, f"you have heard of the {target}, but not where it is.")
+            if grid.zone_of(start) == zone:
+                return Plan(path=[], arrived=True)
+            goals = set(grid.zone_tiles(zone))
+            target = f"{zone}, where the {target} is said to be"
         else:
             return Result.fail(ReasonCode.UNKNOWN_TARGET, f"You don't know of any '{target}' to move towards.")
 

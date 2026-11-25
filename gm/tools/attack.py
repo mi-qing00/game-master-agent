@@ -25,6 +25,9 @@ class AttackTool(Tool):
     def check(self, world: World, state: GameState, actor: str, args: AttackArgs) -> Result:
         target = args.target
         if target != PLAYER and (target not in state.entities or not can_reference(state, actor, target)):
+            if target in state.player.heard_of:
+                return Result.fail(ReasonCode.UNKNOWN_TARGET, f"you have heard of the {target} but have not seen it; "
+                                   f"it is said to be in the {state.player.heard_of[target]}.")
             return Result.fail(ReasonCode.UNKNOWN_TARGET, f"You don't know of any '{target}' to attack.")
         if target == actor or not self._is_hostile_pair(world, actor, target):
             message = f"the {target} is not hostile, so you will not attack them."

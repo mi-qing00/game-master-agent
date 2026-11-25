@@ -24,7 +24,9 @@ def test_flags_a_sword_when_fighting_bare_handed(world, tmp_path):
 
 
 def test_flags_a_monster_the_player_has_not_seen(world, tmp_path):
-    found = checks_for(world, tmp_path, [done(), "Somewhere, a goblin cackles."], "listen")
+    def never_heard(s):
+        s.player.heard_of = {}
+    found = checks_for(world, tmp_path, [done(), "Somewhere, a goblin cackles."], "listen", prepare=never_heard)
     assert "unseen entity" in found
 
 

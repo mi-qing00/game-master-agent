@@ -75,6 +75,11 @@ class NpcFact(StrictModel):
         description="Fact ids this one leads to. Once it is told, they become things the NPC may bring up next, "
         "whatever the player's words, so a conversation can move on without the player guessing keywords.",
     )
+    mentions: list[str] = Field(
+        default_factory=list,
+        description="Entities this fact tells the player about. Once told, the player has heard of them and where "
+        "they are said to be, without having seen them.",
+    )
     secret: bool = Field(
         default=False,
         description="Never brought up as a lead: told only when the player's dialogue act and subject match it "
@@ -149,6 +154,8 @@ class PlayerStart(StrictModel):
     base_attack: int = Field(ge=0)
     speed: int = Field(gt=0)
     inventory: list[str] = Field(default_factory=list)
+    heard_of: list[str] = Field(
+        default_factory=list, description="Entities the player knows of from the start (the intro names them).")
 
 
 class World(StrictModel):
@@ -204,12 +211,18 @@ class World(StrictModel):
                         if target in secret:
                             raise ValueError(f"{name}.{fact.id}: unlocks secret fact {target!r}; secrets are "
                                              "only told when asked")
+                    for mentioned in fact.mentions:
+                        if mentioned not in self.entities:
+                            raise ValueError(f"{name}.{fact.id}: mentions unknown entity {mentioned!r}")
                     if fact.when.npc_told is not None and fact.when.npc_told not in ids:
                         raise ValueError(f"{name}.{fact.id}: when.npc_told names unknown fact {fact.when.npc_told!r}")
                     if fact.reveals_price is not None and fact.reveals_price not in entity.sells:
                         raise ValueError(f"{name}.{fact.id}: reveals the price of {fact.reveals_price!r}, "
                                          "which it does not sell")
 
+        for name in self.player_start.heard_of:
+            if name not in self.entities:
+                raise ValueError(f"player_start.heard_of names unknown entity {name!r}")
         if not is_floor(self.player_start.pos):
             raise ValueError("player_start.pos is not a floor tile")
         for item in self.player_start.inventory:
@@ -255,6 +268,17 @@ class World(StrictModel):
             value = getattr(when, field_name)
             if value is not None and value not in self.entities:
                 raise ValueError(f"{where}.{field_name} names unknown entity {value!r}")
+
+    def said_to_be_in(self, name: str) -> str:
+        """The zone an entity is said to be in, for the player's "heard of" knowledge."""
+        definition = self.entities[name]
+        home = getattr(definition, "home_zone", None)
+        if home:
+            return home
+        for zone_name, zone in self.zones.items():
+            if zone.x[0] <= definition.pos[0] <= zone.x[1]:
+                return zone_name
+        return "somewhere nearby"
 
     def display_name(self, name: str) -> str:
         definition = self.entities.get(name)

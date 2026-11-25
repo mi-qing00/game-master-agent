@@ -14,9 +14,10 @@ def names(observation):
 
 def test_goblin_is_hidden_behind_the_closed_gate(world, state):
     observation = observe(world, state)
-    assert names(observation) == ["merchant", "gate"]
-    assert "goblin" not in json.dumps(observation)
-    assert "goblin" not in describe_scene(observation, resumed=False)
+    assert names(observation) == ["merchant", "gate"], "not seen, so not among the things around you"
+    assert observation["heard_of"] == {"goblin": "cave"}, "the intro tells of it: a rumour, not a sighting"
+    assert "goblin" not in json.dumps(observation["nearby"])
+    assert "the goblin: not seen yet; said to be in the cave." in describe_scene(observation, resumed=False)
     assert any("scratching" in line for line in observation["atmosphere"]), "a hint may foreshadow it"
 
 

@@ -175,7 +175,12 @@ def record_speech(world: World, state: GameState, npc: str, line: str, fact_ids:
     assert isinstance(entity, NpcState)
     entity.memory.append(MemoryEntry(turn=state.turn, kind="said", text=line))
     del entity.memory[:-MEMORY_LIMIT]
+    definition = world.entities[npc]
+    facts = {f.id: f for f in getattr(definition, "facts", [])}
     for fact_id in fact_ids:
         if fact_id not in entity.told:
             entity.told.append(fact_id)
+        for mentioned in facts[fact_id].mentions if fact_id in facts else []:
+            if mentioned not in state.player.known:
+                state.player.heard_of.setdefault(mentioned, world.said_to_be_in(mentioned))
     state.journal.append(JournalEntry(turn=state.turn, text=f'{world.display_name(npc)} said: "{line}"'))

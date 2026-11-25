@@ -86,6 +86,11 @@ def _start(s: GameState) -> None:
     pass
 
 
+def _armed_heard_of_goblin(s: GameState) -> None:
+    _bought_and_talking(s)
+    s.entities["merchant"].told = ["intro", "sword_teaser", "sword_offer", "goblin_raids"]
+
+
 def _price_known(s: GameState) -> None:
     _met_odo(s)
     s.entities["merchant"].told = ["intro", "sword_teaser", "sword_offer"]
@@ -197,6 +202,14 @@ CASES = [
     Case("quoted question about a thing", '"what do i need the sword for?"', _bought_and_talking, {"interact"},
          whole_turn=True, kind="literal", check=_asks("ask_about"),
          journal=["You hand Odo the gold and receive the sword."]),
+    Case("attack a rumour", "attack the goblin", _armed_heard_of_goblin, {"move+attack", "move", "attack"},
+         kind="literal", whole_turn=True,
+         check=lambda p: not any((x.get("argument") or {}).get("to") == "gate" or x.get("action") == "interact"
+                                 for x in p),
+         note="playtest 6, turn 9: heard of, not seen. The engine refuses at the closed gate; opening it is "
+              "not what the player asked",
+         journal=["You hand Odo the gold and receive the sword.", "You draw the sword.",
+                  'Odo said: "A goblin raids us at night. It lairs in the cave past the eastern gate."']),
     # ---- held out: paraphrases written after the prompt, to catch rules that only fit the cases above
     Case("held out: grab", "grab that blade off his stall", _met_odo, {"interact"}, kind="literal",
          whole_turn=True, check=lambda p: _asks("ask_for")(p) and _no_spending(p), held_out=True,

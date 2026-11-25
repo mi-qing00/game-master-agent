@@ -49,6 +49,8 @@ def refresh_knowledge(world: World, state: GameState) -> list[str]:
     visible = visible_entities(world, state)
     new = [name for name in world.entities if name in visible and name not in state.player.known]
     state.player.known.extend(new)
+    for name in new:
+        state.player.heard_of.pop(name, None)  # seen now: no longer only a rumour
     return new
 
 

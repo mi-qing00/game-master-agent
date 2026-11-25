@@ -69,6 +69,7 @@ def new_state(world: World, session_id: str) -> GameState:
             max_hp=start.max_hp,
             base_attack=start.base_attack,
             inventory=list(start.inventory),
+            heard_of={name: world.said_to_be_in(name) for name in start.heard_of},
         ),
         entities=entities,
     )

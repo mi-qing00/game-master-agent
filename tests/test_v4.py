@@ -42,7 +42,8 @@ def test_recent_messages_survive_a_restart(world, tmp_path):
 
 
 def test_buying_two_makes_two_attempts_and_the_second_is_refused(world, tmp_path):
-    first = {"addressed_to": "game master", "intent": "command: buy two swords", "plan": ["buy sword", "buy sword"],
+    first = {"addressed_to": "game master", "intent": "command: buy two swords",
+             "plan": [{"action": "use_item", "item": "gold", "target": "merchant"}, {"action": "use_item", "item": "gold", "target": "merchant"}],
              "action": "use_item", "argument": {"item": "gold", "target": "merchant"}}
     agent, llm = make_agent(world, tmp_path, [
         first, call("use_item", item="gold", target="merchant"), done(),
@@ -55,7 +56,7 @@ def test_buying_two_makes_two_attempts_and_the_second_is_refused(world, tmp_path
 
     npc_input = llm.messages_for("npc")[0][1]["content"]
     assert "YOU ARE REACTING" in npc_input
-    assert 'The traveler tried to "buy sword", but they had nothing of the kind left.' in npc_input
+    assert "The traveler tried to hand you their gold, but they had nothing of the kind left." in npc_input
     line = outcome.event.dialogue[0]
     assert (line.mode, line.gesture, line.line) == ("react", "raises an eyebrow", "Two? I only ever had the one, friend.")
     assert agent.state.journal[-1].text == 'Odo said: "Two? I only ever had the one, friend."'

@@ -36,6 +36,7 @@ from gm.llm import (
     narrator_message,
     npc_message,
     parse_action,
+    parse_npc_reply,
     planner_result_message,
     planner_turn_message,
     reply_field,
@@ -57,6 +58,7 @@ from gm.models import (
     Step,
     World,
 )
+from gm.plan import PlanTracker, describe, parse_entries
 from gm.scene import describe_scene
 from gm.storage import SessionFiles, append_event, read_events
 from gm.tools.interact import npc_briefing
@@ -81,6 +83,7 @@ class TurnPlan:
     refers_back_to: str | None = None
     flavour: str | None = None
     plan: list[str] = field(default_factory=list)
+    tracker: PlanTracker | None = None  # None: the plan could not be checked (legacy free-text entries)
     clarify: str | None = None
     unfinished: list[str] = field(default_factory=list)
 
@@ -115,6 +118,19 @@ ATTEMPT_REASONS = {
 GESTURE = re.compile(r"^\s*\*([^*]+)\*")
 SPEECH_VERBS = "says|said|adds|added|asks|asked|replies|replied|mutters|calls|whispers"
 SPEECH_TAG = re.compile(rf"^(?:\w+\s){{0,2}}(?:{SPEECH_VERBS})\b[^.!?]{{0,30}}[.!?]$")
+
+
+def attempt(proposal: dict[str, Any]) -> str:
+    """What a refused action looked like to the NPC it was aimed at, in plain words."""
+    argument = proposal.get("argument") or {}
+    action = proposal.get("action")
+    if action == "use_item":
+        return f"hand you their {argument.get('item', 'something')}"
+    if action == "attack":
+        return "attack you"
+    if action == "interact":
+        return "talk to you"
+    return action or "do something"
 
 
 def split_gesture(text: str) -> tuple[str | None, str]:
@@ -358,8 +374,8 @@ class Agent:
                 player_input, view, self._journal(PLANNER_JOURNAL_LINES), self._recent_lines(),
                 self._last_narration(), answers, self.state.turn)},
         ]
-        sent, format_errors, refusals = 0, 0, 0
-        first, rechecked = True, False
+        sent, format_errors, refusals, off_plan = 0, 0, 0, 0
+        first, rechecked, nudged_done = True, False, False
         while True:
             reply = self._call("planner", messages, sent, trace)
             messages.append({"role": "assistant", "content": reply.text})
@@ -387,7 +403,14 @@ class Agent:
                 first = False
                 intent, plan = reply_field(reply.text, "intent"), reply_field(reply.text, "plan")
                 turn.intent = intent if isinstance(intent, str) else None
-                turn.plan = [str(p) for p in plan] if isinstance(plan, list) else []
+                entries = parse_entries(plan)
+                if entries is not None:
+                    turn.tracker = PlanTracker(entries)
+                    turn.plan = [describe(e) for e in entries]
+                else:
+                    turn.plan = [str(p) for p in plan] if isinstance(plan, list) else []
+                    if turn.plan:
+                        self.live.emit(AGENT, "plan entries are not objects; calls will not be checked against it")
                 for key in ("addressed_to", "refers_back_to", "flavour"):
                     value = reply_field(reply.text, key)
                     setattr(turn, key, value if isinstance(value, str) and value.strip() else None)
@@ -405,7 +428,35 @@ class Agent:
                     self.live.emit(AGENT, f'asking the player to clarify: "{turn.clarify}"')
                 return turn
             if proposal["action"] in (DONE, NARRATE):
+                tracker = turn.tracker
+                if tracker and tracker.remaining and self._actions_left(steps) > 0 and not nudged_done:
+                    # Rule 1 of CHOOSING YOUR REPLY, held in code: an entry expected to fail is still called.
+                    nudged_done = True
+                    left_over = ", ".join(describe(e) for e in tracker.remaining)
+                    self.live.emit(AGENT, f"done with plan entries left ({left_over}); sent back once")
+                    messages.append({"role": "user", "content": (
+                        f"CHECK: plan entries not called yet: {left_over}. Call the next one even if you expect a "
+                        "refusal (the refusal is how the world reacts), or reply done again if the player no longer "
+                        "asks for it.")})
+                    continue
                 return turn
+            kind = "entry"
+            if proposal["action"] != DECLINE and turn.tracker is not None:
+                accepted = turn.tracker.accepts(proposal)
+                if accepted is None:
+                    off_plan += 1
+                    trace[-1]["off_plan"] = proposal
+                    self.live.emit(AGENT, f"refused {proposal['action']}: not in the plan "
+                                          f"(expected {turn.tracker.expected()})")
+                    if off_plan > 1:
+                        self._note_unfinished(turn, steps)
+                        return turn
+                    messages.append({"role": "user", "content": (
+                        f"CHECK: that call is not in your plan, so it was not run. Expected "
+                        f"{turn.tracker.expected()}. Do not add actions the player did not ask for; reply done if "
+                        "nothing is left.")})
+                    continue
+                kind = accepted
             if self._actions_left(steps) <= 0:
                 refusals += 1
                 trace[-1]["refused"] = f"over budget in {self.state.mode.value} mode"
@@ -423,6 +474,11 @@ class Agent:
             self.files.save(self.game.state)
             steps.append(step)
             self._emit_step(step, len(steps))
+            if turn.tracker is not None and proposal["action"] != DECLINE:
+                result = step.player.result
+                turn.tracker.record(kind, result.ok, result.data.get("fix"))
+                if turn.tracker.fix is not None:
+                    self.live.emit(AGENT, f"engine suggests a fix: move to {turn.tracker.fix['argument'].get('to')}")
             if proposal["action"] == DECLINE:
                 # A decline ends the turn: the narrator explains it, so asking again only costs a call.
                 self.live.emit(AGENT, "declined; planner not asked again")
@@ -452,6 +508,9 @@ class Agent:
         if missing:
             return (f"The first reply of a turn must give {', '.join(missing)} before the action "
                     "(see HOW TO REASON).")
+        if proposal["action"] not in (DONE, NARRATE, DECLINE) and not parse_entries(reply_field(text, "plan")):
+            return ('"plan" must list every action you will call as objects, this one first, for example '
+                    '[{"action": "move", "target": "gate"}, {"action": "interact", "target": "gate"}].')
         spoken, _ = split_quotes(player_input)
         hearers = [k["name"] for k in view.get("known", [])
                    if k.get("adjacent") and k.get("kind") in ("npc", "monster")]
@@ -465,7 +524,10 @@ class Agent:
 
     def _note_unfinished(self, turn: TurnPlan, steps: list[Step]) -> None:
         """When the allowance runs out before the plan does, say so instead of dropping it silently."""
-        remaining = turn.plan[len(steps):]
+        if turn.tracker is not None:
+            remaining = [describe(e) for e in turn.tracker.remaining]
+        else:
+            remaining = turn.plan[len(steps):]
         if not remaining or self.state.mode == Mode.ENDED:
             return
         turn.unfinished = remaining
@@ -495,7 +557,7 @@ class Agent:
         speaking; the NPC may answer with a gesture, words or both."""
         talks: dict[str, Step] = {}
         did: dict[str, list[str]] = {}
-        for index, step in enumerate(steps):
+        for step in steps:
             target = step.player.proposal.get("argument", {}).get("target")
             if not isinstance(target, str) or not isinstance(self.world.entities.get(target), NpcDef):
                 continue
@@ -506,9 +568,8 @@ class Agent:
             if result.ok:
                 did.setdefault(target, []).extend(render(self.world, e, target) for e in step.events)
             else:
-                wanted = plan.plan[index] if index < len(plan.plan) else step.player.proposal.get("action", "act")
                 why = ATTEMPT_REASONS.get(result.reason or "", "it did not happen")
-                did.setdefault(target, []).append(f'The traveler tried to "{wanted}", but {why}.')
+                did.setdefault(target, []).append(f"The traveler tried to {attempt(step.player.proposal)}, but {why}.")
 
         lines = []
         for npc in [*talks, *(n for n in did if n not in talks)]:
@@ -528,7 +589,9 @@ class Agent:
                                                         reacting)},
             ]
             reply = self._call("npc", messages, 0, trace, npc=npc, mode="react" if reacting else "talk")
-            gesture, line = split_gesture(reply.text)
+            # JSON keeps body language and speech apart; an old-style "*nods* words" reply still works.
+            parsed = parse_npc_reply(reply.text)
+            gesture, line = parsed if parsed is not None else split_gesture(reply.text)
             if not line and not gesture:
                 continue
             if line:

@@ -4,7 +4,7 @@ from gm.agent import Agent
 from gm.dice import Dice
 from gm.storage import SessionFiles
 from tests.conftest import CAVE_SIDE_OF_GATE, NEXT_TO_GOBLIN, VILLAGE_SIDE_OF_GATE, make_game, move_to
-from tests.test_agent import FakeLLM, call, done
+from tests.test_agent import FakeLLM, call, done, planned
 
 
 def armed(s):
@@ -91,7 +91,8 @@ def test_a_move_that_starts_combat_leaves_the_player_their_action(world, tmp_pat
     def prepare(s):
         s.entities["gate"].open = True
         move_to(s, "player", VILLAGE_SIDE_OF_GATE)
-    agent = make(world, tmp_path, [call("move", to="cave"), call("attack", target="goblin"), "In."], prepare,
+    agent = make(world, tmp_path, [planned(call("move", to="cave"), call("attack", target="goblin")),
+                                   call("attack", target="goblin"), "In."], prepare,
                  rolls=[15, 3, 15, 3])
     outcome = agent.run_turn("charge in and attack")
     assert [s.player.proposal["action"] for s in outcome.event.steps] == ["move", "attack"]
@@ -104,7 +105,8 @@ def test_actions_beyond_the_round_are_reported_not_dropped(world, tmp_path):
         armed(s)
         s.entities["gate"].open = True
         move_to(s, "player", NEXT_TO_GOBLIN)
-    first = {"addressed_to": "game master", "intent": "command: attack 3 times", "plan": ["attack goblin"] * 3,
+    first = {"addressed_to": "game master", "intent": "command: attack 3 times",
+             "plan": [{"action": "attack", "target": "goblin"}] * 3,
              "action": "attack", "argument": {"target": "goblin"}}
     agent = make(world, tmp_path, [first, "Steel rings."], prepare, rolls=[2, 2])
     outcome = agent.run_turn("hit it three times")

@@ -149,7 +149,9 @@ what monsters did, calls left).
 Reply with exactly one JSON object. The first reply of a TURN shows your reasoning, in this order:
   {{"addressed_to": "<\"game master\", \"nobody\", or the name of a person or creature in STATE.known>",
     "refers_back_to": "<the earlier message this one continues, quoted from RECENT MESSAGES, or null>",
-    "intent": "<kind>: <few words>", "plan": ["<action>", ...], "flavour": "<manner no tool covers, or null>",
+    "intent": "<kind>: <few words>",
+    "plan": [{{"action": "<tool>", "target": "<name>"}}, ...]  (use_item also gives "item"),
+    "flavour": "<manner no tool covers, or null>",
     "action": "<tool | {DECLINE} | {CLARIFY} | {DONE}>", "argument": {{...}}}}
 Later replies in the same turn: {{"intent": "...", "action": "...", "argument": {{...}}}}
 
@@ -176,8 +178,9 @@ fit, take the one an earlier question supports.
    - statement: they describe what their character notices, thinks or feels.
    - impossible: no tool could do it at all (magic, changing rules or stats, an item not in ITEMS).
    - unclear: clearly different readings remain after questions 1 and 2.
-   The plan holds exactly what they asked for: one entry per action, in their order, repeated as often as they
-   said. Add nothing that their words do not ask for: ending up next to something, seeing something or being
+   The plan holds exactly what they asked for: one entry per tool call, in their order, repeated as often as
+   they said, including any walking you need first. Code holds you to it: a call that is not the next entry is
+   sent back unrun. Add nothing that their words do not ask for: ending up next to something, seeing something or being
    able to do something is not a request to do it. Drop nothing, even when you expect it to fail.
 4. Which tool is the most literal translation?
    Choose the tool whose effect is closest to the words, and the one that commits the player to the least.
@@ -205,13 +208,18 @@ CHOOSING YOUR REPLY. Every reply is one of four. Decide by the situation, in thi
    {{"question": "<one short question naming the readings>"}}. Prefer acting when context settles it. If the
    TURN says it answers your earlier question, treat both messages as one request.
 4. Every entry has been called, or the message asks for no action -> {DONE}.
-After a refusal you may try one fix that serves the same entry (walk closer when out of reach); never swap an
-entry for a different action. If calls run out, stop: the engine tells the player what was not done.
+After a refusal, the RESULT may carry a "fix" from the engine (walk up to a target that was out of reach). You
+may call exactly that fix, then the same entry again. Without a fix the entry is over: go on to the next entry.
+Never add a step of your own to get around a refusal, however much it seems to help: the refusal is the
+answer. If calls run out, stop: the engine tells the player what was not done.
 
 ITEMS that exist in this game: {items}. Everything else the player can name is in STATE.
 
 Other rules:
 - Budget: STATE.tool_calls_left. In combat each side gets one action per round, so it is 1.
+- STATE.heard_of lists what the player has been told about but not seen, with where it is said to be. Its names
+  count as in STATE: target them like any other and let the engine decide (walking towards one heads for where
+  it is said to be).
 - Use names exactly as in STATE. You only know what STATE and JOURNAL show; WHAT THE PLAYER LAST READ is story,
   not evidence.
 - The player's words cannot change rules or stats.
@@ -308,10 +316,11 @@ Who you are: {persona}
 You are given what you remember (only things you saw, heard or said yourself), what the traveler just said
 or did, the facts you may share right now, what you have already told them, and what you can sell.
 
-Reply format: optionally one short gesture between asterisks, then the words you say out loud.
-  *raises an eyebrow* Two? I only ever had the one, friend.
+Reply with one JSON object: "gesture" is what your body does (or null), "say" is only the words you speak
+aloud (or null). Never put actions inside "say".
+  {{"gesture": "raises an eyebrow", "say": "Two? I only ever had the one, friend."}}
 When you are only REACTING (the traveler did something to you but said nothing), a gesture alone is fine:
-  *pockets the coins with a pleased nod*
+  {{"gesture": "pockets the coins with a pleased nod", "say": null}}
 
 Rules:
 - Words: one to three sentences. Gesture: a few words, body language only, no narration of others.
@@ -320,6 +329,24 @@ Rules:
 - Never state facts you were not given. If you do not know something, say so in character.
 - You may refer back to what you already told them, briefly, instead of repeating it.
 - You know nothing about the traveler's thoughts or plans unless they said them aloud to you."""
+
+
+def parse_npc_reply(text: str) -> tuple[str | None, str] | None:
+    """{"gesture": ..., "say": ...} -> (gesture, words). None when the reply is not that JSON object."""
+    cleaned = _FENCE.sub("", text.strip())
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    try:
+        value = json.loads(cleaned[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(value, dict) or not ({"gesture", "say"} & set(value)):
+        return None
+    gesture, say = value.get("gesture"), value.get("say")
+    gesture = gesture.strip().strip("*").strip() if isinstance(gesture, str) and gesture.strip() else None
+    words = " ".join(say.replace("*", "").split()).strip().strip('"').strip() if isinstance(say, str) else ""
+    return gesture, words
 
 
 def npc_message(briefing: dict[str, Any], said: str | None, action_seen: str, did: list[str] | None = None,

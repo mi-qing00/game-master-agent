@@ -108,6 +108,9 @@ class InteractTool(Tool):
             return Result.fail(ReasonCode.UNKNOWN_ACTION, f"{actor} cannot interact.")
         target = args.target
         if target not in state.entities or not can_reference(state, actor, target):
+            if target in state.player.heard_of:
+                return Result.fail(ReasonCode.UNKNOWN_TARGET, f"you have heard of the {target} but have not seen it; "
+                                   f"it is said to be in the {state.player.heard_of[target]}.")
             return Result.fail(ReasonCode.UNKNOWN_TARGET, f"You don't know of any '{target}' here.")
         if isinstance(world.entities[target], MonsterDef):
             return Result.fail(ReasonCode.NOT_INTERACTABLE, f"the {target} will not talk. It wants to fight.")

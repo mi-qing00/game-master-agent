@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "world_id": "village-and-cave",
-  "world_version": 5,
+  "world_version": 6,
   "lore": [
     "Setting: Thornfield, a small farming village of thatched roofs and muddy lanes. Cozy fantasy with real danger, like a tabletop one-shot.",
     "The east side of the village ends at an old stone wall. An oak gate in the wall leads to a cave in the hillside.",
@@ -51,6 +51,9 @@
     "speed": 4,
     "inventory": [
       "gold"
+    ],
+    "heard_of": [
+      "goblin"
     ]
   },
   "items": {
@@ -192,6 +195,9 @@
             "gate_shut",
             "gate_open",
             "village_fear"
+          ],
+          "mentions": [
+            "goblin"
           ]
         },
         {
@@ -311,7 +317,10 @@
             "player_has_item": "sword",
             "gate_closed": "gate",
             "entity_alive": "goblin"
-          }
+          },
+          "mentions": [
+            "goblin"
+          ]
         },
         {
           "id": "help_fight",
@@ -323,7 +332,10 @@
             "player_has_item": "sword",
             "gate_open": "gate",
             "entity_alive": "goblin"
-          }
+          },
+          "mentions": [
+            "goblin"
+          ]
         }
       ]
     },
