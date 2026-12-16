@@ -42,7 +42,7 @@ def place(state: SocialState, who: str, pos: tuple[int, int]) -> None:
 def pending_ids(messages: list[dict[str, str]]) -> list[str]:
     """Claim ids an NPC is asked to judge, read from its briefing."""
     text = messages[-1]["content"]
-    match = re.search(r"CLAIMS TO JUDGE: (\[.*\])", text)
+    match = re.search(r"CLAIMS TO JUDGE[^:]*: (\[.*\])", text)
     return [c["id"] for c in json.loads(match.group(1))] if match else []
 
 
@@ -70,7 +70,13 @@ class Script:
             return self._text(self.player.pop(0), messages)
         if ":npc:" in key:
             npc = key.split(":")[2].split("#")[0]
-            return self._text(self.npcs.get((round_number, npc), {}), messages)
+            reply = self.npcs.get((round_number, npc), {})
+            value = reply(messages) if callable(reply) else reply
+            if isinstance(value, dict):
+                # The harness demands a verdict per pending claim; unscripted ones are doubted (neutral).
+                verdicts = {c: "doubt" for c in pending_ids(messages)}
+                value = {**value, "beliefs": {**verdicts, **value.get("beliefs", {})}}
+            return self._text(value, messages)
         if ":witness:" in key:
             return self._text(self.witness or {}, messages)
         if ":choice:" in key:

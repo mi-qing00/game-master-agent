@@ -13,7 +13,8 @@ def format_engine_record(r: dict[str, Any]) -> str:
     """One line per engine record; empty for records that are only data."""
     kind = r["kind"]
     if kind == "interpreter":
-        return (f"interpreter: {r['reading']} move={r.get('move')} command={r.get('command')} {json.dumps(r.get('params'))} "
+        return (f"interpreter: {r['reading']} move={r.get('move')} command={r.get('command')} "
+                f"{json.dumps(r.get('params'))} "
                 f"facts={r.get('facts')} persuade={r.get('persuade')} manner={r.get('manner')}")
     if kind == "verdict":
         head = "ok" if r["ok"] else f"REFUSED ({r.get('reason')})"

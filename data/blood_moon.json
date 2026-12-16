@@ -254,16 +254,16 @@
       "inspect": "The blade is clean. Too clean, for a man who says he cut himself with it."}
   },
   "facts": {
-    "f_left_hand_bleeds": {"kind": "fact", "text": "The woodcutter's left hand was dripping blood when he came in from the storm."},
-    "f_shot_left_arm": {"kind": "fact", "text": "Tonight the hunter shot the beast in its left arm."},
+    "f_left_hand_bleeds": {"leak_words": [["left hand", "dripping"], ["left hand", "bleeding"], ["hand", "dripping blood"]], "kind": "fact", "text": "The woodcutter's left hand was dripping blood when he came in from the storm."},
+    "f_shot_left_arm": {"leak_words": [["shot", "left arm"], ["silver", "left arm"]], "kind": "fact", "text": "Tonight the hunter shot the beast in its left arm."},
     "f_silver_weakness": {"kind": "fact", "text": "Werewolves cannot bear the touch of silver."},
-    "f_beast_too_fast": {"kind": "fact", "text": "A werewolf is too quick to hit unless something holds it still."},
-    "f_wine_frenzy": {"kind": "fact", "text": "Undiluted blackberry wine poisons ordinary beasts but drives a blood-moon wolf into an unstoppable frenzy."},
-    "f_grandmother_room": {"kind": "fact", "text": "Grandmother lies in the second room at the top of the stairs."},
-    "f_chef_cooking_blood": {"kind": "fact", "text": "The chef's hands are red from butchering meat for the stew."},
+    "f_beast_too_fast": {"leak_words": [["too quick", "held still"], ["too fast", "hold"]], "kind": "fact", "text": "A werewolf is too quick to hit unless something holds it still."},
+    "f_wine_frenzy": {"leak_words": [["wine", "frenzy"]], "kind": "fact", "text": "Undiluted blackberry wine poisons ordinary beasts but drives a blood-moon wolf into an unstoppable frenzy."},
+    "f_grandmother_room": {"leak_words": [["second room"]], "kind": "fact", "text": "Grandmother lies in the second room at the top of the stairs."},
+    "f_chef_cooking_blood": {"leak_words": [["beet"], ["butcher"]], "kind": "fact", "text": "The chef's hands are red from butchering meat for the stew."},
     "f_walks_without_limp": {"kind": "fact", "text": "The woodcutter crossed the room without the slightest limp."},
     "f_flinches_from_silver": {"kind": "fact", "text": "The woodcutter recoiled from the silver as if it burned."},
-    "f_kitchen_quiet": {"kind": "fact", "text": "Nothing has been scratching at the kitchen door; the kitchen has been quiet all night."},
+    "f_kitchen_quiet": {"leak_words": [["kitchen", "quiet all night"]], "kind": "fact", "text": "Nothing has been scratching at the kitchen door; the kitchen has been quiet all night."},
     "l_noise_in_kitchen": {"kind": "lie", "text": "The woodcutter says something is scratching at the kitchen's back door.", "exposed_by": ["f_kitchen_quiet"]},
     "l_axe_cut": {"kind": "lie", "text": "The woodcutter says he cut his hand on his own axe.", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]},
     "l_sprained_ankle": {"kind": "lie", "text": "The woodcutter says he sprained his ankle in the snow.", "exposed_by": ["f_walks_without_limp"]},
@@ -325,7 +325,7 @@
       "card": {
         "appearance": "A broad, grizzled man with one eye and a patch over the other, his right leg bound in bloody cloth, rifle across his knees in the corner.",
         "backstory": "The same breed of beast took your eye years ago. You tracked it to this inn tonight and shot it in the left arm before it vanished into the storm.",
-        "goal": "Kill the werewolf with your last silver bullet.",
+        "goal": "Kill the werewolf with your last silver bullet. When your rifle is already raised at the beast and it is held still or slowed on the stairs, you fire at once: you will not get a better chance.",
         "secret": "You are in pain and afraid you will miss. You only fire at the beast when it is held still or slowed, never when it can dodge.",
         "temperament": "Short-tempered, deeply suspicious, few words, hates being lied to.",
         "behaviour": {
@@ -339,6 +339,8 @@
       "inspect": "His one eye never stops moving; the bandage on his leg is fresh and he winces when he shifts.",
       "commands": ["move", "talk", "give", "inspect", "use", "detain_gunpoint", "shoot"],
       "start_scores": {"*": 40},
+      "guarded": {"f_shot_left_arm": ["trustful", "cooperative"], "f_wine_frenzy": ["trustful", "cooperative"],
+                  "f_beast_too_fast": ["trustful", "cooperative"]},
       "standoff_on_hostile": true,
       "standoff_notice": "{actor} raises the rifle at {target}.",
       "appraisal": [

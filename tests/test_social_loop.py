@@ -302,8 +302,9 @@ def test_recorded_session_replays_identically(tmp_path):
     world, state = fresh()
     files = SessionFiles("replay", saves_dir=tmp_path)
     loop = SocialLoop(world, state, Script(player, npcs), dice=Dice(scripted=[12, 7, 18, 3, 9, 14] * 5), files=files)
-    while not loop.ended:
-        loop.run_round("(scripted)")
+    for _ in range(6):  # bounded: a broken script must fail, not hang
+        if not loop.ended:
+            loop.run_round("(scripted)")
     events = read_social_events(files.events_path)
     assert len(events) == 4 and events[-1].state_after.ending == "hunters_night"
     for event in events:
@@ -322,3 +323,25 @@ def test_replay_detects_a_tampered_log(tmp_path):
     event = read_social_events(files.events_path)[0]
     event.state_after.holders["cake"] = "hunter"
     assert "state_after differs" in replay_round(world, event)
+
+
+def test_engine_walks_the_player_up_to_a_far_target():
+    world, state = fresh()
+    loop = SocialLoop(world, state, Script([act("give", params={"item": "coin_purse", "target": "innkeeper"})]),
+                      dice=Dice(scripted=[10] * 9))
+    outcome = loop.run_round("hand the innkeeper my purse")
+    assert loop.state.holders["coin_purse"] == "innkeeper"
+    assert any(r["kind"] == "fix" for r in outcome.event.records)
+
+
+def test_npc_reply_that_skips_a_claim_is_retried():
+    from gm.social import add_claim
+    from gm.social_prompts import check_npc
+    from tests.social_support import make_round
+
+    world, state = fresh()
+    rnd = make_round(world, state)
+    add_claim(rnd, "hunter", "a_chef_is_werewolf", "player")
+    check = check_npc(rnd, "hunter")
+    assert "missing" in check(NpcReply(words="Hm."))
+    assert check(NpcReply(words="Hm.", beliefs={"c1": "doubt"})) is None

@@ -57,7 +57,14 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
     if reading.move:
         outcomes.append(commands.run(rnd, player, "move", {"to": reading.move}, manner=reading.manner))
     if reading.command and reading.command != "move" and rnd.state.ending is None:
-        outcomes.append(commands.run(rnd, player, reading.command, dict(reading.params), facts=reading.facts,
+        params = dict(reading.params)
+        verdict = commands.check(rnd, player, reading.command, params)
+        target = params.get("target")
+        if not reading.move and verdict.reason == "target_not_adjacent" and isinstance(target, str):
+            # D18: the one refusal with a mechanical fix: walk up to the target first (still one move).
+            rnd.log("fix", fix="walk to the target first", target=target)
+            outcomes.append(commands.run(rnd, player, "move", {"to": target}, manner=reading.manner))
+        outcomes.append(commands.run(rnd, player, reading.command, params, facts=reading.facts,
                                      persuade=reading.persuade, manner=reading.manner))
     elif reading.command == "move" and not reading.move:
         outcomes.append(commands.run(rnd, player, "move", dict(reading.params), manner=reading.manner))

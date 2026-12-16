@@ -54,14 +54,20 @@ def shareable(rnd: Round, speaker: str, fact: str) -> bool:
     return rnd.world.facts[fact].kind == FactKind.ACCUSATION or believes(rnd.state, speaker, fact)
 
 
-def guarded(rnd: Round, speaker: str, fact: str, listeners: list[str]) -> bool:
-    """A guarded fact stays unsaid unless the speaker feels right toward every listener, or was persuaded."""
+def guarded(rnd: Round, speaker: str, fact: str, told: list[str]) -> bool:
+    """A guarded fact stays unsaid unless the speaker feels right toward everyone it tells, or one of them
+    persuaded it this round (brief: "only when cooperative toward the asker, or persuaded"; D19)."""
     allowed = rnd.world.characters[speaker].guarded.get(fact)
-    if allowed is None or speaker in rnd.persuaded:
+    if allowed is None or rnd.persuaded_by.get(speaker, set()) & set(told):
         return False
     from gm.social import label
 
-    return not all(label(rnd.world, rnd.state, speaker, other) in allowed for other in listeners)
+    return not all(label(rnd.world, rnd.state, speaker, other) in allowed for other in told)
+
+
+def may_tell(rnd: Round, speaker: str, fact: str, present: list[str]) -> list[str]:
+    """The people present the speaker would tell a guarded fact to, one at a time."""
+    return [p for p in present if not guarded(rnd, speaker, fact, [p])]
 
 
 def speak(ctx: "Ctx") -> None:
@@ -74,7 +80,8 @@ def speak(ctx: "Ctx") -> None:
     named = present if shout else [t for t in (to if isinstance(to, list) else [to]) if t in present]
     conversation = join(rnd, here, actor, named)
     listeners = [p for p in conversation.participants if p != actor and p in present]
-    facts = [f for f in ctx.facts if shareable(rnd, actor, f) and not guarded(rnd, actor, f, listeners)]
+    told = listeners if shout or not named else [n for n in named if n in listeners] or listeners
+    facts = [f for f in ctx.facts if shareable(rnd, actor, f) and not guarded(rnd, actor, f, told)]
     dropped = [f for f in ctx.facts if f not in facts]
     if dropped:
         rnd.log("facts_dropped", speaker=actor, facts=dropped, reason="not held, or guarded")
@@ -95,7 +102,7 @@ def speak(ctx: "Ctx") -> None:
     if ctx.persuade:
         for listener in listeners:
             if listener != world.player_id:
-                persuasion_roll(rnd, actor, listener)
+                persuasion_roll(rnd, actor, listener, asked=listener in named and not shout)
     for listener in listeners:
         for fact in facts:
             add_claim(rnd, listener, fact, actor)

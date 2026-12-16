@@ -190,7 +190,7 @@ class SocialLoop:
             results = parallel(jobs)
             used += len(wave)
             pending = []
-            for entry, (reply, record) in zip(wave, results):
+            for entry, (reply, record) in zip(wave, results, strict=False):
                 self._call(calls, record)
                 acted.append(entry.npc)
                 addressed_by = self._addressed_by(rnd, entry)
@@ -227,7 +227,7 @@ class SocialLoop:
 
     def _npc_job(self, rnd: Round, entry: QueuedTurn):
         system, user = npc_system(rnd, entry.npc), npc_user(rnd, entry.npc, entry.why, entry.detail)
-        check = check_npc(rnd, entry.npc)
+        check = check_npc(rnd, entry.npc, self._addressed_by(rnd, entry))
         key = f"r{rnd.number}:npc:{entry.npc}"
 
         def job() -> tuple[NpcReply, CallRecord]:

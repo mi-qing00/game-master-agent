@@ -196,3 +196,59 @@ Scenarios (found by the scripted climbing run)
   "an NPC may walk away"); the old group carries on without you.
 
 Choice: **B**. Addressing someone already in your conversation, or a shout, keeps everyone together.
+
+## D17. May the hunter tell anyone what he knows? (found in the first real-model run)
+
+Scenarios (real model, round 1 and 2)
+- A. Unguarded: asked "did you see anything strange?", the hunter tells the whole hall he shot the beast in
+  the left arm. The innkeeper, who saw the bleeding hand, completes `clue_chain` on his own and turns
+  hostile to the woodcutter in round 2. The player did nothing to solve it; the night is decided by NPC
+  chatter.
+- B. Guarded like the innkeeper's secret: the hunter shares `f_shot_left_arm`, `f_wine_frenzy` and
+  `f_beast_too_fast` only with listeners he is trustful or cooperative toward (or when persuaded). The
+  player earns it (the wine gift, a silver test, a logical clue) and becomes the one who connects the
+  innkeeper's secret to the hunter's wound.
+
+Choice: **B**, a world-file change. Matches his card ("deeply suspicious, few words") and keeps the player
+at the centre of the deduction. `f_silver_weakness` stays open: it is common lore in the intro.
+
+## D18. "Hand the innkeeper my purse" when she is not next to him (found by the interpreter eval)
+
+Scenarios
+- A. The interpreter returns give without a move; the engine refuses `target_not_adjacent`; the round does
+  not pass (D12) and the player retypes "walk to him and give it". Feels like the game is being pedantic.
+- B. v5 had a mechanical "fix" for exactly this refusal: walk up to the target. With one interpreter call,
+  the engine applies it itself when the reading has no move: move to the target, then the command. Still
+  one move plus one command, and the log shows the fix.
+
+Choice: **B**, only for `target_not_adjacent` with a single target.
+
+## D19. A guarded fact the NPC cannot say yet is kept out of its words, not only out of its facts list
+
+**Question.** The engine dropped a guarded fact from the facts list (hunter: wine frenzy, with the suspicious
+innkeeper listening), but the NPC's words still said it, and the narrator passed it on. The leak check caught
+it in a real playthrough. Also: the hunter shot a woodcutter who was only held at gunpoint ("detained"),
+reading it as "held".
+
+**Scenarios.**
+1. The hunter, in a conversation with the player and the innkeeper he distrusts, wants to warn about wine.
+   Before: words say it, facts dropped, the player learns it anyway. After: the briefing lists it under
+   "keep to yourself for now"; a reply that uses it is sent back once to rewrite.
+2. The same hunter alone with the player, or after the player's persuasion lands: nothing is kept; he warns.
+3. The woodcutter is held at gunpoint. Before: status "detained" read as held. After: the people view says
+   "detained (cannot move away, but still quick enough to dodge)" and "held still (tied down: cannot dodge)".
+
+4. The woodcutter's persuasion lands on the hunter (he believes the sprained ankle). Before: any persuasion
+   opened every guard, so the hunter then told the whole room about wine. After: persuasion opens a guard only
+   toward the persuader, and only when the persuader named him (a shout that lands makes its claims sound
+   believable, but opens no one's secrets).
+5. The innkeeper, paid and cooperative toward the girl, answers her in the crowded hall. D17 required the
+   right attitude toward every listener, so he could never tell her about the bleeding hand while the hunter
+   sat in the conversation. The brief says "only when cooperative toward the asker, or persuaded".
+
+**Decision.** The guard looks at whom the speaker names (everyone, on a shout or when it names nobody): it
+opens if the speaker feels right toward each of them, or one of them persuaded it this round. Others in the
+conversation overhear, as in life. The NPC briefing shows each guarded fact with the people here it would tell,
+and the ones it can tell nobody as "keep to yourself"; check_npc sends back, once, a reply whose words would
+tell anyone else. Status words in the people view say what the status means for dodging. This replaces the
+"every listener" reading in D17.

@@ -601,6 +601,17 @@
         "kind": {
           "$ref": "#/$defs/FactKind"
         },
+        "leak_words": {
+          "description": "For the leak check: a sentence holding every word of one group states this fact.",
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Leak Words",
+          "type": "array"
+        },
         "supported_by": {
           "description": "Accusations: facts that back them.",
           "items": {

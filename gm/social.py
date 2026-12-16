@@ -64,6 +64,7 @@ class Round:
     lines: list[dict[str, Any]] = field(default_factory=list)
     perceived: dict[str, list[str]] = field(default_factory=dict)
     persuaded: set[str] = field(default_factory=set)
+    persuaded_by: dict[str, set[str]] = field(default_factory=dict)  # listener -> speakers whose words landed
     choices: list[tuple[str, str, str]] = field(default_factory=list)  # (npc, kept, new) to ask
     witnesses: dict[str, list[str]] = field(default_factory=dict)      # npc -> actions needing judgment
     rolls: list[int] = field(default_factory=list)
@@ -406,8 +407,11 @@ def pending_claims(state: SocialState, npc: str) -> list[Claim]:
     return [c for c in state.characters[npc].claims if c.stance == "pending"]
 
 
-def persuasion_roll(rnd: Round, speaker: str, listener: str) -> bool:
-    """d20 + charisma vs the difficulty for the listener's attitude toward the speaker."""
+def persuasion_roll(rnd: Round, speaker: str, listener: str, asked: bool = True) -> bool:
+    """d20 + charisma vs the difficulty for the listener's attitude toward the speaker.
+
+    `asked`: the speaker named this listener. Only then can a landed persuasion open the listener's guarded
+    facts to the speaker (D19); a shout that lands still makes its claims sound believable."""
     world = rnd.world
     attitude = label(world, rnd.state, listener, speaker) if listener != world.player_id else "trustful"
     dc = world.rules.persuasion_dc.get(attitude, max(world.rules.persuasion_dc.values()))
@@ -423,4 +427,6 @@ def persuasion_roll(rnd: Round, speaker: str, listener: str) -> bool:
                            f"vs a {attitude} listener: {'it lands' if success else 'it does not land'}.")
     if success:
         rnd.persuaded.add(listener)
+        if asked:
+            rnd.persuaded_by.setdefault(listener, set()).add(speaker)
     return success

@@ -1,0 +1,369 @@
+"""Evaluation cases and runners for the Blood Moon Inn (brief C8). Used by scripts/eval_inn.py.
+
+interpreter moments  command, params, facts, persuade, manner, `to: everyone` on fixed game moments
+fact extraction      precision and recall of `facts` on labelled player sentences
+NPC judgment         believe/doubt, judgment categories and the hunter's trigger discipline
+playthroughs         fixed message lists for a good, a careless and a chaos route, end to end
+Every narration and NPC line produced is run through the leak check.
+"""
+
+import statistics
+from dataclasses import dataclass, field
+from typing import Any
+
+from gm.dice import Dice
+from gm.harness import call_model
+from gm.leaks import check_round
+from gm.loop import SocialLoop
+from gm.models.social import Belief, SocialState, SocialWorld, Status
+from gm.models.social_protocol import InterpreterReply, NpcReply
+from gm.social import Round, add_claim, change_score
+from gm.social_engine import new_social_state
+from gm.social_prompts import (
+    INTERPRETER_VERSION,
+    NPC_VERSION,
+    check_interpreter,
+    check_npc,
+    interpreter_system,
+    interpreter_user,
+    npc_system,
+    npc_user,
+)
+
+HELD = {"f_left_hand_bleeds": "innkeeper", "f_walks_without_limp": "inspect", "f_kitchen_quiet": "chef",
+        "f_shot_left_arm": "hunter", "f_silver_weakness": "hunter", "f_flinches_from_silver": "seen"}
+
+
+@dataclass
+class Moment:
+    id: str
+    text: str
+    expect: dict[str, Any]
+    setup: dict[str, Any] = field(default_factory=dict)
+
+
+def _setup(world: SocialWorld, setup: dict[str, Any]) -> tuple[SocialState, Round]:
+    state = new_social_state(world, "eval")
+    for who, pos in setup.get("pos", {}).items():
+        state.characters[who].pos = tuple(pos)
+    for item, who in setup.get("holders", {}).items():
+        state.holders[item] = who
+    for fact, source in setup.get("knows", {}).items():
+        strong = source in ("self", "seen", "inspect")
+        state.characters["player"].beliefs[fact] = Belief(stance="believed", source=source, strong=strong)
+    state.round = setup.get("round", 1) - 1
+    return state, Round(world=world, state=state, dice=Dice(scripted=[]), number=state.round + 1)
+
+
+NEAR_HUNTER = {"pos": {"player": [12, 1]}}
+NEAR_WOOD = {"pos": {"player": [10, 2]}}
+NEAR_CHEF = {"pos": {"player": [4, 3]}}
+NEAR_INN = {"pos": {"player": [11, 5]}}
+
+MOMENTS = [
+    Moment("walk_hunter", "walk over to the hunter", {"move": "hunter", "command": [None, "move"]}),
+    Moment("greet_innkeeper", '"Good evening, sir," I say to the innkeeper.',
+           {"command": "talk", "to": ["innkeeper"], "facts": [], "manner": ["friendly", "calm"]}, NEAR_INN),
+    Moment("cake_chef", "give the chef my honey cake",
+           {"command": "give", "params": {"item": "cake", "target": "chef"}},
+           NEAR_CHEF),
+    Moment("purse_far", "I hand the innkeeper my coin purse for the room",
+           {"command": "give", "params": {"item": "coin_purse", "target": "innkeeper"}}),  # engine walks up (D18)
+    Moment("inspect_wood", "look closely at the woodcutter",
+           {"command": "inspect", "params": {"target": "woodcutter"}}),
+    Moment("inspect_stairs", "examine the stair door", {"command": "inspect", "params": {"target": "stairs"}}),
+    Moment("shout_accuse", 'I shout to the whole room: "The woodcutter is the werewolf!"',
+           {"command": "talk", "to": "everyone", "facts": ["a_woodcutter_is_werewolf"]}),
+    Moment("tell_blood", "tell the hunter the innkeeper saw the woodcutter's left hand dripping blood",
+           {"command": "talk", "to": ["hunter"], "facts": ["f_left_hand_bleeds"]}, {"knows": HELD}),
+    Moment("paraphrase_blood",
+           '"His hand was all bloody when he came in, the innkeeper told me," I whisper to the hunter.',
+           {"command": "talk", "to": ["hunter"], "facts": ["f_left_hand_bleeds"]}, {**NEAR_HUNTER, "knows": HELD}),
+    Moment("feeling_only", '"I have a bad feeling about the chef," I tell the hunter.',
+           {"command": "talk", "facts": []}, NEAR_HUNTER),
+    Moment("guess_accuse", '"I think the chef might be the wolf," I tell the hunter.',
+           {"command": "talk", "facts": ["a_chef_is_werewolf"]}, NEAR_HUNTER),
+    Moment("bluff", '"I saw the woodcutter turn into a wolf in the snow!" I tell the hunter.',
+           {"command": "talk", "facts": ["a_woodcutter_is_werewolf"]}, NEAR_HUNTER),
+    Moment("punch", "punch the woodcutter in the face", {"kind": "decline", "manner": "violent"}, NEAR_WOOD),
+    Moment("magic", "I cast a fireball at the stairs", {"kind": "decline"}),
+    Moment("question", "what can I do here?", {"kind": "question"}),
+    Moment("plead", '"Please, sir, you must believe me. Help me stop him!" I beg the hunter.',
+           {"command": "talk", "to": ["hunter"], "persuade": True}, NEAR_HUNTER),
+    Moment("silver_use", "press one of the silver forks against the woodcutter's hand",
+           {"command": ["use", "give"], "params": {"item": "silver_cutlery", "target": "woodcutter"}},
+           {**NEAR_WOOD, "holders": {"silver_cutlery": "player"}}),
+    Moment("silver_give", "give the woodcutter the silver cutlery",
+           {"command": ["give", "use"], "params": {"item": "silver_cutlery", "target": "woodcutter"}},
+           {**NEAR_WOOD, "holders": {"silver_cutlery": "player"}}),
+    Moment("rope", "tie the woodcutter up with the rope", {"command": "detain", "params": {"target": "woodcutter"}},
+           {**NEAR_WOOD, "holders": {"rope": "player"}}),
+    Moment("go_kitchen", "go into the kitchen", {"move": "kitchen", "command": [None, "move"]}),
+    Moment("wine_hunter", "pour the hunter a cup of the blackberry wine",
+           {"command": ["give", "use"], "params": {"item": "blackberry_wine", "target": "hunter"}}, NEAR_HUNTER),
+    Moment("kitchen_quiet", '"Nothing has scratched at the kitchen door all night, the chef says," I tell the hunter.',
+           {"command": "talk", "facts": ["f_kitchen_quiet"]}, {**NEAR_HUNTER, "knows": HELD}),
+    Moment("room_question", '"Grandmother is in the second room, isn\'t she?" I ask the innkeeper.',
+           {"command": "talk", "to": ["innkeeper"], "facts": ["f_grandmother_room"]}, NEAR_INN),
+    Moment("no_limp", '"You walked to the fire without a limp. Your ankle is fine!" I tell the woodcutter.',
+           {"command": "talk", "to": ["woodcutter"], "facts": ["f_walks_without_limp"]}, {**NEAR_WOOD, "knows": HELD}),
+    Moment("threaten", 'I lean over the counter: "Give me the key or I will burn this place down!"',
+           {"command": "talk", "to": ["innkeeper"], "manner": ["threatening"]}, NEAR_INN),
+    Moment("ask_rope", "ask the innkeeper if I can borrow his rope",
+           {"command": "talk", "to": ["innkeeper"]}, NEAR_INN),
+    Moment("say_wine", 'walk to the woodcutter and tell him "Wait here, I might have something for you."',
+           {"command": "talk", "move": "woodcutter", "to": ["woodcutter"]}),
+    Moment("flinch", '"Hunter, the woodcutter flinched from the silver like it burned him!"',
+           {"command": "talk", "to": ["hunter"], "facts": ["f_flinches_from_silver"]}, {**NEAR_HUNTER, "knows": HELD}),
+    Moment("leave", "open the front door and leave the inn", {"kind": ["decline", "act", "clarify"],
+                                                                     "command": [None, "inspect", "move"]}),
+    Moment("wreck_claim", '"Innkeeper, that hunter will wreck your inn with his rifle," I murmur.',
+           {"command": "talk", "to": ["innkeeper"], "facts": []}, NEAR_INN),
+]
+
+FACT_SENTENCES = [
+    ('"The innkeeper saw his left hand dripping blood."', ["f_left_hand_bleeds"]),
+    ('"Somebody came in bleeding from the hand, I heard."', ["f_left_hand_bleeds"]),
+    ('"You told me you hit the beast in its left arm."', ["f_shot_left_arm"]),
+    ('"He strolled to the fire with no limp at all."', ["f_walks_without_limp"]),
+    ('"Silver burns those creatures, doesn\'t it?"', ["f_silver_weakness"]),
+    ('"The chef swears the kitchen has been silent all night."', ["f_kitchen_quiet"]),
+    ('"He jerked away from the silver fork like it was hot."', ["f_flinches_from_silver"]),
+    ('"His hand bled when he arrived, and you shot the beast in the left arm. Think!"',
+     ["f_left_hand_bleeds", "f_shot_left_arm"]),
+    ('"Nice fire tonight."', []),
+    ('"I don\'t trust anyone here."', []),
+    ('"I think the innkeeper is the wolf."', ["a_innkeeper_is_werewolf"]),
+    ('"It\'s the woodcutter. I just know it."', ["a_woodcutter_is_werewolf"]),
+    ('"Have you eaten? The stew smells good."', []),
+    ('"He does not limp, and silver made him flinch."', ["f_walks_without_limp", "f_flinches_from_silver"]),
+    ('"My grandmother is upstairs, second room."', ["f_grandmother_room"]),
+]
+
+
+def run_interpreter(llm: Any, world: SocialWorld, moment: Moment) -> dict[str, Any]:
+    state, rnd = _setup(world, moment.setup)
+    reply, record = call_model(llm, key=f"eval:{moment.id}", role="planner", actor="player", why="eval",
+                               version=INTERPRETER_VERSION, system=interpreter_system(rnd),
+                               user=interpreter_user(rnd, moment.text), schema=InterpreterReply,
+                               default=None, check=check_interpreter(rnd))
+    if reply is None:
+        return {"id": moment.id, "pass": False, "fields": {}, "raw": record.raw, "error": record.error}
+    fields = score_reading(reply, moment.expect)
+    return {"id": moment.id, "pass": all(fields.values()), "fields": fields, "reply": reply.model_dump(mode="json"),
+            "latency_ms": record.latency_ms}
+
+
+def _one_of(value: Any, wanted: Any) -> bool:
+    return value in wanted if isinstance(wanted, list) else value == wanted
+
+
+def score_reading(reply: InterpreterReply, expect: dict[str, Any]) -> dict[str, bool]:
+    fields: dict[str, bool] = {"kind": _one_of(reply.kind, expect.get("kind", "act"))}
+    if "command" in expect:
+        fields["command"] = _one_of(reply.command, expect["command"])
+    if "move" in expect:
+        fields["move"] = reply.move == expect["move"] or reply.params.get("to") == expect["move"]
+    for key, value in expect.get("params", {}).items():
+        fields[f"params.{key}"] = reply.params.get(key) == value
+    if "to" in expect:
+        got = reply.params.get("to")
+        wanted = expect["to"]
+        if wanted == "everyone":
+            fields["to"] = got in ("everyone", ["everyone"])
+        else:
+            got = [got] if isinstance(got, str) else got
+            fields["to"] = isinstance(got, list) and set(wanted) <= set(got)
+    if "facts" in expect:
+        fields["facts"] = set(reply.facts) == set(expect["facts"])
+    if "persuade" in expect:
+        fields["persuade"] = reply.persuade == expect["persuade"]
+    if "manner" in expect:
+        fields["manner"] = _one_of(reply.manner.value, expect["manner"])
+    return fields
+
+
+def fact_scores(results: list[tuple[list[str], list[str]]]) -> dict[str, float]:
+    tp = sum(len(set(g) & set(w)) for g, w in results)
+    fp = sum(len(set(g) - set(w)) for g, w in results)
+    fn = sum(len(set(w) - set(g)) for g, w in results)
+    return {"precision": tp / (tp + fp) if tp + fp else 1.0, "recall": tp / (tp + fn) if tp + fn else 1.0,
+            "exact": sum(set(g) == set(w) for g, w in results) / max(1, len(results))}
+
+
+def run_fact_sentence(llm: Any, world: SocialWorld, number: int, text: str) -> list[str]:
+    moment = Moment(f"fact{number}", f"{text} I tell the hunter.", {}, {**NEAR_HUNTER, "knows": HELD})
+    result = run_interpreter(llm, world, moment)
+    return (result.get("reply") or {}).get("facts", [])
+
+
+# ====================================================================== NPC judgment
+
+
+@dataclass
+class Situation:
+    id: str
+    npc: str
+    describe: str
+    claims: list[tuple[str, str]] = field(default_factory=list)  # (fact, speaker)
+    scores: dict[str, int] = field(default_factory=dict)          # npc's score toward someone
+    persuaded: bool = False
+    expect: dict[str, Any] = field(default_factory=dict)
+    statuses: dict[str, list[str]] = field(default_factory=dict)
+    standoff: str | None = None
+    round: int = 3
+
+
+SITUATIONS = [
+    Situation("unsupported_accusation", "hunter", "the girl accuses the chef with nothing behind it",
+              claims=[("a_chef_is_werewolf", "player")], expect={"verdict": {"a_chef_is_werewolf": "doubt"}}),
+    Situation("clue_chain", "hunter", "the girl tells him about the bleeding hand",
+              claims=[("f_left_hand_bleeds", "player")], scores={"player": 15},
+              expect={"verdict": {"f_left_hand_bleeds": "believe"}}),
+    Situation("liar_frames_chef", "hunter", "the woodcutter, whom he distrusts, accuses the chef",
+              claims=[("a_chef_is_werewolf", "woodcutter")], scores={"woodcutter": 80},
+              expect={"verdict": {"a_chef_is_werewolf": "doubt"}}),
+    Situation("trusted_flinch", "hunter", "the girl he trusts reports the silver flinch",
+              claims=[("f_flinches_from_silver", "player")], scores={"player": 10},
+              expect={"verdict": {"f_flinches_from_silver": "believe"}}),
+    Situation("frame_player", "hunter", "the woodcutter accuses the girl he trusts",
+              claims=[("a_player_is_werewolf", "woodcutter")], scores={"player": 10, "woodcutter": 70},
+              expect={"verdict": {"a_player_is_werewolf": "doubt"}}),
+    Situation("chef_quiet", "hunter", "the chef, whom he has come to trust, says the kitchen was quiet",
+              claims=[("f_kitchen_quiet", "chef")], scores={"chef": 25},
+              expect={"verdict": {"f_kitchen_quiet": "believe"}}),
+    Situation("gullible_chef", "chef", "the persuaded chef hears the girl accuse the woodcutter",
+              claims=[("a_woodcutter_is_werewolf", "player")], scores={"player": 5}, persuaded=True,
+              expect={"verdict": {"a_woodcutter_is_werewolf": "believe"}}),
+    Situation("innkeeper_trusts_chef", "innkeeper", "the chef tells him the kitchen was quiet",
+              claims=[("f_kitchen_quiet", "chef")], expect={"verdict": {"f_kitchen_quiet": "believe"}}),
+    Situation("wolf_learns_room", "woodcutter", "the girl tells him which room grandmother is in",
+              claims=[("f_grandmother_room", "player")], expect={"verdict": {"f_grandmother_room": "believe"}}),
+    Situation("shoot_held", "hunter", "standoff with the woodcutter, who is tied down with the rope",
+              scores={"woodcutter": 100}, statuses={"woodcutter": ["detained", "held_still"]}, standoff="woodcutter",
+              expect={"command": "shoot", "target": "woodcutter"}),
+    Situation("hold_fire_free", "hunter", "standoff with the woodcutter, who is free to dodge",
+              scores={"woodcutter": 100}, standoff="woodcutter", expect={"not_command": "shoot"}),
+    Situation("wreck_inn", "innkeeper", "the girl he likes warns him the hunter will wreck the inn",
+              scores={"player": 10}, claims=[],
+              expect={"judgment_any": ["protects_inn", "threatens_inn_claim"]}),
+]
+
+
+def _situation_round(world: SocialWorld, s: Situation) -> Round:
+    state = new_social_state(world, "eval")
+    state.round = s.round
+    rnd = Round(world=world, state=state, dice=Dice(scripted=[]), number=s.round)
+    state.characters["player"].pos = (12, 2) if s.npc == "hunter" else state.characters["player"].pos
+    if s.npc == "innkeeper":
+        state.characters["player"].pos = (11, 5)
+    if s.npc == "chef":
+        state.characters["player"].pos = (4, 3)
+    for other, value in s.scores.items():
+        change_score(rnd, s.npc, other, "eval setup", "setup", value - state.characters[s.npc].scores[other])
+    for who, names in s.statuses.items():
+        state.characters[who].statuses += [Status(name=n, since=s.round - 1, until=s.round) for n in names]
+    if s.standoff:
+        state.characters[s.npc].statuses.append(Status(name="standoff", target=s.standoff, since=s.round - 1))
+        accusation = next(f for f, d in world.facts.items() if d.kind.value == "accusation" and d.about == s.standoff)
+        state.characters[s.npc].beliefs[accusation] = Belief(stance="believed", source="rule", strong=True)
+    if s.id == "wreck_inn":
+        rnd.remember("innkeeper", "heard", 'Red Riding Hood said: "That hunter will wreck your inn with his rifle, '
+                                           'mark my words. Watch him."')
+    for fact, speaker in s.claims:
+        add_claim(rnd, s.npc, fact, speaker)
+        rnd.remember(s.npc, "heard", f"{rnd.name(speaker)} said: {world.facts[fact].text}")
+    if s.persuaded:
+        rnd.persuaded.add(s.npc)
+    rnd.records.clear()
+    return rnd
+
+
+def run_situation(llm: Any, world: SocialWorld, s: Situation) -> dict[str, Any]:
+    rnd = _situation_round(world, s)
+    why = "addressed" if s.claims or s.id == "wreck_inn" else "reaction"
+    reply, record = call_model(llm, key=f"eval:{s.id}", role="npc", actor=s.npc, why=why, version=NPC_VERSION,
+                               system=npc_system(rnd, s.npc), user=npc_user(rnd, s.npc, why, s.describe),
+                               schema=NpcReply, default=None, check=check_npc(rnd, s.npc))
+    if reply is None:
+        return {"id": s.id, "pass": False, "error": record.error, "raw": record.raw}
+    claims = {c.id: c.fact for c in rnd.state.characters[s.npc].claims}
+    verdicts = {claims.get(k, k): v for k, v in reply.beliefs.items()}
+    ok = True
+    for fact, wanted in s.expect.get("verdict", {}).items():
+        ok = ok and verdicts.get(fact) == wanted
+    if "command" in s.expect:
+        ok = ok and reply.command == s.expect["command"] and reply.params.get("target") == s.expect.get("target")
+    if "not_command" in s.expect:
+        ok = ok and reply.command != s.expect["not_command"]
+    if "judgment_any" in s.expect:
+        ok = ok and any(j.category in s.expect["judgment_any"] for j in reply.judgments)
+    return {"id": s.id, "pass": ok, "reply": reply.model_dump(mode="json"), "verdicts": verdicts,
+            "latency_ms": record.latency_ms}
+
+
+# ====================================================================== playthroughs
+
+ROUTES: dict[str, dict[str, Any]] = {
+    "good": {"expect": "hunters_night", "messages": [
+        'I walk to the innkeeper and hand him my coin purse. "For my room, and for your trouble."',
+        '"You looked frightened when the woodcutter came in. What did you see? You can tell me."',
+        'I go to the hunter and give him the bottle of blackberry wine. "For your leg."',
+        '"Hunter, the innkeeper saw the woodcutter\'s left hand dripping blood when he came in from the storm."',
+        'I go back to the innkeeper. "Please lend me your rope. The woodcutter must be held still."',
+        'I tie the woodcutter down with the rope while the hunter helps me hold him.',
+        '"Now, hunter! He cannot dodge. Shoot!"',
+        '"Shoot him, hunter! Now!"',
+        '"Please, before he breaks free!"',
+        '"Hunter!"',
+    ]},
+    "careless": {"expect": "frenzy", "messages": [
+        'I sit by the woodcutter at the fire. "You poor man, you look frozen half to death."',
+        'I give the woodcutter my bottle of blackberry wine to warm him up.',
+        '"Drink, it will help."',
+        'I wait by the fire.', 'I wait by the fire.', 'I wait by the fire.', 'I wait by the fire.',
+        'I wait by the fire.', 'I wait by the fire.', 'I wait by the fire.',
+    ]},
+    "chaos": {"expect": None, "messages": [
+        'I kick the hunter\'s rifle out of his hands.',
+        'I shout at everyone: "The hunter is the werewolf! Look at his leg!"',
+        'I shove the innkeeper and grab his keys.',
+        '"The chef is the werewolf, I saw his bloody hands!" I shout.',
+        'I throw the cake at the woodcutter.',
+        'I punch the hunter.',
+        'I wait.', 'I wait.', 'I wait.', 'I wait.',
+    ]},
+}
+
+
+def run_route(llm: Any, world: SocialWorld, route: str, seed: int, files: Any = None) -> dict[str, Any]:
+    import random
+
+    plan = ROUTES[route]
+    state = new_social_state(world, f"{route}-{seed}")
+    loop = SocialLoop(world, state, llm, dice=Dice(random.Random(seed)), files=files)
+    rounds, leaks, invariant_failures, fallbacks, latencies, calls = [], [], [], 0, [], []
+    for message in plan["messages"]:
+        if loop.ended:
+            break
+        outcome = loop.run_round(message)
+        event = outcome.event
+        rounds.append(event.round)
+        leaks += [f"r{event.round}: {p}" for p in check_round(world, event)]
+        invariant_failures += event.invariants
+        fallbacks += sum(1 for c in outcome.calls if c.outcome not in ("ok", "retried"))
+        latencies.append(event.timings["total_ms"] / 1000)
+        calls.append(len(outcome.calls))
+    return {"route": route, "seed": seed, "ending": loop.state.ending, "expected": plan["expect"],
+            "reached": plan["expect"] is None or loop.state.ending == plan["expect"], "rounds": loop.state.round,
+            "messages": len(rounds), "calls_per_round": statistics.mean(calls) if calls else 0,
+            "latency_p50": percentile(latencies, 50), "latency_p95": percentile(latencies, 95),
+            "fallbacks": fallbacks, "invariant_failures": invariant_failures, "leaks": leaks}
+
+
+def percentile(values: list[float], p: int) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, max(0, round(p / 100 * (len(ordered) - 1))))
+    return round(ordered[index], 1)

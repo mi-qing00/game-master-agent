@@ -4,7 +4,7 @@ import pytest
 
 from gm import commands
 from gm.models.social import Manner, SocialWorld
-from gm.primitives import Ctx, EFFECTS, REQUIREMENTS, first_failure, run_effects
+from gm.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
 from gm.social import (
     add_claim,
     believe,
@@ -601,3 +601,86 @@ def test_new_state_is_built_from_data_only():
     state = new_social_state(world, "x")
     assert state.holders["silver_bullet"] == "hunter" and state.fixtures["stairs"] == "locked"
     assert believes(state, "chef", "f_kitchen_quiet")
+
+
+# ====================================================================== D19: guarded facts stay out of words
+
+
+def _hunter_with_innkeeper():
+    from gm.models.social import Conversation
+
+    world, state = fresh()
+    state.conversations.append(Conversation(id="t9", area="hall", participants=["hunter", "innkeeper", "player"],
+                                            last_spoken=1))
+    return world, state
+
+
+def test_guarded_fact_is_kept_when_someone_in_the_conversation_is_not_trusted():
+    from gm.social_prompts import kept_facts, npc_user
+
+    world, state = _hunter_with_innkeeper()
+    rnd = make_round(world, state)
+    assert "f_wine_frenzy" in kept_facts(rnd, "hunter")
+    briefing = npc_user(rnd, "hunter", "addressed", "test")
+    shareable = briefing.split("FACTS YOU CAN SHARE: ")[1].split("\n")[0]
+    assert "f_wine_frenzy" not in shareable and "KEEP TO YOURSELF" in briefing
+
+
+def test_npc_reply_saying_a_kept_fact_is_sent_back_to_rewrite():
+    from gm.models.social_protocol import NpcReply
+    from gm.social_prompts import check_npc
+
+    world, state = _hunter_with_innkeeper()
+    rnd = make_round(world, state)
+    problem = check_npc(rnd, "hunter")(NpcReply(words="Wine drives it mad.", facts=["f_wine_frenzy"]))
+    assert problem and "keep to yourself" in problem
+
+
+def test_persuasion_opens_a_guarded_fact_only_to_the_persuader():
+    from gm.conversations import guarded
+    from gm.social_prompts import guarded_view
+
+    world, state = fresh()
+    rnd = make_round(world, state)
+    rnd.persuaded_by["hunter"] = {"woodcutter"}
+    assert guarded(rnd, "hunter", "f_wine_frenzy", ["player"])
+    assert not guarded(rnd, "hunter", "f_wine_frenzy", ["woodcutter"])
+    assert "player" not in guarded_view(rnd, "hunter")["f_wine_frenzy"]
+
+
+def test_guarded_fact_said_to_a_trusted_person_reaches_the_facts_even_with_others_listening():
+    """Brief: shares "only when cooperative toward the asker". Others in the conversation overhear."""
+    from gm.conversations import guarded
+
+    world, state = _hunter_with_innkeeper()
+    state.characters["hunter"].scores["player"] = 25  # cooperative
+    rnd = make_round(world, state)
+    assert not guarded(rnd, "hunter", "f_wine_frenzy", ["player"])
+    assert guarded(rnd, "hunter", "f_wine_frenzy", ["player", "innkeeper"])
+
+
+def test_people_view_tells_detained_from_held_still():
+    from gm.models.social import Status
+    from gm.social_prompts import _people
+
+    world, state = fresh()
+    state.characters["woodcutter"].statuses.append(Status(name="detained", since=1, until=2))
+    rnd = make_round(world, state)
+    row = next(r for r in _people(rnd, "hunter") if r["id"] == "woodcutter")
+    assert "dodge" in row["status"][0] and "cannot dodge" not in row["status"][0]
+    state.characters["woodcutter"].statuses.append(Status(name="held_still", since=1, until=2))
+    row = next(r for r in _people(rnd, "hunter") if r["id"] == "woodcutter")
+    assert row["status"] == ["held still (tied down: cannot dodge)"]
+
+
+def test_a_shouted_persuasion_does_not_open_guarded_facts():
+    world, state = fresh()
+    rnd = make_round(world, state, rolls=[20, 20, 20, 20])
+    for who, pos in (("woodcutter", (8, 3)), ("hunter", (9, 3))):
+        place(state, who, pos)
+    from gm.conversations import speak
+    from gm.primitives import Ctx
+
+    speak(Ctx(rnd=rnd, actor="woodcutter", params={"to": "everyone", "words": "My ankle..."},
+              facts=["l_sprained_ankle"], persuade=True))
+    assert "hunter" in rnd.persuaded and "woodcutter" not in rnd.persuaded_by.get("hunter", set())

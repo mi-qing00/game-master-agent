@@ -101,6 +101,9 @@ class FactDef(StrictModel):
     exposed_by: list[str] = Field(
         default_factory=list, description="Lies: exposed when the witness believes ALL of these (D4).")
     supported_by: list[str] = Field(default_factory=list, description="Accusations: facts that back them.")
+    leak_words: list[list[str]] = Field(
+        default_factory=list,
+        description="For the leak check: a sentence holding every word of one group states this fact.")
 
 
 class CommandDef(StrictModel):

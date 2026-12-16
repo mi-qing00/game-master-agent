@@ -11,6 +11,10 @@ propose anything but can only change the game through legal actions.
 > LLM agent loop (Zhipu `glm-5.3-flash`), the terminal game with a live system log, 164 tests and a
 > planner evaluation (69/69). The project document is `docs/project_document.pdf`, the slides are
 > `presentation/game_master_agent.pptx`, and a recorded run is in `docs/sample_run/`.
+>
+> v6 (branch `blood-moon`): a second world, the Blood Moon Inn, on a social engine with commands as data,
+> suspicion scores shown as labels, conversations, persuasion rolls, parallel NPC turns, a harness with
+> retries and replay, and evals. See [Blood Moon Inn](#blood-moon-inn-v6-branch-blood-moon).
 
 ## The game
 
@@ -122,6 +126,95 @@ python scripts/show_log.py --event 3    # print turn 3
 python scripts/show_log.py              # rebuild saves/demo/transcript.md from events.jsonl
 ```
 
+## Blood Moon Inn (v6, branch `blood-moon`)
+
+A second world on a new social engine. You are Little Red Riding Hood, snowed in at an inn with a hunter, an
+innkeeper, a chef and a woodcutter. One of them is a werewolf. Find it, win the others to your side, and see
+it put down before the blood moon peaks (10 rounds). The brief is `docs/briefs/blood-moon.md`; every decision
+it did not settle is logged, with the player scenarios behind it, in `docs/briefs/blood-moon-decisions.md`.
+
+```bash
+python cli.py --world blood_moon --session inn --new   # start
+python cli.py --world blood_moon --session inn         # resume
+```
+
+One message is one round. Type what you do and say, as in the goblin game. `/state` shows how each person
+seems toward you (a word, never a number) and what you hold. Notices (») report what the engine decided:
+items changing hands, persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals, the
+ending. Everything is saved under `saves/<session>/` as it happens: `transcript.md`, `live.jsonl`,
+`events.jsonl`, `state.json`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`.
+
+### One round
+
+```text
+player message
+   │
+   ▼
+interpreter (1 call) ── act / question / clarify / decline: one move + one command, facts, persuade, manner
+   │
+   ▼
+engine: move, then command ── requirements checked, effects applied, verdict logged
+   │   perception: who saw it ── appraisals (event, manner) move suspicion scores ── labels
+   │   talk: claims to each listener, persuasion roll per NPC listener
+   │   queue: addressed > reaction > schedule > aim, one turn per NPC per round
+   ▼
+NPC waves (parallel calls, budget 4 per round)
+   │   each NPC sees only what it knows: labels, facts it holds, claims to judge, what it perceived
+   │   reply: move, command, words, facts, beliefs (verdict per claim), judgments
+   │   code checks the reply (menu, facts it may share, every claim judged) ── retry once ── safe default
+   │   engine applies replies in queue order; new reactions form the next wave
+   ▼
+witness call (others' judgments), schedules, round-end rules, endings
+   │
+   ▼
+invariants checked ── narrator (1 call, sees only what the player perceived) ── saved and logged
+```
+
+Rules, commands, characters, facts and endings are data in `data/blood_moon.json`, checked against
+`schemas/social_world.schema.json`. The goblin world's actions are also declared as commands in
+`data/world.json` and play exactly as before.
+
+### Tests, replay and evals
+
+```bash
+python -m pytest -q                                   # no API key, about 1 second
+python scripts/replay_inn.py docs/sample_run_inn      # replays a recorded session from its logged replies and dice
+python scripts/eval_inn.py --runs 3 --route-runs 2    # real model; about 25 minutes; writes saves/evals/inn_<stamp>.md/.json
+python scripts/eval_inn.py --only interpreter --runs 1   # one part, quickly
+```
+
+`eval_inn.py` has four parts and prints a one-line summary:
+
+| Part | What it measures |
+| --- | --- |
+| interpreter | 30 player moments: command, params, facts, persuade, manner, shouts |
+| facts | 15 sentences: which held facts the player's words convey (precision and recall) |
+| judgment | 12 NPC situations: verdicts on claims and judgment categories |
+| playthroughs | 3 scripted routes (good -> hunters_night, careless -> frenzy, chaos) with endings, latency, fallbacks, invariants and leaks |
+
+Expected results (2026-12-16, `glm-5.3-flash`, `--runs 3 --route-runs 2`):
+
+```text
+interpreter 84/90, facts P 1.00 R 1.00, judgment 36/36, leaks 2, playthroughs: good 1/2 hunters_night; careless 2/2 frenzy; chaos [None, None], p95 24.8 s
+```
+
+- Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
+  to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
+- The interpreter's misses mostly leave out a fact carried by the player's own words.
+- The scripted good route reaches hunters_night about half the time: its messages are fixed, so it cannot
+  answer an NPC that goes its own way. A player reading the story can; see `docs/sample_run_inn/`.
+- The 2 leaks flagged in chaos runs are an NPC repeating something it heard but doubts; the check counts
+  them conservatively.
+
+### Inn tests
+
+| Test file | What it proves |
+| --- | --- |
+| `test_social_engine.py` | Every requirement and effect primitive, scores and labels, detectors, accusations, evidence strength, the one-werewolf choice, standoff, persuasion, conversations, guarded facts, queue order, invariants |
+| `test_social_loop.py` | The round loop with a scripted model: waves and budget, schedules and aims, retries and safe defaults, timeouts, every ending reached by a scripted run, replay and tamper detection |
+| `test_goblin_commands.py` | The goblin world through its data-declared commands |
+
+
 ## How the agent works
 
 Three model roles share one model (`glm-5.3-flash`) but never one context. The engine sits in the
@@ -205,7 +298,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `164 passed`.
+Takes about 2 seconds and needs no API key. Expected result: `323 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |

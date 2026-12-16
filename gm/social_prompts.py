@@ -44,13 +44,26 @@ def _people(rnd: Round, viewer: str) -> list[dict[str, Any]]:
         if not me.alive:
             row["dead"] = True
         if row["room"] == mine:
+            card = world.characters[name].card
+            row["looks"] = card.appearance if card else world.characters[name].inspect
             visible = [i for i, h in state.holders.items() if h == name and world.items[i].visible]
             row["holding"] = visible
-            shown = [s.name + (f" at {s.target}" if s.target else "") for s in me.statuses if s.name != "held_still"]
+            names = {s.name for s in me.statuses}
+            shown = [STATUS_WORDS.get(s.name, s.name.replace("_", " ")) + (f" at {s.target}" if s.target else "")
+                     for s in me.statuses if not (s.name == "detained" and "held_still" in names)]
             if shown:
                 row["status"] = shown
         rows.append(row)
     return rows
+
+
+# How a status reads to a model: being made to stay put is not the same as being unable to dodge (D19).
+STATUS_WORDS = {
+    "detained": "detained (cannot move away, but still quick enough to dodge)",
+    "held_still": "held still (tied down: cannot dodge)",
+    "climbing": "climbing the stairs (slowed: cannot dodge)",
+    "standoff": "rifle raised",
+}
 
 
 def _held(rnd: Round, who: str) -> list[str]:
@@ -67,6 +80,44 @@ def facts_held(rnd: Round, who: str) -> list[dict[str, str]]:
                   "rule": "you worked it out"}.get(belief.source, f"told by {rnd.name(belief.source)}")
         rows.append({"id": fact, "text": world.facts[fact].text, "source": source})
     return rows
+
+
+def _present(rnd: Round, npc: str) -> list[str]:
+    state = rnd.state
+    here = area_of(rnd.world, state, npc)
+    return [c for c, st in state.characters.items() if c != npc and st.alive and area_of(rnd.world, state, c) == here]
+
+
+def guarded_view(rnd: Round, npc: str) -> dict[str, list[str]]:
+    """For each guarded fact the NPC holds: the people here it would tell (D19).
+
+    Saying a guarded fact in words while the engine drops it from the facts list would still leak it to the
+    player, so the NPC is shown whom it may tell, and a reply that tells anyone else is sent back."""
+    from gm.conversations import may_tell
+
+    present = _present(rnd, npc)
+    guards = rnd.world.characters[npc].guarded
+    return {f["id"]: may_tell(rnd, npc, f["id"], present) for f in facts_held(rnd, npc) if f["id"] in guards}
+
+
+def kept_facts(rnd: Round, npc: str) -> list[str]:
+    """Guarded facts the NPC can tell nobody here right now."""
+    return [f for f, people in guarded_view(rnd, npc).items() if not people]
+
+
+def told_by_reply(rnd: Round, npc: str, reply, addressed_by: str | None) -> list[str]:
+    """Whom the reply's words would tell, the way the engine will apply them."""
+    from gm.conversations import is_shout
+    from gm.social_engine import default_audience
+
+    present = _present(rnd, npc)
+    if reply.command not in (None, "talk") or not (reply.words or reply.command == "talk"):
+        return []
+    to = reply.params.get("to") or default_audience(rnd, npc, addressed_by)
+    if is_shout(to):
+        return present
+    named = [t for t in (to if isinstance(to, list) else [to]) if t in present]
+    return named or present
 
 
 def accusations(world: SocialWorld) -> list[dict[str, str]]:
@@ -118,12 +169,14 @@ How to read a message:
 3. facts: list the ids from FACTS YOU HOLD that her words convey, paraphrase included; several are fine.
    Accusations are always available: "I think the woodcutter is the wolf" carries a_woodcutter_is_werewolf,
    even as a guess. If her words convey nothing on those lists (a feeling, a bluff, a question), facts is [].
-   Never list a fact she does not hold.
+   Reporting what she saw or was told counts: "he flinched from the silver" carries the flinch fact, "the
+   innkeeper says his hand was bloody" carries the bleeding-hand fact. Never list a fact she does not hold.
 4. persuade: true when she is trying to convince someone or get them to act.
 5. manner: the objective tone of the message, not a verdict on it.
 6. A question for the game master (what can I do? who is here?) is kind "question" with no command.
    Clarify only when two clearly different actions fit. Decline what no command can do (magic, leaving the
-   inn, attacking: she is unarmed); a violent attempt is still declined, with manner "violent".
+   inn, attacking: she is unarmed); a violent attempt is still declined, with manner "violent". Words
+   clearly said to a person are talk even when they leave something vague ("help me stop him!").
 7. Use ids exactly as in HANDLES. Never invent a name, item or fact."""
 
 
@@ -233,7 +286,10 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
         if npc in rnd.persuaded:
             row["note"] = "These words sound very believable to you."
         claims.append(row)
-    shareable = [f["id"] for f in beliefs] + [a["id"] for a in accusations(world)]
+    guards = guarded_view(rnd, npc)
+    kept = [f for f, people in guards.items() if not people]
+    careful = {f: people for f, people in guards.items() if people}
+    shareable = [f["id"] for f in beliefs if f["id"] not in kept] + [a["id"] for a in accusations(world)]
     conversation = next((c.participants for c in state.conversations if npc in c.participants), [])
     clock = world.clock[rnd.number - 1] if 0 < rnd.number <= len(world.clock) else ""
     parts = [
@@ -246,28 +302,64 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
         "YOUR ATTITUDES: " + json.dumps(attitudes),
         "WHAT YOU KNOW: " + json.dumps(beliefs + told),
         *([f"YOU DOUBT: {json.dumps(doubted)}"] if doubted else []),
-        "CLAIMS TO JUDGE: " + (json.dumps(claims) if claims else "(none)"),
+        "CLAIMS TO JUDGE (give each id a verdict in beliefs): " + (json.dumps(claims) if claims else "(none)"),
+        *standoff_lines(rnd, npc),
         "THIS ROUND YOU PERCEIVED: " + json.dumps(rnd.perceived.get(npc, [])),
         "RECENT MEMORY: " + json.dumps([m.text for m in me.memory[-8:]]),
         "IN CONVERSATION WITH: " + json.dumps([c for c in conversation if c != npc]),
         "FACTS YOU CAN SHARE: " + json.dumps(shareable),
+        *([f"FACTS YOU KEEP TO YOURSELF FOR NOW (do not say or hint at them): {json.dumps(kept)}"] if kept else []),
+        *(["GUARDED FACTS (say each only to these people, naming only them in \"to\"; never to anyone else): "
+           + json.dumps(careful)] if careful else []),
         "HANDLES: " + json.dumps(_handles(rnd)),
     ]
     return "\n".join(parts)
 
 
-def check_npc(rnd: Round, npc: str):
+def standoff_lines(rnd: Round, npc: str) -> list[str]:
+    """What the engine allows right now, as words: whom the NPC holds at gunpoint, and if shoot is legal."""
+    from gm.commands import check
+
+    lines = []
+    for status in rnd.state.characters[npc].statuses:
+        if status.name != "standoff" or status.target is None:
+            continue
+        ready = check(rnd, npc, "shoot", {"target": status.target}).ok if "shoot" in menu(rnd, npc) else False
+        target = rnd.state.characters[status.target]
+        held = [s.name.replace("_", " ") for s in target.statuses if s.name in ("held_still", "climbing")]
+        lines.append(f"YOUR RIFLE IS RAISED AT {rnd.name(status.target)}: "
+                     + ("shoot is possible now. " if ready else "you cannot shoot yet. ")
+                     + (f"They are {' and '.join(held)}." if held else "They are free to dodge."))
+    return lines
+
+
+def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
+    from gm.conversations import guarded
+
     world = rnd.world
     verbs = set(menu(rnd, npc))
-    shareable = {f["id"] for f in facts_held(rnd, npc)} | {a["id"] for a in accusations(world)}
+    guards = guarded_view(rnd, npc)
+    kept = {f for f, people in guards.items() if not people}
+    shareable = {f["id"] for f in facts_held(rnd, npc)} - kept | {a["id"] for a in accusations(world)}
     categories = set(judgment_categories(world, npc))
 
     def check(reply) -> str | None:
         if reply.command is not None and reply.command not in verbs:
             return f"command {reply.command!r} is not one of yours ({sorted(verbs)})"
         bad = [f for f in reply.facts if f not in shareable]
+        if set(bad) & kept:
+            return (f"facts {sorted(set(bad) & kept)} are ones you keep to yourself for now: rewrite your words "
+                    "without saying or hinting at them")
         if bad:
             return f"facts {bad} are not in FACTS YOU CAN SHARE"
+        told = told_by_reply(rnd, npc, reply, addressed_by)
+        overheard = [f for f in reply.facts if f in guards and guarded(rnd, npc, f, told)]
+        if overheard:
+            return (f"facts {overheard} are guarded: say them only to {[guards[f] for f in overheard]}, naming only "
+                    "them in params.to with command talk, or rewrite your words without saying or hinting at them")
+        unjudged = [c.id for c in pending_claims(rnd.state, npc) if c.id not in reply.beliefs]
+        if unjudged:
+            return f"beliefs must give a verdict (believe or doubt) for every claim; missing {unjudged}"
         bad_j = [j.category for j in reply.judgments if j.category not in categories]
         if bad_j:
             return f"judgments {bad_j} are not yours ({sorted(categories) or 'none'})"
