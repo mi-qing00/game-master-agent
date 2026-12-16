@@ -69,6 +69,7 @@ class Round:
     choices: list[tuple[str, str, str]] = field(default_factory=list)  # (npc, kept, new) to ask
     witnesses: dict[str, list[str]] = field(default_factory=dict)      # npc -> actions needing judgment
     rolls: list[int] = field(default_factory=list)
+    rolled: dict[tuple[str, str], bool] = field(default_factory=dict)  # (speaker, listener) -> landed
     sink: Callable[[dict[str, Any]], None] | None = None
 
     def log(self, kind: str, **data: Any) -> None:
@@ -449,12 +450,21 @@ def persuasion_roll(rnd: Round, speaker: str, listener: str, asked: bool = True)
     `asked`: the speaker named this listener. Only then can a landed persuasion open the listener's guarded
     facts to the speaker (D19); a shout that lands still makes its claims sound believable."""
     world = rnd.world
+    if (speaker, listener) in rnd.rolled:
+        # Review T1: one roll per speaker and listener per round. Several lines to the same person in one
+        # message do not buy more tries; later lines reuse the first result.
+        success = rnd.rolled[(speaker, listener)]
+        rnd.log("persuasion", speaker=speaker, listener=listener, already_rolled=True, success=success)
+        if success and asked:
+            rnd.persuaded_by.setdefault(listener, set()).add(speaker)
+        return success
     attitude = label(world, rnd.state, listener, speaker) if listener != world.player_id else "trustful"
     dc = world.rules.persuasion_dc.get(attitude, max(world.rules.persuasion_dc.values()))
     roll = rnd.dice.roll(world.rules.persuasion_die)
     rnd.rolls.append(roll)
     bonus = world.characters[speaker].charisma
     success = roll + bonus >= dc
+    rnd.rolled[(speaker, listener)] = success
     rnd.log("persuasion", speaker=speaker, listener=listener, roll=roll, bonus=bonus, dc=dc, attitude=attitude,
             success=success)
     if speaker == world.player_id:

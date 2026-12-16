@@ -113,6 +113,22 @@ Each turn takes about 5 to 10 seconds, depending on the model's response time. `
 character card. To follow the log from a second terminal: `python scripts/tail_live.py`. Quit with `/quit` or Ctrl+C;
 every action is already saved. Running `python cli.py` again resumes from `saves/demo/state.json`.
 
+### Terminal style
+
+Both games print through `gm/core/terminal.py`, one style per role:
+
+| Role | Looks like | Used for |
+| --- | --- | --- |
+| header | bold `── text ──` | intro, round headers, endings |
+| story | plain, wrapped | narration, the scene |
+| speech | **Name (to you):** "words" | dialogue, word for word |
+| game master | yellow `(Game master) ...` | clarifying questions, declines, a failed model call |
+| notice | magenta `  » text` | rolls, items changing hands, refusals |
+| log | dim | the live system log; refusals and errors in red |
+
+Text wraps at word boundaries to the terminal width (at most 88 columns). Every role has a text marker, so
+nothing depends on color; set `NO_COLOR=1` to turn color off.
+
 ### Reading the transcript
 
 Every turn is also written to `saves/demo/transcript.md`: the observation the model was given, each
@@ -142,7 +158,11 @@ One message is one round. Type what you do and say, as in the goblin game; you m
 and act while you speak ("I give the innkeeper my purse. 'For my room.'"). The game opens with the room and
 the people in sight. `/look` shows the room again; `/state` shows who you are, round and moon, your charisma,
 what you carry, your current objective, how each person seems toward you (a word, never a number) and your
-last notes. Dialogue is printed word for word after the narration. Notices (») report what the engine decided:
+last notes; `/help` explains how to play. Any line starting with `/` is a command and never costs a round,
+nor does a question for the game master or a message it has to ask about. Resuming a save shows the moon, the
+last round's story and your objective. Each round prints the live log first (hide it with `--quiet`), then a
+header with the moon (`── Round 4 of 10 · ... ──`), the narration, the dialogue word for word (your own lines
+too, as the game understood them), and then the notices. Notices (») report what the engine decided:
 items changing hands, persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals, the
 ending. Everything is saved under `saves/<session>/` as it happens: `transcript.md`, `live.jsonl`,
 `events.jsonl`, `state.json`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`.
@@ -206,6 +226,10 @@ interpreter 84/90, facts P 1.00 R 1.00, judgment 36/36, leaks 2, playthroughs: g
 After the scenario-1 changes (quoted facts, speech lines), `--only interpreter facts judgment --runs 2`:
 `interpreter 60/60, facts P 1.00 R 1.00` and `judgment 24/24`. Playthroughs not re-run yet.
 
+After the review fixes (a tone per line, interpreter-8.0, four new moments), `--only interpreter facts --runs 2`:
+`interpreter 67/68, facts P 0.97 R 1.00`. The miss: once in two runs the model gave a harmless deed beside a
+threat the threat's tone as well (`threat_and_inspect`); the line itself was read right.
+
 - Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
   to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
 - The interpreter's misses mostly leave out a fact carried by the player's own words.
@@ -222,6 +246,7 @@ After the scenario-1 changes (quoted facts, speech lines), `--only interpreter f
 | `test_social_scene1.py` | Scenario 1 from play and the review after it: speech lines to several people and beside a deed, only the addressed persuaded, quoted facts, dialogue printed verbatim, quieter logs, the opening scene, /state and objectives |
 | `test_social_loop.py` | The round loop with a scripted model: waves and budget, schedules and aims, retries and safe defaults, timeouts, every ending reached by a scripted run, replay and tamper detection |
 | `test_goblin_commands.py` | The goblin world through its data-declared commands |
+| `test_review_fixes.py` | The eng and design reviews of 48f0f1f: one persuasion roll per listener per round, a tone per spoken line, walking with command move, addressing, `people_in`, saves, slash commands, wrapping and NO_COLOR, round header, resume recap |
 | `test_layers.py` | Package boundaries: `core` imports neither engine, and the engines never import each other |
 
 
@@ -308,7 +333,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `422 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `458 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |
@@ -366,6 +391,7 @@ gm/core/               shared by both engines
   config.py            settings from .env (API key, endpoint, model)
   llm.py               the model client (one call in, one timed reply out); no prompts
   harness.py           a model call with timeout, one retry with the problem, then a safe default
+  terminal.py          how both games print: one style per role, wrapping, NO_COLOR, slash commands
   dice.py              seeded dice
   grid.py              walkable tiles, shortest paths, adjacency
   live.py              the live system log (live.jsonl and the terminal view)
@@ -405,7 +431,7 @@ gm/social/             the Blood Moon Inn: commands as data, scores and beliefs,
     interpreter.py     the player's message -> spoken lines and at most one deed
     npc.py             one NPC's turn; the witness and one-werewolf choice calls
     narrator.py        the narration, and the dialogue printed word for word after it
-  screens.py           the scene after the intro and on /look, and the /state card (no model call)
+  screens.py           the scene, /state card, /help, round header and resume recap (no model call)
   storage.py           load a social world, open or create a save, read its events
   grid.py              rooms, sight and distance on the inn map
   leaks.py             the leak check: did a reply give away a secret

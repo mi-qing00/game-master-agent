@@ -8,7 +8,7 @@ Watchful characters outside see that it happens, never what is said.
 from typing import TYPE_CHECKING
 
 from gm.models.social import Conversation, FactKind
-from gm.social.grid import area_of
+from gm.social.grid import area_of, people_in
 from gm.social.leaks import mentions
 from gm.social.round import Round, add_claim, believes, label, persuasion_roll
 
@@ -83,13 +83,22 @@ def speak(ctx: "Ctx") -> None:
     rnd, world, state = ctx.rnd, ctx.rnd.world, ctx.rnd.state
     actor = ctx.actor
     here = area_of(world, state, actor) or ""
-    present = [c for c, s in state.characters.items() if c != actor and s.alive and area_of(world, state, c) == here]
+    present = people_in(world, state, here, exclude=actor)
     to = ctx.params.get("to")
     shout = is_shout(to)
-    named = present if shout else [t for t in (to if isinstance(to, list) else [to]) if t in present]
+    asked = [t for t in (to if isinstance(to, list) else [to]) if t]
+    named = present if shout else [t for t in asked if t in present]
     conversation = join(rnd, here, actor, named)
     listeners = [p for p in conversation.participants if p != actor and p in present]
-    told = listeners if shout or not named else [n for n in named if n in listeners] or listeners
+    # Review T4: naming only oneself (or no one present) addresses nobody: the conversation still hears the
+    # words, but no one is persuaded or asked to answer. An empty `to` never reaches here: the player's and
+    # NPCs' empty audiences become their conversation first (engine.default_audience).
+    if shout or not asked:
+        told = listeners
+    else:
+        told = [n for n in named if n in listeners]
+        if not named:
+            rnd.log("addressed_absent", speaker=actor, to=asked)
     words = ctx.params.get("words") or ""
     listed = list(ctx.facts)  # already checked against the words where model replies enter (D23)
     # Words that state a guarded fact count as saying it, listed or not (review T2).

@@ -50,12 +50,14 @@ def fact_ids(facts: list[SaidFact]) -> list[str]:
 
 class SpokenLine(ReplyModel):
     """Something the player says aloud to someone (D21, D28). A message may hold several, to different people,
-    alongside any deed."""
+    alongside any deed. Each line has its own tone (D30): a threat beside a harmless deed is still a threat."""
 
-    to: list[str] | str = Field(description="Character ids, or \"everyone\".")
+    to: list[str] | str = Field(default_factory=list, description=(
+        "Character ids, or \"everyone\". Empty: whoever she is talking with."))
     words: str
     facts: list[SaidFact] = Field(default_factory=list)
     persuade: bool = False
+    manner: Manner | None = Field(default=None, description="The tone of this line; null: the message's manner.")
 
 
 class InterpreterReply(ReplyModel):
@@ -72,7 +74,8 @@ class InterpreterReply(ReplyModel):
     persuade: bool = False
     lines: list[SpokenLine] = Field(default_factory=list, description=(
         "Everything she says aloud, one entry per person or group addressed, in order; with or without a deed."))
-    manner: Manner = Manner.CALM
+    manner: Manner = Field(default=Manner.CALM, description=(
+        "The tone of the deed, or of the move or declined attempt when there is no deed (D30)."))
     question: str | None = Field(default=None, max_length=200, description="For clarify: one short question.")
     reason: str | None = Field(default=None, max_length=160, description="For decline: what cannot happen.")
 

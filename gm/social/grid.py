@@ -23,6 +23,12 @@ def area_of(world: SocialWorld, state: SocialState, name: str) -> str | None:
     return world.area_of(pos) if pos is not None else None
 
 
+def people_in(world: SocialWorld, state: SocialState, area: str | None, exclude: str | None = None) -> list[str]:
+    """Living characters in an area, in world order, without `exclude` (usually the one looking)."""
+    return [c for c, s in state.characters.items()
+            if c != exclude and s.alive and area is not None and area_of(world, state, c) == area]
+
+
 def blocked(world: SocialWorld, state: SocialState, mover: str) -> set[Pos]:
     tiles = {f.pos for f in world.fixtures.values()}
     tiles |= {c.pos for n, c in state.characters.items() if n != mover and c.alive}

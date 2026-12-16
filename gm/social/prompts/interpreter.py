@@ -5,6 +5,7 @@ import json
 from gm.core.llm import split_quotes
 from gm.models.social import HandleType
 from gm.social.commands import menu
+from gm.social.conversations import EVERYONE, is_shout
 from gm.social.grid import area_of
 from gm.social.prompts.views import (
     accusations,
@@ -16,7 +17,7 @@ from gm.social.prompts.views import (
 )
 from gm.social.round import Round
 
-INTERPRETER_VERSION = "interpreter-7.1"
+INTERPRETER_VERSION = "interpreter-8.0"
 
 
 
@@ -36,8 +37,9 @@ Reply with one JSON object:
   "params": {{...the deed's parameters...}},
   "lines": [{{"to": [<character ids>] or "everyone", "words": "<her exact words>",
              "facts": [{{"id": "<fact id>", "quote": "<the exact words in this line that state it>"}}],
-             "persuade": true | false}}],
-  "manner": "calm" | "friendly" | "evasive" | "threatening" | "violent",
+             "persuade": true | false,
+             "manner": "calm" | "friendly" | "evasive" | "threatening" | "violent"}}],
+  "manner": "<the tone of the deed (or of the move or declined attempt); same choices>",
   "question": "<only for clarify>", "reason": "<only for decline>"}}
 
 The player's deeds (parameter types in brackets):
@@ -47,8 +49,9 @@ Types: character, item, fixture and place take one id from HANDLES (place: a cha
 "home"); audience is a list of character ids or the word "everyone" (a shout to the whole room).
 
 How to read a message:
-1. One message is one round: at most one move, what she says, and at most one deed. If the deed's target is
-   not next to her and the deed needs that, put the target in move. Speaking only needs the same room.
+1. One message is one round: at most one move, what she says, and at most one deed. Walking anywhere
+   always goes in "move", never in command. If the deed's target is not next to her and the deed needs
+   that, put the target in move. Speaking only needs the same room.
 2. Everything she says aloud (SPOKEN ALOUD, or words clearly said to a person) goes in "lines", copied
    exactly, one entry per person or group she addresses, in her order. Words to a person are lines even
    when vague ("help me stop him!"). With no deed, command is null.
@@ -56,7 +59,7 @@ How to read a message:
    is that deed, whether or not she also speaks; her words go in lines beside it, they never replace it.
 3. "to" is who she names, else whom she last spoke to ("you last spoke to", if still in the room: "you"
    with no name means them), else the person she is talking with. A shout or announcement to the room is
-   "everyone". Do not clarify just because several people can hear her.
+   "everyone". Do not clarify just because several people can hear her. Never put her own id in "to".
 4. facts, per line: each fact from FACTS YOU HOLD or ACCUSATIONS that the line states, with "quote": the
    exact words of that line that state it. Paraphrase, vague wording and reported speech count when they
    carry the fact ("somebody came in hurt, I heard" carries a fact about someone arriving hurt). A
@@ -65,7 +68,9 @@ How to read a message:
    mere feeling ("I have a bad feeling about <person>") or a bluff states nothing, even when it touches
    the fact's subject: the quote must say the fact itself. Never list a fact she does not hold.
 5. persuade, per line: true when she is trying to convince that person or get them to act.
-6. manner: the objective tone of the message, not a verdict on it.
+6. manner, per line: the objective tone of that line, not a verdict on it; lines in one message may
+   differ (kind to one person, a threat to another). The top-level manner is the tone of the deed alone:
+   a threat she speaks while doing something harmless stays on its line, and the deed stays calm.
 7. A question for the game master (what can I do? who is here?) is kind "question" with no deed or lines.
    Clarify only when two clearly different actions fit. Decline what no deed can do (magic, leaving, a
    weapon she does not have); a violent attempt is still declined, with manner "violent".
@@ -107,9 +112,13 @@ def check_interpreter(rnd: Round):
         if reply.command is not None and reply.command not in verbs:
             return f"command {reply.command!r} is not on the menu ({sorted(verbs)})"
         for line in reply.lines:
-            names = line.to if isinstance(line.to, list) else [line.to]
-            if names != ["everyone"] and any(world.handle_type(n) != HandleType.CHARACTER for n in names):
-                return f"lines: 'to' {line.to!r} must be character ids or \"everyone\""
+            names = [n for n in (line.to if isinstance(line.to, list) else [line.to]) if n]
+            if is_shout(line.to):
+                continue
+            if player in names:
+                return "lines: 'to' must not include the player herself"
+            if any(world.handle_type(n) != HandleType.CHARACTER for n in names):
+                return f"lines: 'to' {line.to!r} must be character ids or \"{EVERYONE}\""
         listed = [f.id for f in reply.facts] + [f.id for line in reply.lines for f in line.facts]
         unknown = [f for f in listed if f not in held]
         if unknown:

@@ -1,27 +1,27 @@
 # Sample run: Blood Moon Inn, reaching The Hunter's Night (6 messages)
 
-A real session with `glm-5.3-flash`, recorded by the game itself on 2026-12-16 after the scenario-1 changes
-(`python cli.py --world blood_moon --session sample_inn12 --new`). The six messages were first typed one at a
-time after reading each round's story, as a player would; this recording plays the same six messages
-against the current engine: speech lines beside deeds, quoted facts, only the addressed persuaded, and
-dialogue printed word for word after the narration.
+A real session with `glm-5.3-flash`, recorded on 2026-12-16 after the review fixes (D30, D31). The six
+messages were first typed one at a time after reading each round's story, as a player would; this recording
+plays the same six messages against the current engine: speech lines beside deeds, a tone per line, one
+persuasion roll per listener per round, quoted facts, and dialogue printed word for word after the
+narration, her own lines included.
 
 | Round | Player | What happened |
 | --- | --- | --- |
-| 1 | pays the innkeeper, "For my room, and for your trouble." | he leans in and whispers about the woodcutter's bleeding left hand (and Grandmother's room); the hunter warns her about the wine |
-| 2 | asks the innkeeper what he saw | he repeats it quietly; the hunter overhears, the clue chain completes for him, and he raises the rifle at the woodcutter |
-| 3 | gives the hunter the blackberry wine | the hunter keeps it from the woodcutter; the chef says the kitchen has been quiet all night |
-| 4 | tells the hunter about the bleeding hand and asks where he shot the beast | he answers "left arm"; the woodcutter claims an axe cut; the innkeeper backs the hunter |
-| 5 | whispers to the innkeeper for the rope | persuaded, he hands it over |
+| 1 | pays the innkeeper, "For my room, and for your trouble." | he hands over the spare key and whispers about the woodcutter's bleeding left hand (and Grandmother's room); the woodcutter begs for the wine; the hunter warns her off |
+| 2 | asks the innkeeper what he saw | persuaded, but he says nothing more aloud with the others listening; the hunter raises the rifle at the woodcutter, who points at the chef |
+| 3 | gives the hunter the blackberry wine | the hunter keeps it corked and says he shot the beast in the left arm; the innkeeper defends the woodcutter |
+| 4 | tells the hunter about the bleeding hand and asks where he shot the beast | "Left arm"; the woodcutter blames his axe; the innkeeper calls it slander and the hunter turns the rifle on him |
+| 5 | whispers to the innkeeper for the rope | persuaded, he hands it over and repeats what he saw, quietly |
 | 6 | ties the woodcutter down, "Hunter, help me hold him!" | both happen: her words persuade the hunter, the tie-down holds the woodcutter still, and the hunter fires: **The Hunter's Night** |
 
-Rounds took 13.4 to 22.9 s (5 to 6 model calls each, NPCs in parallel). No model fallbacks, no invariant
+Rounds took 12.7 to 19.5 s (5 to 6 model calls each, NPCs in parallel). No model fallbacks, no invariant
 failures, no leaks found by the leak check. One fact was dropped because its quote was not in the words
-(round 3: the woodcutter listed his sprained ankle but did not mention it).
+(round 5: the chef listed the quiet kitchen but did not say it).
 
-Seen in this run and not yet handled: the woodcutter, who is the werewolf, twice says the hunter's shot "went
-through my cloak, my arm". That incriminates him, which an NPC hiding its identity should not do; the leak
-check does not count it because it only looks for an outright "X is the werewolf".
+Seen in this run and not yet handled: the woodcutter, who is the werewolf, explains his bleeding hand as "my
+own axe" and keeps pointing at the chef. That is in character; the earlier run's self-incrimination ("went
+through my cloak, my arm") did not recur here, but it is still only caught by the TODO in TODOS.md.
 
 | File | What it is |
 | --- | --- |

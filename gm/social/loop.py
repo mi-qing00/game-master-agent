@@ -41,7 +41,7 @@ from gm.social.engine import (
 from gm.social.grid import area_of
 from gm.social.log import append_social_transcript, format_engine_record
 from gm.social.prompts.interpreter import INTERPRETER_VERSION, check_interpreter, interpreter_system, interpreter_user
-from gm.social.prompts.narrator import NARRATOR_VERSION, dialogue, narrator_system, narrator_user
+from gm.social.prompts.narrator import NARRATOR_VERSION, dialogue, dialogue_lines, narrator_system, narrator_user
 from gm.social.prompts.npc import (
     CHOICE_VERSION,
     NPC_VERSION,
@@ -57,7 +57,9 @@ from gm.social.prompts.views import lines_heard
 from gm.social.round import Round, resolve_choice
 
 RECENT_KEEP = 5
-CLARIFY_DEFAULT = InterpreterReply(kind="clarify", question="Sorry, I didn't catch that. What do you want to do?")
+# Design review 3A: when the interpreter call fails, say so honestly; the player did nothing wrong, and a
+# clarify passes no time, so she can simply try again.
+CLARIFY_DEFAULT = InterpreterReply(kind="clarify", question="I lost the thread there; nothing happened. Try again.")
 
 
 @dataclass
@@ -67,6 +69,13 @@ class RoundOutcome:
     notices: list[dict[str, str]]
     ended: bool
     calls: list[CallRecord] = field(default_factory=list)
+    source: str = "model"  # model | fallback | clarify | decline: a front end shows clarify and decline as the GM
+    prose: str = ""        # the narration alone, without the dialogue
+    spoken: list[tuple[str, str]] = field(default_factory=list)  # (who, what), word for word (D25)
+
+    @property
+    def time_passed(self) -> bool:
+        return self.event.time_passed
 
 
 class SocialLoop:
@@ -125,7 +134,7 @@ class SocialLoop:
         for problem in problems:
             rnd.log("invariant_failed", problem=problem)
 
-        narration, source = self._narrate(rnd, player_input, reading, calls, time_passed)
+        narration, source, prose, spoken = self._narrate(rnd, player_input, reading, calls, time_passed)
         self._remember(rnd, player_input, reading, time_passed)
         self.state = rnd.state
         timings = {"total_ms": int((time.perf_counter() - started) * 1000),
@@ -141,7 +150,8 @@ class SocialLoop:
             state_before=before, state_after=self.state.model_copy(deep=True))
         self._save(event)
         self.live.end_turn(len(calls), len(rnd.lines), source)
-        return RoundOutcome(event=event, narration=narration, notices=rnd.notices, ended=self.ended, calls=calls)
+        return RoundOutcome(event=event, narration=narration, notices=rnd.notices, ended=self.ended, calls=calls,
+                            source=source, prose=prose, spoken=spoken)
 
     # ------------------------------------------------------------------ phases
 
@@ -271,11 +281,14 @@ class SocialLoop:
         return used
 
     def _narrate(self, rnd: Round, player_input: str, reading: InterpreterReply, calls: list[CallRecord],
-                 time_passed: bool) -> tuple[str, str]:
+                 time_passed: bool) -> tuple[str, str, str, list[tuple[str, str]]]:
+        """(narration with dialogue, source, narration alone, dialogue as (who, what) pairs)."""
         if reading.kind == "clarify":
-            return reading.question or CLARIFY_DEFAULT.question or "", "clarify"
+            text = reading.question or CLARIFY_DEFAULT.question or ""
+            return text, "clarify", text, []
         if reading.kind == "decline" and not time_passed:
-            return f"You can't do that: {reading.reason or 'nothing here can make it happen'}.", "decline"
+            text = f"You can't do that: {reading.reason or 'nothing here can make it happen'}."
+            return text, "decline", text, []
         heard = lines_heard(rnd, self.world.player_id)
         ending = self.world.endings[rnd.state.ending].epilogue if rnd.state.ending else None
         intent = reading.intent if reading.kind == "question" else None
@@ -286,9 +299,10 @@ class SocialLoop:
             user=narrator_user(rnd, player_input, intent, heard, ending), schema=None, default=fallback,
             timeout_s=self.timeout_s)
         self._call(calls, record)
-        spoken = dialogue(rnd, heard, self.world.player_id)
-        story = "\n\n".join(part for part in (text.strip(), spoken) if part)
-        return story, "model" if record.outcome in ("ok", "retried") else "fallback"
+        spoken = dialogue_lines(rnd, heard, self.world.player_id)
+        said = "\n".join(f"{who} {what}" for who, what in spoken)
+        story = "\n\n".join(part for part in (text.strip(), said) if part)
+        return story, "model" if record.outcome in ("ok", "retried") else "fallback", text.strip(), spoken
 
     def _fallback(self, rnd: Round, heard: list[dict[str, Any]], ending: str | None) -> str:
         """Plain system lines when the narrator fails (principle 7)."""

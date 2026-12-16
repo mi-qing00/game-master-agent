@@ -116,7 +116,8 @@ def test_dialogue_is_printed_verbatim_after_the_narration():
                     {(1, "innkeeper"): {"command": "talk", "params": {"to": ["player"]}, "words": words}})
     assert event.narration.startswith("The fire crackles.")
     assert f'The innkeeper (to you): "{words}"' in event.narration
-    assert MAY_I not in event.narration  # her own words are not echoed back
+    # Design review 7B: her own lines are echoed back, quoted like everyone else's, before the reply.
+    assert f'You (to the innkeeper): "{MAY_I}"\nThe innkeeper (to you)' in event.narration
 
 
 def test_withheld_line_reads_as_a_hesitation():

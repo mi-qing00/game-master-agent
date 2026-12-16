@@ -412,6 +412,8 @@ facts and persuasion, so nothing counts twice. The guard check (`told_by_reply`)
 **Decision.** The interpreter returns everything she says as `lines` (to, words, quoted facts, persuade),
 and at most one deed as `command`. Lines are said first (a request for help comes before the act it asks
 help with), then the deed. With a deed, the message's manner goes to the deed and her lines are calm (D20).
+*(Partly superseded by D30: each line now has its own manner; "calm" is only the default for a line with
+none beside a deed.)*
 The older shape (command talk with params.words) still reads as one line. Which command is speech is world
 data (`rules.speech_command`), so the engine names no verb; the same setting marks speech as tone of voice
 for `manner_repeat_rounds` (D24).
@@ -445,3 +447,45 @@ code (dice, grid, model client, file writing) next to engine code. Now:
   which needs the primitives' argument specs.
 - `tests/test_layers.py` fails if core imports an engine or one engine imports the other.
 The engines' behaviour is unchanged: same tests, same goblin demo output, the inn sample still replays.
+
+## D30. Review fixes: one roll per pair, a tone per line, one way to walk (2026-12-16)
+
+From the eng review of 48f0f1f (simulated before deciding; each was reproduced):
+1. **One persuasion roll per speaker and listener per round.** D21 let one message carry several lines, and
+   each line to the same person rolled again: four lines bought four tries (repro: 2, 3, 4 then 19 landed).
+   Later lines to the same person reuse the first result and log "already rolled". NPCs too. A landed roll
+   reused by a line that names the listener still opens guarded facts (D19).
+2. **Each spoken line has its own manner** (replaces D28's "calm beside a deed"). Scenarios: threatening the
+   innkeeper while inspecting the fireplace changed nothing for him while the hunter grew angry at a
+   "threatening" look at a fireplace; "thank you" to one person and a threat to another in one message. The
+   message's manner is now the deed's (or the move's, or a declined attempt's). A line with no manner takes
+   the message's manner only when there is no deed. Several threats in one message still count once per
+   witness (`manner_repeat_rounds`).
+3. **Walking with command "move" is the same as the move field**, for the player and NPCs, and happens before
+   anything is said. Before, "walk to the chef and ask for bread" spoke from across the room and NPCs that
+   said "I'll fetch it" with command move stayed put, unlogged. A second destination is dropped and logged.
+4. **Addressing.** An empty `to` is her (or the NPC's) current conversation, else everyone. Naming only
+   oneself addresses nobody: the room hears it, no one is persuaded or asked to answer (before, it fell back
+   to the whole conversation). Both reply checks reject the speaker's own id. Naming someone in another room
+   was already refused by the engine.
+5. **Her own lines are shown back** in the dialogue, quoted like everyone's: `You (to the hunter): "..."`
+   (design review 7B). Paraphrase stays allowed (5B), so the quote may not be her exact typing; seeing it lets
+   her correct the game next round.
+Also: one `people_in` helper replaces five copies of "living people in this room"; the remaining literal
+"talk" and "everyone" in engine code read `rules.speech_command` and `EVERYONE`.
+
+## D31. Player-facing text (design review, 2026-12-16)
+
+Simulated: a first-time player typing "/stat" (it went to the interpreter and could spend a round), the
+interpreter failing ("Sorry, I didn't catch that" blamed her), and a player coming back to a save (only
+"(resumed at round 4)"). Decisions:
+- The live log stays on by default (useful for demos and grading); the round's story prints after it under
+  a header `── Round 4 of 10 · <moon line> ──`, then dialogue with names in bold, then » notices.
+- Any line starting with "/" is a command and never a round; `/help` exists; unknown commands list the
+  four. Both games.
+- Clarifying questions, declines and model failures are the game master, in yellow "(Game master)", and pass
+  no time. The failure text says nothing happened and to try again.
+- Resuming shows the moon, the last round's story and dialogue, and the current objective.
+- One style per role for both games in `gm/core/terminal.py` (table in README): text wraps at word
+  boundaries to the terminal (at most 88 columns) and NO_COLOR turns color off. Every role also has a text
+  marker, so nothing depends on color.

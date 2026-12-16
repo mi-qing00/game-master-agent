@@ -147,6 +147,9 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
     def check(reply) -> str | None:
         if reply.command is not None and reply.command not in verbs:
             return f"command {reply.command!r} is not one of yours ({sorted(verbs)})"
+        to = reply.params.get("to")
+        if npc in (to if isinstance(to, list) else [to]):
+            return "params.to must not include yourself"
         ids = [f.id for f in reply.facts]
         bad = [f for f in ids if f not in shareable]
         if set(bad) & kept:

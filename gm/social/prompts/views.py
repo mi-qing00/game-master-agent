@@ -6,7 +6,7 @@ from gm.models.social import FactKind, SocialState, SocialWorld
 from gm.social.commands import menu
 from gm.social.conversations import is_shout, may_tell
 from gm.social.engine import default_audience
-from gm.social.grid import area_of
+from gm.social.grid import area_of, people_in
 from gm.social.round import Round, label
 
 MANNERS = ("calm: plain, neutral. friendly: warm, kind, polite, offering. evasive: dodging, vague, hiding something. "
@@ -73,9 +73,7 @@ def facts_held(rnd: Round, who: str) -> list[dict[str, str]]:
 
 
 def people_here(rnd: Round, npc: str) -> list[str]:
-    state = rnd.state
-    here = area_of(rnd.world, state, npc)
-    return [c for c, st in state.characters.items() if c != npc and st.alive and area_of(rnd.world, state, c) == here]
+    return people_in(rnd.world, rnd.state, area_of(rnd.world, rnd.state, npc), exclude=npc)
 
 
 def guarded_view(rnd: Round, npc: str) -> dict[str, list[str]]:

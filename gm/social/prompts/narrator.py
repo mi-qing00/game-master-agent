@@ -63,17 +63,18 @@ def narrator_user(rnd: Round, player_input: str, intent: str | None, lines: list
     ])
 
 
-def dialogue(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> str:
-    """The round's spoken lines, word for word, as the viewer heard them (D25). Printed after the narration,
-    so no model can summarise or reword what people said."""
+def dialogue_lines(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> list[tuple[str, str]]:
+    """The round's spoken lines as (who, what) pairs, word for word, as the viewer heard them (D25). The viewer's
+    own lines are included, as "You" (design review 7B), so the player sees what the game understood she said."""
     out = []
     for line in lines:
-        if line["speaker"] == viewer or not line["words"]:
+        if not line["words"]:
             continue
-        name = rnd.name(line["speaker"])
+        own = line["speaker"] == viewer
+        name = "You" if own else rnd.name(line["speaker"])
         name = name[0].upper() + name[1:]
         if line["words"] == WITHHELD:
-            out.append(f"{name} starts to say something, then thinks better of it.")
+            out.append((name, "starts to say something, then thinks better of it."))
             continue
         if line["shout"]:
             to = " (to everyone)"
@@ -81,5 +82,10 @@ def dialogue(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> str:
             to = " (to " + ", ".join("you" if t == viewer else rnd.name(t) for t in line["to"]) + ")"
         else:
             to = ""
-        out.append(f'{name}{to}: "{line["words"]}"')
-    return "\n".join(out)
+        out.append((f"{name}{to}:", f'"{line["words"]}"'))
+    return out
+
+
+def dialogue(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> str:
+    """The spoken lines as text, printed after the narration so no model can summarise or reword them."""
+    return "\n".join(f"{who} {what}" for who, what in dialogue_lines(rnd, lines, viewer))

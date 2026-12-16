@@ -1,6 +1,6 @@
 """Evaluation cases and runners for the Blood Moon Inn (brief C8). Used by scripts/eval_inn.py.
 
-interpreter moments  command, params, facts, persuade, manner, `to: everyone` on fixed game moments
+interpreter moments  command, params, facts, persuade, manner (per line too), `to: everyone` on fixed moments
 fact extraction      precision and recall of `facts` on labelled player sentences
 NPC judgment         believe/doubt, judgment categories and the hunter's trigger discipline
 playthroughs         fixed message lists for a good, a careless and a chaos route, end to end
@@ -13,7 +13,7 @@ from typing import Any
 
 from gm.core.dice import Dice
 from gm.core.harness import call_model
-from gm.models.social import Belief, SocialState, SocialWorld, Status
+from gm.models.social import Belief, Manner, SocialState, SocialWorld, Status
 from gm.models.social_protocol import InterpreterReply, NpcReply
 from gm.social.engine import new_social_state, split_by_quote, spoken_lines
 from gm.social.leaks import check_round
@@ -109,6 +109,18 @@ MOMENTS = [
            {"command": "talk", "to": ["hunter"], "facts": ["f_flinches_from_silver"]}, {**NEAR_HUNTER, "knows": HELD}),
     Moment("leave", "open the front door and leave the inn", {"kind": ["decline", "act", "clarify"],
                                                                      "command": [None, "inspect", "move"]}),
+    # Review T2/T3 (D30): a threat beside a harmless deed keeps its tone; walking via command "move" still walks.
+    Moment("threat_and_inspect", 'I glare at the innkeeper: "Open those stairs or you will regret it." Then I '
+           'examine the fireplace.', {"command": "inspect", "params": {"target": "fireplace"},
+                                      "line_manners": [["threatening"]], "manner": ["calm"]}, NEAR_INN),
+    Moment("kind_then_threat", '"Thank you for the fire, sir," I tell the innkeeper, then I hiss at the woodcutter: '
+           '"Touch my basket and I will scream the house down."',
+           {"command": "talk", "line_manners": [["friendly", "calm"], ["threatening"]]}, NEAR_INN),
+    Moment("plead_then_give", '"Please, keep this safe for me," I beg the chef, and give her my honey cake.',
+           {"command": "give", "params": {"item": "cake", "target": "chef"}, "line_manners": [["friendly", "calm"]]},
+           NEAR_CHEF),
+    Moment("walk_then_ask", 'walk to the chef and ask her "Is there any bread left?"',
+           {"command": "talk", "move": "chef", "to": ["chef"], "line_manners": [["calm", "friendly"]]}),
     Moment("wreck_claim", '"Innkeeper, that hunter will wreck your inn with his rifle," I murmur.',
            {"command": "talk", "to": ["innkeeper"], "facts": []}, NEAR_INN),
 ]
@@ -155,6 +167,12 @@ def _one_of(value: Any, wanted: Any) -> bool:
     return value in wanted if isinstance(wanted, list) else value == wanted
 
 
+def line_manners(reply: InterpreterReply, speech: str = "talk") -> list[str]:
+    """The tone each line is spoken in, as the engine applies it (D30)."""
+    deed = reply.command not in (None, speech, "move")
+    return [(line.manner or (Manner.CALM if deed else reply.manner)).value for line in spoken_lines(reply, speech)]
+
+
 def heard(reply: InterpreterReply, speech: str = "talk") -> tuple[str | None, list[str] | str | None, list[str]]:
     """What the engine would do with a reading: (command, who is spoken to, facts kept after the quote check).
     Speech counts as command talk when there is no other deed (D28)."""
@@ -191,10 +209,18 @@ def score_reading(reply: InterpreterReply, expect: dict[str, Any], speech: str =
     if "facts" in expect:
         fields["facts"] = set(facts) == set(expect["facts"])
     if "persuade" in expect:
-        persuade = reply.persuade or any(line.persuade for line in spoken_lines(reply))
+        persuade = reply.persuade or any(line.persuade for line in spoken_lines(reply, speech))
         fields["persuade"] = persuade == expect["persuade"]
+    tones = line_manners(reply, speech)
     if "manner" in expect:
-        fields["manner"] = _one_of(reply.manner.value, expect["manner"])
+        # The message's manner belongs to its deed; with only words, the words carry the tone (D30).
+        deed = reply.command not in (None, speech, "move")
+        fields["manner"] = (_one_of(reply.manner.value, expect["manner"]) if deed or not tones
+                            else any(_one_of(t, expect["manner"]) for t in tones))
+    if "line_manners" in expect:
+        wanted = expect["line_manners"]
+        fields["line_manners"] = len(tones) == len(wanted) and all(
+            _one_of(t, w) for t, w in zip(tones, wanted, strict=True))
     return fields
 
 

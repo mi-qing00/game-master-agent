@@ -146,7 +146,7 @@ def run(rnd: Round, actor: str, verb: str, params: dict[str, Any], *, facts: lis
     action = Action(actor=actor, verb=verb, params=params, area=area, manner=manner,
                     targets=ctx.out.get("listeners") or _targets(params, definition),
                     facts=ctx.out.get("facts", []), shout=bool(ctx.out.get("shout")),
-                    private=verb == "talk")
+                    private=verb == rnd.world.rules.speech_command)
     if verb != "move" or ctx.out.get("moved"):
         perceive(rnd, action, definition)
     if definition.reply:

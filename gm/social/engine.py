@@ -71,7 +71,7 @@ def _tokens(text: str) -> list[str]:
     return re.findall(r"\w+", text.lower())
 
 
-def spoken_lines(reading: InterpreterReply, speech: str = "talk") -> list[SpokenLine]:
+def spoken_lines(reading: InterpreterReply, speech: str) -> list[SpokenLine]:
     """Everything she says aloud. A reply in the older shape (the speech command with params.words) is one
     line."""
     if reading.lines:
@@ -93,20 +93,23 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
         return outcomes
     speech = rnd.world.rules.speech_command
     lines = spoken_lines(reading, speech)
+    move = merged_move(rnd, player, reading.move, reading.command, reading.params)
     deed = reading.command if reading.command not in (None, speech, "move") else None
-    # D20: the message's manner belongs to what she does, not to walking over to do it; with a deed, the deed
-    # carries it and her words are calm (D28), so asking for help does not read as a threat.
+    # D20: the message's manner belongs to what she does, not to walking over to do it.
     step = Manner.CALM if deed or lines else reading.manner
-    if reading.move:
-        outcomes.append(commands.run(rnd, player, "move", {"to": reading.move}, manner=step))
+    if move:
+        outcomes.append(commands.run(rnd, player, "move", {"to": move}, manner=step))
     # D21/D28: each line is heard, judged and answered as its own; said before the deed, as a request for
-    # help comes before the act it asks help with.
+    # help comes before the act it asks help with. D30: each line carries its own tone; a line with none
+    # takes the message's manner only when there is no deed for that manner to belong to.
     for line in lines:
         if rnd.state.ending is not None:
             break
-        outcomes.append(commands.run(rnd, player, speech, {"to": line.to, "words": line.words},
+        manner = line.manner or (Manner.CALM if deed else reading.manner)
+        to = line.to or default_audience(rnd, player, None)  # T4: empty means whoever she is talking with
+        outcomes.append(commands.run(rnd, player, speech, {"to": to, "words": line.words},
                                      facts=grounded(rnd, player, line.facts, line.words), persuade=line.persuade,
-                                     manner=Manner.CALM if deed else reading.manner))
+                                     manner=manner))
     if deed and rnd.state.ending is None:
         params = dict(reading.params)
         verdict = commands.check(rnd, player, deed, params)
@@ -116,9 +119,21 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
             rnd.log("fix", fix="walk to the target first", target=target)
             outcomes.append(commands.run(rnd, player, "move", {"to": target}, manner=Manner.CALM))
         outcomes.append(commands.run(rnd, player, deed, params, manner=reading.manner))
-    elif reading.command == "move" and not reading.move:
-        outcomes.append(commands.run(rnd, player, "move", dict(reading.params), manner=reading.manner))
     return outcomes
+
+
+def merged_move(rnd: Round, actor: str, move: str | None, command: str | None, params: dict[str, Any]) -> str | None:
+    """Review T3: a reply that walks with command "move" instead of the move field still walks first, before
+    anything is said, for the player and NPCs alike. A second destination is dropped and logged."""
+    if command != "move":
+        return move
+    target = params.get("to")
+    if move is None and isinstance(target, str) and target:
+        rnd.log("move_merged", actor=actor, to=target)
+        return target
+    if target and target != move:
+        rnd.log("dropped", npc=actor, what=f"a second move to {target}; already moving to {move}")
+    return move
 
 
 def attempt(rnd: Round, actor: str, manner: Manner, what: str) -> None:
@@ -179,18 +194,19 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
     rnd.state.characters[npc].acted_round = rnd.number
     apply_verdicts(rnd, npc, reply.beliefs, reply.judgments)
     outcomes = []
-    if reply.move and rnd.state.ending is None:
-        step = Manner.CALM if reply.command not in (None, "move") or reply.words else reply.manner
-        outcomes.append(commands.run(rnd, npc, "move", {"to": reply.move}, manner=step))
+    move = merged_move(rnd, npc, reply.move, reply.command, reply.params)
+    command, params = (None, {}) if reply.command == "move" else (reply.command, dict(reply.params))
+    if move and rnd.state.ending is None:
+        step = Manner.CALM if command is not None or reply.words else reply.manner
+        outcomes.append(commands.run(rnd, npc, "move", {"to": move}, manner=step))
     speech = rnd.world.rules.speech_command
-    command, params = reply.command, dict(reply.params)
     if command is None and reply.words:
         command, params = speech, {}
     if command == speech:
         params["words"] = reply.words or ""
         params.setdefault("to", default_audience(rnd, npc, addressed_by))
     facts = grounded(rnd, npc, reply.facts, reply.words or "") if reply.words else []
-    if command and command != "move" and rnd.state.ending is None:
+    if command and rnd.state.ending is None:
         talking = command == speech
         outcomes.append(commands.run(rnd, npc, command, params, facts=facts if talking else [],
                                      persuade=reply.persuade and talking, manner=reply.manner))

@@ -4,7 +4,7 @@ Built from world data only; no model is involved."""
 
 from gm.core.grid import adjacent as tiles_adjacent
 from gm.models.social import SocialState, SocialWorld
-from gm.social.grid import area_of
+from gm.social.grid import area_of, people_in
 from gm.social.prompts.views import attitude_words
 
 
@@ -47,7 +47,7 @@ def scene_text(world: SocialWorld, state: SocialState, viewer: str) -> str:
             if s and world.area_of(world.fixtures[f].pos) == room]
     parts += shut
     lines = [" ".join(parts), ""]
-    here = [c for c, s in state.characters.items() if c != viewer and s.alive and area_of(world, state, c) == room]
+    here = people_in(world, state, room, exclude=viewer)
     if here:
         lines.append("In sight:")
         for who in here:
@@ -92,3 +92,33 @@ def player_card(world: SocialWorld, state: SocialState, round_number: int) -> st
     if state.journal:
         lines += ["Your notes:", *[f"  - {j.text}" for j in state.journal[-5:]]]
     return "\n".join(lines)
+
+
+def moon(world: SocialWorld, round_number: int) -> str:
+    """The clock line for a round, from world data; "" past the end of the clock."""
+    return world.clock[round_number - 1] if 0 < round_number <= len(world.clock) else ""
+
+
+def round_title(world: SocialWorld, round_number: int) -> str:
+    """The header over a round's story: "Round 4 of 10 · <moon line>" (design review D4)."""
+    clock = moon(world, round_number)
+    return f"Round {round_number} of {world.rules.max_turns}" + (f" · {clock}" if clock else "")
+
+
+def how_to_play(world: SocialWorld) -> str:
+    """The /help text. Built from world data, so another social world reads right without code changes."""
+    return (f"Type what you do or say in plain words; each message is one round, and you have "
+            f"{world.rules.max_turns}. Put words you say aloud in quotes and name who you say them to "
+            '(for example: tell the hunter "I saw blood on his hand"). You may walk, speak and do one thing in '
+            "the same message. Questions for the game master, and anything unclear, cost no round.\n"
+            "Commands (never cost a round): /look the room and who is in sight, /state who you are and what "
+            "you carry, /help this text, /quit leave (the game is saved after every round).")
+
+
+def resume_recap(world: SocialWorld, state: SocialState, last_narration: str | None) -> str:
+    """What a returning player needs (design review D4): where the night stands, what happened last, the aim."""
+    parts = [f"Resumed after round {state.round} of {world.rules.max_turns}. {moon(world, state.round)}".strip()]
+    if last_narration:
+        parts.append("Last time:\n" + last_narration)
+    parts.append(f"Objective: {current_objective(world, state)}")
+    return "\n\n".join(parts)

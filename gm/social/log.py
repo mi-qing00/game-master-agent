@@ -32,12 +32,16 @@ def format_engine_record(r: dict[str, Any]) -> str:
         return f"  journal: you {'know' if r['strength'] == 'strong' else 'heard from ' + r['source']}: {r['fact']}"
     if kind == "claim":
         return f"  claim {r['claim']}: {r['speaker']} -> {r['listener']}: {r['fact']}"
+    if kind == "persuasion" and r.get("already_rolled"):
+        return (f"  persuasion {r['speaker']} -> {r['listener']}: already rolled this round: "
+                f"{'success' if r['success'] else 'fail'}")
     if kind == "persuasion":
         return (f"  persuasion {r['speaker']} -> {r['listener']}: d20 {r['roll']} {r['bonus']:+d} vs {r['dc']} "
                 f"({r['attitude']}): {'success' if r['success'] else 'fail'}")
     if kind in ("contradiction", "clue", "rule", "standoff", "ending", "one_werewolf", "one_werewolf_choice",
                 "schedule", "conversation", "queue", "queue_done", "attempt", "invariant_failed", "dropped",
-                "facts_dropped", "status_ended", "gesture", "ignored", "manner_repeat", "words_withheld"):
+                "facts_dropped", "status_ended", "gesture", "ignored", "manner_repeat", "words_withheld",
+                "addressed_absent", "move_merged"):
         body = {k: v for k, v in r.items() if k not in ("kind", "round")}
         return f"{kind}: {json.dumps(body, ensure_ascii=False)[:200]}"
     if kind == "effect":

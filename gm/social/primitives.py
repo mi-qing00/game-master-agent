@@ -12,7 +12,7 @@ from typing import Any
 
 from gm.core.grid import adjacent as tiles_adjacent
 from gm.models.social import FactKind, Node, Status
-from gm.social.grid import area_of, goals_for, path_to, position
+from gm.social.grid import area_of, goals_for, path_to, people_in, position
 from gm.social.round import Round, believe, believes, label, persuasion_roll
 
 Failure = tuple[str, str]  # (reason code, message the model can read)
@@ -353,8 +353,7 @@ def _reveal(ctx: Ctx, node: Node) -> None:
     world, state = ctx.rnd.world, ctx.rnd.state
     fact, to = ctx.get(node["fact"]), node["to"]
     if to == "area":
-        here = area_of(world, state, ctx.actor)
-        who = [c for c, s in state.characters.items() if s.alive and area_of(world, state, c) == here]
+        who = people_in(world, state, area_of(world, state, ctx.actor))
     else:
         who = [ctx.get(to)]
     for name in who:
@@ -368,9 +367,8 @@ def _notice(ctx: Ctx, node: Node) -> None:
     world, state = ctx.rnd.world, ctx.rnd.state
     text = node["text"].format(actor=_name(ctx, ctx.actor), target=_name(ctx, ctx.params.get("target")))
     here = area_of(world, state, ctx.actor)
-    for name, me in state.characters.items():
-        if me.alive and area_of(world, state, name) == here:
-            ctx.rnd.remember(name, "saw", text)
+    for name in people_in(world, state, here):
+        ctx.rnd.remember(name, "saw", text)
     if area_of(world, state, world.player_id) == here:
         ctx.rnd.notice("world", text)
 
