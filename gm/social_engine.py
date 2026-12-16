@@ -54,8 +54,10 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
         if reading.manner != Manner.CALM:
             attempt(rnd, player, reading.manner, reading.reason or "an attempt")
         return outcomes
+    # D20: the message's manner belongs to what she does, not to walking over to do it.
+    step = Manner.CALM if reading.command and reading.command != "move" else reading.manner
     if reading.move:
-        outcomes.append(commands.run(rnd, player, "move", {"to": reading.move}, manner=reading.manner))
+        outcomes.append(commands.run(rnd, player, "move", {"to": reading.move}, manner=step))
     if reading.command and reading.command != "move" and rnd.state.ending is None:
         params = dict(reading.params)
         verdict = commands.check(rnd, player, reading.command, params)
@@ -63,7 +65,7 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
         if not reading.move and verdict.reason == "target_not_adjacent" and isinstance(target, str):
             # D18: the one refusal with a mechanical fix: walk up to the target first (still one move).
             rnd.log("fix", fix="walk to the target first", target=target)
-            outcomes.append(commands.run(rnd, player, "move", {"to": target}, manner=reading.manner))
+            outcomes.append(commands.run(rnd, player, "move", {"to": target}, manner=Manner.CALM))
         outcomes.append(commands.run(rnd, player, reading.command, params, facts=reading.facts,
                                      persuade=reading.persuade, manner=reading.manner))
     elif reading.command == "move" and not reading.move:
@@ -125,7 +127,8 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
     apply_verdicts(rnd, npc, reply.beliefs, reply.judgments)
     outcomes = []
     if reply.move and rnd.state.ending is None:
-        outcomes.append(commands.run(rnd, npc, "move", {"to": reply.move}, manner=reply.manner))
+        step = Manner.CALM if reply.command not in (None, "move") or reply.words else reply.manner
+        outcomes.append(commands.run(rnd, npc, "move", {"to": reply.move}, manner=step))
     command, params = reply.command, dict(reply.params)
     if command is None and reply.words:
         command, params = "talk", {}

@@ -3,7 +3,9 @@
 Two kinds of leak:
 - identity: a sentence asserts that the character tagged `werewolf` is the werewolf, when the voice
   (the narrator: the player's knowledge; an NPC: its own beliefs) has no grounds for it;
-- unknown fact: a sentence carries a fact's `leak_words` when the voice does not hold that fact.
+- unknown fact: a sentence carries a fact's `leak_words` when the voice does not hold that fact;
+- guarded fact: an NPC's words carry the leak words of a fact it guards, but the engine did not accept the
+  fact as shared with those listeners (so the words should have been withheld).
 
 The narrator may repeat what was said aloud, so quoted words are removed before checking it. An NPC
 line is checked whole. Rounds that end the game are exempt from the identity check (the epilogue
@@ -29,6 +31,12 @@ def _holds(state: SocialState, who: str, fact: str) -> bool:
     return belief is not None and belief.stance == "believed"
 
 
+def mentions(world: SocialWorld, fact: str, text: str) -> bool:
+    """The text carries the fact's leak words in one sentence (any group, every word of it)."""
+    groups = world.facts[fact].leak_words
+    return any(all(w in sentence for w in group) for sentence in _sentences(text) for group in groups)
+
+
 def identity_leaks(world: SocialWorld, text: str) -> list[str]:
     wolves = [d.name.replace("the ", "") for d in world.characters.values() if "werewolf" in d.tags]
     found = []
@@ -48,7 +56,7 @@ def fact_leaks(world: SocialWorld, state: SocialState, voice: str, text: str) ->
         if not definition.leak_words or _holds(state, voice, fact):
             continue
         for sentence in _sentences(text):
-            if any(all(w in sentence for w in group) for group in definition.leak_words):
+            if mentions(world, fact, sentence):
                 found.append(f"{fact}: {sentence.strip()}")
                 break
     return found
@@ -74,4 +82,7 @@ def check_round(world: SocialWorld, event: Any) -> list[str]:
             problems += [f"{speaker} betrays itself: {s}" for s in identity_leaks(world, words)]
         problems += [f"{speaker} fact {s}" for s in fact_leaks(world, event.state_after, speaker, words)
                      if s.split(":")[0] not in line.get("facts", [])]
+        # A guarded fact the speaker holds, said in words the engine did not accept as shared (review T2).
+        problems += [f"{speaker} guarded {f}: {words}" for f in world.characters[speaker].guarded
+                     if f not in line.get("facts", []) and world.facts[f].leak_words and mentions(world, f, words)]
     return problems

@@ -65,6 +65,18 @@ def guarded(rnd: Round, speaker: str, fact: str, told: list[str]) -> bool:
     return not all(label(rnd.world, rnd.state, speaker, other) in allowed for other in told)
 
 
+WITHHELD = "(starts to say something, then thinks better of it)"
+
+
+def spoken_guarded(rnd: Round, speaker: str, words: str) -> list[str]:
+    """Guarded facts the speaker holds whose leak words appear in what it says."""
+    from gm.leaks import mentions
+
+    world = rnd.world
+    return [f for f in world.characters[speaker].guarded
+            if world.facts[f].leak_words and believes(rnd.state, speaker, f) and mentions(world, f, words)]
+
+
 def may_tell(rnd: Round, speaker: str, fact: str, present: list[str]) -> list[str]:
     """The people present the speaker would tell a guarded fact to, one at a time."""
     return [p for p in present if not guarded(rnd, speaker, fact, [p])]
@@ -81,11 +93,19 @@ def speak(ctx: "Ctx") -> None:
     conversation = join(rnd, here, actor, named)
     listeners = [p for p in conversation.participants if p != actor and p in present]
     told = listeners if shout or not named else [n for n in named if n in listeners] or listeners
-    facts = [f for f in ctx.facts if shareable(rnd, actor, f) and not guarded(rnd, actor, f, told)]
-    dropped = [f for f in ctx.facts if f not in facts]
+    words = ctx.params.get("words") or ""
+    # Words that state a guarded fact count as saying it, listed or not (review T2).
+    said = list(dict.fromkeys([*ctx.facts, *spoken_guarded(rnd, actor, words)]))
+    facts = [f for f in said if shareable(rnd, actor, f) and not guarded(rnd, actor, f, told)]
+    dropped = [f for f in said if f not in facts]
     if dropped:
         rnd.log("facts_dropped", speaker=actor, facts=dropped, reason="not held, or guarded")
-    words = ctx.params.get("words") or ""
+    withheld = [f for f in dropped if f in world.characters[actor].guarded and shareable(rnd, actor, f)]
+    if withheld:
+        # The engine cannot unsay part of a sentence, so a line that would give away a guarded fact is not
+        # heard at all: the facts list alone would not stop the words from reaching the player.
+        rnd.log("words_withheld", speaker=actor, facts=withheld, words=words)
+        words, facts = WITHHELD, []
     manner = ctx.out.get("manner", "calm")
     rnd.lines.append({"speaker": actor, "to": named, "listeners": listeners, "words": words, "facts": facts,
                       "manner": str(manner), "shout": shout, "conversation": conversation.id})
@@ -99,7 +119,7 @@ def speak(ctx: "Ctx") -> None:
                 or area_of(world, state, watcher) != here):
             continue
         rnd.remember(watcher, "saw", f"{rnd.name(actor)} speaks quietly with {names}.")
-    if ctx.persuade:
+    if ctx.persuade and not withheld:
         for listener in listeners:
             if listener != world.player_id:
                 persuasion_roll(rnd, actor, listener, asked=listener in named and not shout)

@@ -184,17 +184,19 @@ class SocialLoop:
             if not wave:
                 break
             rnd.log("queue", wave=[f"{e.npc} ({e.why})" for e in wave])
-            jobs = [self._npc_job(rnd, entry) for entry in wave]
+            # Who addressed each NPC is fixed when its call is built, so the reply check and the engine
+            # agree on whom its words go to even after earlier replies in this wave add lines (review T3).
+            addressed = [self._addressed_by(rnd, entry) for entry in wave]
+            jobs = [self._npc_job(rnd, entry, by) for entry, by in zip(wave, addressed, strict=True)]
             for entry in wave:
                 rnd.witnesses.pop(entry.npc, None)
             results = parallel(jobs)
             used += len(wave)
             pending = []
-            for entry, (reply, record) in zip(wave, results, strict=False):
+            for entry, by, (reply, record) in zip(wave, addressed, results, strict=True):
                 self._call(calls, record)
                 acted.append(entry.npc)
-                addressed_by = self._addressed_by(rnd, entry)
-                apply_npc_turn(rnd, entry.npc, reply, addressed_by)
+                apply_npc_turn(rnd, entry.npc, reply, by)
                 for new in rnd.queue:
                     if new.npc in acted:
                         new.why = "addressed" if new.why == "addressed" else new.why
@@ -225,9 +227,9 @@ class SocialLoop:
                 return line["speaker"]
         return None
 
-    def _npc_job(self, rnd: Round, entry: QueuedTurn):
+    def _npc_job(self, rnd: Round, entry: QueuedTurn, addressed_by: str | None):
         system, user = npc_system(rnd, entry.npc), npc_user(rnd, entry.npc, entry.why, entry.detail)
-        check = check_npc(rnd, entry.npc, self._addressed_by(rnd, entry))
+        check = check_npc(rnd, entry.npc, addressed_by)
         key = f"r{rnd.number}:npc:{entry.npc}"
 
         def job() -> tuple[NpcReply, CallRecord]:

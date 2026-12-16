@@ -10,7 +10,7 @@ from gm.loop import SocialLoop, replay_round
 from gm.models.social_protocol import InterpreterReply, NpcReply
 from gm.social import believes, label
 from gm.storage import SessionFiles, read_social_events
-from tests.social_support import Script, act, believe_all, fresh, play
+from tests.social_support import Script, act, believe_all, fresh, place, play
 
 NOTHING = act("inspect", params={"target": "fireplace"})  # a harmless player action: one round passes
 # The player starts at (10, 5); the fireplace is in the hall, so inspecting it is always legal.
@@ -59,6 +59,18 @@ def test_npc_talking_to_another_brings_it_into_the_next_wave():
     world, state = fresh()
     acted = SocialLoop(world, state, script, dice=Dice(scripted=[10] * 9)).run_round("wait").event.queue["acted"]
     assert acted.index("woodcutter") < acted.index("hunter")
+
+
+def test_an_npc_answers_whoever_addressed_it_when_its_call_was_built():
+    """Review T3: the innkeeper speaks to the hunter earlier in the same wave. The hunter's call was built
+    when the girl's shout addressed him, so his unnamed words still go to her, as his reply was checked."""
+    script = Script([act("talk", params={"to": "everyone", "words": "Listen, all!"})],
+                    npcs={(1, "innkeeper"): {"command": "talk", "params": {"to": ["hunter"]}, "words": "Put that gun away."},
+                          (1, "hunter"): {"words": "Stay back from him, girl."}})
+    world, state = fresh()
+    event = SocialLoop(world, state, script, dice=Dice(scripted=[10] * 9)).run_round("shout").event
+    hunter = next(line for line in event.lines if line["speaker"] == "hunter")
+    assert hunter["to"] == ["player"]
 
 
 # ====================================================================== routines
@@ -345,3 +357,17 @@ def test_npc_reply_that_skips_a_claim_is_retried():
     check = check_npc(rnd, "hunter")
     assert "missing" in check(NpcReply(words="Hm."))
     assert check(NpcReply(words="Hm.", beliefs={"c1": "doubt"})) is None
+
+
+def test_walking_over_to_do_something_threatening_is_not_itself_a_threat():
+    """D20: the hunter, cooperative toward the girl, helps her tie the woodcutter down. Her threatening
+    manner applies to the tie-down (after the helper check), not to the walk over."""
+    world, state = fresh()
+    state.characters["hunter"].scores["player"] = 0
+    state.holders["rope"] = "player"
+    place(state, "player", (12, 4))
+    place(state, "hunter", (13, 1))
+    script = Script([act("detain", move="woodcutter", params={"target": "woodcutter"}, manner="threatening")])
+    loop = SocialLoop(world, state, script, dice=Dice(scripted=[10] * 9))
+    loop.run_round("tie him")
+    assert any(s.name == "held_still" for s in loop.state.characters["woodcutter"].statuses)

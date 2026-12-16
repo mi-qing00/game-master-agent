@@ -1,29 +1,31 @@
 
 ## Round 1 - "I walk to the innkeeper and hand him my coin purse. "For my room, and for your trouble.""
-time passed: True; total 19301 ms
+time passed: True; total 19553 ms
 
 ### Model calls
-- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2134 ms, tokens 1482/65
+- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2093 ms, tokens 1482/52
   ```
-  {"kind": "act", "intent": "pay for room", "move": "innkeeper", "command": "give", "params": {"item": "coin_purse", "target": "innkeeper"}, "facts": [], "persuade": false, "manner": "friendly"}
+  {"kind":"act","intent":"Pay innkeeper with coin purse","move":"innkeeper","command":"give","params":{"item":"coin_purse","target":"innkeeper"},"facts":[],"persuade":false,"manner":"friendly"}
   ```
-- **npc / innkeeper** (addressed: Red Riding Hood gives the coin purse to the innkeeper, npc-6.1): ok, 1 attempt(s), 3912 ms, tokens 1453/165
+- **npc / innkeeper** (addressed: Red Riding Hood gives the coin purse to the innkeeper, npc-6.1): ok, 1 attempt(s), 4712 ms, tokens 1453/164
   ```
-  {"move": "player", "command": null, "params": {}, "words": "Ah, coin on the counter before the fire's even warmed you — you've a good head on your shoulders, girl, and the room's yours. Keep your voice soft, mind; folk here are jumpy on a blood-moon night.", "gesture": "Weighs the purse in his palm, nods approvingly, and wipes the mug a little faster.", "facts": [], "persuade": false, "manner": "friendly", "beliefs": {}, "judgments": [{"category": "protects_inn", "toward": "player"}]}
+  {"move": "player", "command": null, "params": {}, "words": "Thank you kindly, dearie — paid up front, that's the way I like it. Lean close a moment: keep your voice low, the man by the fire don't need to hear it.", "gesture": "Pockets the purse, wipes the mug, then leans in as if discussing the bill.", "facts": [], "persuade": false, "manner": "friendly", "beliefs": {}, "judgments": []}
   ```
-- **npc / woodcutter** (aim: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef into giving you the blackberry wine., npc-6.1): ok, 1 attempt(s), 3751 ms, tokens 1460/159
+- **npc / woodcutter** (aim: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef into giving you the blackberry wine., npc-6.1): ok, 1 attempt(s), 3516 ms, tokens 1460/136
   ```
-  {"move": "player", "command": null, "params": {}, "words": "M-Miss Red... forgive me, I-I took a fall in the snow on the way here — sprained my ankle dreadfully. C-Could you spare a swallow of that blackberry wine? W-Warmth is all that keeps the shivers off an old woodcutter.", "gesture": "Hunched low by the fire, cradling his left arm, wincing as he shifts his weight off one foot.", "facts": ["l_sprained_ankle"], "persuade": true, "manner": "friendly", "beliefs": {}, "judgments": []}
+  {"move": "player", "command": null, "params": {}, "words": "M-miss... forgive me, I-I took a fall in the snow... sprained my ankle somethin' awful, and a chill in my bones... I-I don't suppose... that blackberry wine might warm an old woodcutter through?", "gesture": "Hunch lower by the fire, rubbing your bandaged left arm and shivering, eyes downcast.", "facts": ["l_sprained_ankle"], "persuade": true, "manner": "evasive", "beliefs": {}, "judgments": []}
   ```
-- **npc / hunter** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 10034 ms, tokens 1981/443
+- **npc / hunter** (addressed: the woodcutter spoke to them, npc-6.1): retried, 2 attempt(s), 8278 ms, tokens 3974/395
   ```
-  {"move": null, "command": "talk", "params": {"to": ["woodcutter", "player"]}, "words": "Nobody drinks that wine tonight, girl — keep it in the basket. And you, woodcutter: hood down, and show me that arm.", "gesture": "Shifts the rifle across his knees, eye fixed on the woodcutter's sleeves.", "facts": [], "persuade": true, "manner": "threatening",
-  "beliefs": {"c2": "believe"},
-  "judgments": [{"category": "obstructs_investigation", "toward": "woodcutter"}]}
+  {"move": null, "command": "talk", "params": {"to": ["player"]}, "words": "Girl, don't pour him that wine. Blackberry wine undiluted drives a blood-moon wolf into a frenzy — and a sprained ankle makes a poor excuse for begging drink by the fire.", "gesture": "Keeps the rifle across his knees, one eye fixed on the woodcutter.", "facts": ["f_wine_frenzy"], "persuade": true, "manner": "threatening", "beliefs": {"c2": "doubt"}, "judgments": [{"category": "wild_accusation", "toward": "woodcutter"}]}
   ```
-- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3205 ms, tokens 1117/165
   ```
-  The innkeeper weighs your purse in his palm and nods, wiping his mug a little faster as he promises the room is yours — only keep your voice soft, for folk here are jumpy on a blood-moon night. Across the hall the woodcutter hunches lower by the fire, cradling his arm, stammering a plea to Red Riding Hood for a swallow of her blackberry wine. The hunter's rifle shifts across his knees, one eye fixed on the man's sleeves. "Nobody drinks that wine tonight, girl — keep it in the basket. And you, woodcutter: hood down, and show me that arm." Beyond the barred door, the moon is only a thin red rim above the trees, but the hall already feels tighter, warmer, and watchful.
+  {"move": null, "command": "talk", "params": {"to": ["player"]}, "words": "Girl, think twice before you pour that man anything. He limps in with a stammer and a story, and begs drink from a stranger — that smells wrong to me. Werewolves cannot bear the touch of silver, and I mean to find which one of you is hiding the beast.", "gesture": "Keeps the rifle across his knees, one eye fixed on the woodcutter.", "facts": ["f_silver_weakness"], "persuade": true, "manner": "threatening", "beliefs": {"c2": "doubt"}, "judgments": [{"category": "wild_accusation", "toward": "woodcutter"}]}
+  ```
+  error: facts ['f_wine_frenzy'] are ones you keep to yourself for now: rewrite your words without saying or hinting at them
+- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 4449 ms, tokens 1124/255
+  ```
+  The innkeeper's rough fingers close around your purse, and he bends close over the counter, voice dropping under the crackle of the fire. "Thank you kindly, dearie — paid up front, that's the way I like it. Lean close a moment: keep your voice low, the man by the fire don't need to hear it." Across the hall, the hooded woodcutter shivers by the hearth, rubbing a bandaged arm. "M-miss... forgive me, I-I took a fall in the snow... sprained my ankle somethin' awful, and a chill in my bones... I-I don't suppose... that blackberry wine might warm an old woodcutter through?" From his corner, the hunter's one eye slides from the woodcutter to you, rifle steady across his knees. "Girl, think twice before you pour that man anything. He limps in with a stammer and a story, and begs drink from a stranger — that smells wrong to me. Werewolves cannot bear the touch of silver, and I mean to find which one of you is hiding the beast." The moon is only a thin red rim above the trees, but the room has already grown colder somehow.
   ```
 
 ### Engine
@@ -35,166 +37,166 @@ time passed: True; total 19301 ms
       perceived by player, innkeeper, hunter
       appraisal innkeeper -> player: pays_or_bribes (event) -30 = cooperative  ** suspicious -> cooperative **
     queue: {"wave": ["innkeeper (addressed)", "woodcutter (aim)"]}
-      appraisal innkeeper -> player: protects_inn (judgment) -10 = cooperative
     innkeeper move {"to": "player"}: ok move is possible.
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": ["hunter", "innkeeper", "player", "woodcutter"]}
-    innkeeper talk {"words": "Ah, coin on the counter before the fire's even warmed you — you've a good head on your shoulders, girl, and t: ok talk is possible.
+    innkeeper talk {"words": "Thank you kindly, dearie — paid up front, that's the way I like it. Lean close a moment: keep your voice low,: ok talk is possible.
       perceived by innkeeper, hunter, player, woodcutter
-    gesture: {"npc": "innkeeper", "gesture": "Weighs the purse in his palm, nods approvingly, and wipes the mug a little faster."}
+    gesture: {"npc": "innkeeper", "gesture": "Pockets the purse, wipes the mug, then leans in as if discussing the bill."}
     woodcutter move {"to": "player"}: ok move is possible.
       perceived by woodcutter, player, hunter
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion woodcutter -> hunter: d20 15 +2 vs 15 (suspicious): success
-      persuasion woodcutter -> innkeeper: d20 3 +2 vs 10 (trustful): fail
+      persuasion woodcutter -> hunter: d20 2 +2 vs 15 (suspicious): fail
+      persuasion woodcutter -> innkeeper: d20 13 +2 vs 10 (trustful): success
       claim c2: woodcutter -> hunter: l_sprained_ankle
       claim c3: woodcutter -> innkeeper: l_sprained_ankle
       belief player: believe l_sprained_ankle (hearsay, from woodcutter)
-    woodcutter talk {"words": "M-Miss Red... forgive me, I-I took a fall in the snow on the way here — sprained my ankle dreadfully. C-Could: ok talk is possible.
+    woodcutter talk {"words": "M-miss... forgive me, I-I took a fall in the snow... sprained my ankle somethin' awful, and a chill in my bon: ok talk is possible.
       perceived by woodcutter, hunter, innkeeper, player
-    gesture: {"npc": "woodcutter", "gesture": "Hunched low by the fire, cradling his left arm, wincing as he shifts his weight off one foot."}
+    gesture: {"npc": "woodcutter", "gesture": "Hunch lower by the fire, rubbing your bandaged left arm and shivering, eyes downcast."}
     queue: {"wave": ["hunter (addressed)"]}
-      belief hunter: believe l_sprained_ankle (hearsay, from woodcutter)
-      appraisal hunter -> woodcutter: obstructs_investigation (judgment) +25 = suspicious
+      belief hunter: doubt l_sprained_ankle (judgment, from -)
+      appraisal hunter -> woodcutter: wild_accusation (judgment) +15 = suspicious
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion hunter -> innkeeper: d20 15 +0 vs 15 (suspicious): success
-      persuasion hunter -> woodcutter: d20 19 +0 vs 15 (suspicious): success
-    hunter talk {"to": ["woodcutter", "player"], "words": "Nobody drinks that wine tonight, girl — keep it in the basket. And you, woodc: ok talk is possible.
+      persuasion hunter -> innkeeper: d20 9 +0 vs 15 (suspicious): fail
+      persuasion hunter -> woodcutter: d20 9 +0 vs 15 (suspicious): fail
+      claim c4: hunter -> innkeeper: f_silver_weakness
+      belief player: believe f_silver_weakness (hearsay, from hunter)
+      claim c5: hunter -> woodcutter: f_silver_weakness
+    hunter talk {"to": ["player"], "words": "Girl, think twice before you pour that man anything. He limps in with a stammer and a story: ok talk is possible.
       perceived by hunter, innkeeper, player, woodcutter
       appraisal innkeeper -> hunter: threatens_inn (manner) +30 = suspicious
-    gesture: {"npc": "hunter", "gesture": "Shifts the rifle across his knees, eye fixed on the woodcutter's sleeves."}
-    queue_done: {"acted": ["innkeeper", "woodcutter", "hunter"], "deferred": [{"npc": "innkeeper", "why": "addressed", "reason": "already acted"}, {"npc": "woodcutter", "why": "addressed", "reason": "already acted"}]
+    gesture: {"npc": "hunter", "gesture": "Keeps the rifle across his knees, one eye fixed on the woodcutter."}
+    queue_done: {"acted": ["innkeeper", "woodcutter", "hunter"], "deferred": [{"npc": "innkeeper", "why": "addressed", "reason": "already acted"}], "dropped": [], "calls": 3}
 
 ### Notices
 - The coin purse passes from Red Riding Hood to the innkeeper.
 
 ### Narration (model)
 
-The innkeeper weighs your purse in his palm and nods, wiping his mug a little faster as he promises the room is yours — only keep your voice soft, for folk here are jumpy on a blood-moon night. Across the hall the woodcutter hunches lower by the fire, cradling his arm, stammering a plea to Red Riding Hood for a swallow of her blackberry wine. The hunter's rifle shifts across his knees, one eye fixed on the man's sleeves. "Nobody drinks that wine tonight, girl — keep it in the basket. And you, woodcutter: hood down, and show me that arm." Beyond the barred door, the moon is only a thin red rim above the trees, but the hall already feels tighter, warmer, and watchful.
+The innkeeper's rough fingers close around your purse, and he bends close over the counter, voice dropping under the crackle of the fire. "Thank you kindly, dearie — paid up front, that's the way I like it. Lean close a moment: keep your voice low, the man by the fire don't need to hear it." Across the hall, the hooded woodcutter shivers by the hearth, rubbing a bandaged arm. "M-miss... forgive me, I-I took a fall in the snow... sprained my ankle somethin' awful, and a chill in my bones... I-I don't suppose... that blackberry wine might warm an old woodcutter through?" From his corner, the hunter's one eye slides from the woodcutter to you, rifle steady across his knees. "Girl, think twice before you pour that man anything. He limps in with a stammer and a story, and begs drink from a stranger — that smells wrong to me. Werewolves cannot bear the touch of silver, and I mean to find which one of you is hiding the beast." The moon is only a thin red rim above the trees, but the room has already grown colder somehow.
 
 
 ## Round 2 - ""You keep looking at the woodcutter. What did you see when he came in? You can tell me.""
-time passed: True; total 11645 ms
+time passed: True; total 11034 ms
 
 ### Model calls
-- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2359 ms, tokens 1601/89
+- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2432 ms, tokens 1638/103
   ```
-  {"kind": "act", "intent": "ask hunter about woodcutter", "move": null, "command": "talk", "params": {"to": ["hunter"], "words": "You keep looking at the woodcutter. What did you see when he came in? You can tell me."}, "facts": [], "persuade": true, "manner": "friendly"}
+  {"kind":"act","intent":"Ask innkeeper what he saw when woodcutter entered","move":null,"command":"talk","params":{"to":["innkeeper"],"words":"You keep looking at the woodcutter. What did you see when he came in? You can tell me."},"facts":[],"persuade":true,"manner":"friendly"}
   ```
-- **npc / innkeeper** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 3862 ms, tokens 1721/167
+- **npc / innkeeper** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 4184 ms, tokens 1773/182
   ```
-  {"move": "player", "command": "talk", "params": {"to": ["player"]}, "words": "Come close, girl, and keep it under your hood — when the woodcutter came in from the storm, his left hand was dripping blood, and no splinter I've seen cuts so deep. Paid guests get honest answers, and you paid proper.", "gesture": "Lean in, voice dropped to a whisper, eyes darting toward the fire.", "facts": ["f_left_hand_bleeds"], "persuade": true, "manner": "evasive", "beliefs": {"c3": "doubt"}, "judgments": []}
+  {"move": "player", "command": "talk", "params": {"to": ["player"]}, "words": "Lower still, dearie — you paid, so you'll hear it straight: when that woodcutter came in from the storm, his left hand was dripping blood, and he'd say nothing of it.", "gesture": "I lean close, wiping the mug slow, eyes darting to the fire.", "facts": ["f_left_hand_bleeds"], "persuade": true, "manner": "evasive", "beliefs": {"c3": "doubt", "c4": "believe"}, "judgments": []}
   ```
-- **npc / hunter** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 5393 ms, tokens 1880/230
+- **npc / hunter** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 5205 ms, tokens 1835/216
   ```
-  {"move": null, "command": "talk", "params": {"to": ["player"]}, "words": "He came limping on the wrong foot, girl, and shivers like no cold I've felt. Keep that wine corked and watch him with me.", "gesture": "Keeps the rifle across his knees, muzzle angled toward the woodcutter, one eye never leaving him.", "facts": ["f_silver_weakness", "l_sprained_ankle", "a_woodcutter_is_werewolf"], "persuade": true, "manner": "threatening", "beliefs": {}, "judgments": [{"category": "wild_accusation", "toward": "woodcutter"}]}
+  {"move": null, "command": null, "params": {}, "words": "I saw him hunched by the fire, girl, cloaked to the eyes and limping on the wrong foot for a sprained ankle. He begs drink from strangers and won't show his face. Show us your left arm, woodcutter, or I start thinking you've a wound worth hiding.", "gesture": "Nods at the woodcutter's hood, thumb resting near the rifle.", "facts": ["f_silver_weakness"], "persuade": false, "manner": "threatening", "beliefs": {}, "judgments": []}
   ```
-- **npc / woodcutter** (addressed: the hunter spoke to them, npc-6.1): ok, 1 attempt(s), 5058 ms, tokens 1695/204
+- **npc / woodcutter** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 5848 ms, tokens 1733/225
   ```
-  {"move": "player", "command": null, "params": {}, "words": "D-Don't listen to him, miss... a one-eyed hunter with a b-bloody rifle, shouting orders at a poor hurt man? I-I only cut my hand on my own axe and turned my ankle in the snow — b-but I've seen the chef staring up the stairs with b-bloody hands, if you want something to wonder at.", "gesture": "Shrinks back, hood lower, wounded eyes flicking from the rifle to Red's face.", "facts": ["l_axe_cut", "l_sprained_ankle", "l_chef_watches_stairs"], "persuade": true, "manner": "evasive", "beliefs": {}, "judgments": []}
+  {"move": "player", "command": null, "params": {}, "words": "D-don't listen to his talk of beasts, miss... th-the real wrongness is in the kitchen — th-the chef keeps staring up the stairs with b-bloody hands, and s-something scratches at his back door. I-I only want a sip of that wine to warm me, p-please...", "gesture": "Hunch smaller by the fire, cradling the bandaged left arm, eyes wide and wet.", "facts": ["l_chef_watches_stairs", "l_noise_in_kitchen", "l_sprained_ankle"], "persuade": true, "manner": "evasive", "beliefs": {"c5": "believe"}, "judgments": []}
   ```
-- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3874 ms, tokens 1254/139
+- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 2735 ms, tokens 1276/201
   ```
-  The innkeeper leans close, breath warm with ale, and whispers his answer under the crackle of the fire — the woodcutter's left hand dripping blood no splinter could cut. The hunter never lowers his rifle from across his knees, one eye fixed as he murmurs to keep your wine corked and watch with him, while across the hall the woodcutter shrinks by the hearth and stammers his defense, hurling the question back at a chef upstairs with bloody hands. Three stories now tangle like yarn by the fire, and through the frost-kissed window the blood moon clears the treetops, thin as a nail paring, climbing.
+  The innkeeper leans close over the scarred counter, voice dropped to a whisper: "Lower still, dearie — you paid, so you'll hear it straight: when that woodcutter came in from the storm, his left hand was dripping blood, and he'd say nothing of it." Before you can answer, the one-eyed hunter's thumb drifts toward his rifle. "Show us your left arm, woodcutter, or I start thinking you've a wound worth hiding." The big man only hunches smaller by the fire, cradling the bandaged arm, eyes wet as he stammers, "D-don't listen to his talk of beasts, miss... th-the real wrongness is in the kitchen — th-the chef keeps staring up the stairs with b-bloody hands, and s-something scratches at his back door." The blood moon clears the treetops, and through the shuttered windows its light seems to redden the snow.
   ```
 
 ### Engine
-    interpreter: act move=None command=talk {"to": ["hunter"], "words": "You keep looking at the woodcutter. What did you see when he came in? You can tell me."} facts=[] persuade=True manner=friendly
+    interpreter: act move=None command=talk {"to": ["innkeeper"], "words": "You keep looking at the woodcutter. What did you see when he came in? You can tell me."} facts=[] persuade=True manner=friendly
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion player -> hunter: d20 4 +1 vs 15 (suspicious): fail
-      persuasion player -> innkeeper: d20 10 +1 vs 5 (cooperative): success
-      persuasion player -> woodcutter: d20 10 +1 vs 10 (trustful): success
-    player talk {"to": ["hunter"], "words": "You keep looking at the woodcutter. What did you see when he came in? You can tell me."}: ok talk is possible.
+      persuasion player -> hunter: d20 3 +1 vs 15 (suspicious): fail
+      persuasion player -> innkeeper: d20 20 +1 vs 5 (cooperative): success
+      persuasion player -> woodcutter: d20 3 +1 vs 10 (trustful): fail
+    player talk {"to": ["innkeeper"], "words": "You keep looking at the woodcutter. What did you see when he came in? You can tell me."}: ok talk is possible.
       perceived by player, hunter, innkeeper, woodcutter
     queue: {"wave": ["innkeeper (addressed)", "hunter (addressed)", "woodcutter (addressed)"]}
       belief innkeeper: doubt l_sprained_ankle (judgment, from -)
+      belief innkeeper: believe f_silver_weakness (hearsay, from hunter)
     innkeeper move {"to": "player"}: ok move is possible.
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion innkeeper -> hunter: d20 17 +0 vs 15 (suspicious): success
-      persuasion innkeeper -> woodcutter: d20 13 +0 vs 10 (trustful): success
-      claim c4: innkeeper -> hunter: f_left_hand_bleeds
-    clue: {"listener": "hunter", "rule": "clue_chain", "speaker": "innkeeper", "fact": "f_left_hand_bleeds"}
-      appraisal hunter -> innkeeper: logical_clue (clue) -30 = cooperative  ** suspicious -> cooperative **
+      persuasion innkeeper -> hunter: d20 20 +0 vs 15 (suspicious): success
+      persuasion innkeeper -> woodcutter: d20 15 +0 vs 10 (trustful): success
+      claim c6: innkeeper -> hunter: f_left_hand_bleeds
       belief player: believe f_left_hand_bleeds (hearsay, from innkeeper)
-      claim c5: innkeeper -> woodcutter: f_left_hand_bleeds
-    innkeeper talk {"to": ["player"], "words": "Come close, girl, and keep it under your hood — when the woodcutter came in from the storm,: ok talk is possible.
+      claim c7: innkeeper -> woodcutter: f_left_hand_bleeds
+    innkeeper talk {"to": ["player"], "words": "Lower still, dearie — you paid, so you'll hear it straight: when that woodcutter came in fr: ok talk is possible.
       perceived by innkeeper, hunter, player, woodcutter
-    gesture: {"npc": "innkeeper", "gesture": "Lean in, voice dropped to a whisper, eyes darting toward the fire."}
-      appraisal hunter -> woodcutter: wild_accusation (judgment) +15 = suspicious
+    gesture: {"npc": "innkeeper", "gesture": "I lean close, wiping the mug slow, eyes darting to the fire."}
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion hunter -> innkeeper: d20 7 +0 vs 15 (suspicious): fail
-      persuasion hunter -> woodcutter: d20 7 +0 vs 15 (suspicious): fail
-      claim c6: hunter -> innkeeper: f_silver_weakness
-      claim c7: hunter -> innkeeper: l_sprained_ankle
-      claim c8: hunter -> innkeeper: a_woodcutter_is_werewolf
-      belief player: believe f_silver_weakness (hearsay, from hunter)
-      belief player: believe l_sprained_ankle (hearsay, from hunter)
-      belief player: believe a_woodcutter_is_werewolf (hearsay, from hunter)
+      claim c8: hunter -> innkeeper: f_silver_weakness
       claim c9: hunter -> woodcutter: f_silver_weakness
-      claim c10: hunter -> woodcutter: l_sprained_ankle
-      claim c11: hunter -> woodcutter: a_woodcutter_is_werewolf
-    hunter talk {"to": ["player"], "words": "He came limping on the wrong foot, girl, and shivers like no cold I've felt. Keep that wine: ok talk is possible.
+    hunter talk {"words": "I saw him hunched by the fire, girl, cloaked to the eyes and limping on the wrong foot for a sprained ankle. : ok talk is possible.
       perceived by hunter, innkeeper, player, woodcutter
       appraisal innkeeper -> hunter: threatens_inn (manner) +30 = hostile  ** suspicious -> hostile **
-      appraisal woodcutter -> hunter: accused_me (event) +30 = hostile  ** suspicious -> hostile **
-    gesture: {"npc": "hunter", "gesture": "Keeps the rifle across his knees, muzzle angled toward the woodcutter, one eye never leaving him."}
+    gesture: {"npc": "hunter", "gesture": "Nods at the woodcutter's hood, thumb resting near the rifle."}
+      belief woodcutter: believe f_silver_weakness (hearsay, from hunter)
     woodcutter move {"to": "player"}: ok move is possible.
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion woodcutter -> hunter: d20 19 +2 vs 15 (suspicious): success
-      persuasion woodcutter -> innkeeper: d20 18 +2 vs 10 (trustful): success
-      claim c12: woodcutter -> hunter: l_axe_cut
-      claim c13: woodcutter -> hunter: l_sprained_ankle
-      claim c14: woodcutter -> hunter: l_chef_watches_stairs
-      claim c15: woodcutter -> innkeeper: l_axe_cut
-      claim c16: woodcutter -> innkeeper: l_sprained_ankle
-      claim c17: woodcutter -> innkeeper: l_chef_watches_stairs
-      belief player: believe l_axe_cut (hearsay, from woodcutter)
+      persuasion woodcutter -> hunter: d20 1 +2 vs 15 (suspicious): fail
+      persuasion woodcutter -> innkeeper: d20 17 +2 vs 10 (trustful): success
+      claim c10: woodcutter -> hunter: l_chef_watches_stairs
+      claim c11: woodcutter -> hunter: l_noise_in_kitchen
+      claim c12: woodcutter -> hunter: l_sprained_ankle
+      claim c13: woodcutter -> innkeeper: l_chef_watches_stairs
+      claim c14: woodcutter -> innkeeper: l_noise_in_kitchen
+      claim c15: woodcutter -> innkeeper: l_sprained_ankle
       belief player: believe l_chef_watches_stairs (hearsay, from woodcutter)
-    woodcutter talk {"words": "D-Don't listen to him, miss... a one-eyed hunter with a b-bloody rifle, shouting orders at a poor hurt man? I: ok talk is possible.
+      belief player: believe l_noise_in_kitchen (hearsay, from woodcutter)
+    woodcutter talk {"words": "D-don't listen to his talk of beasts, miss... th-the real wrongness is in the kitchen — th-the chef keeps sta: ok talk is possible.
       perceived by woodcutter, hunter, innkeeper, player
-    gesture: {"npc": "woodcutter", "gesture": "Shrinks back, hood lower, wounded eyes flicking from the rifle to Red's face."}
-    queue_done: {"acted": ["innkeeper", "hunter", "woodcutter"], "deferred": [{"npc": "innkeeper", "why": "reaction", "reason": "already acted"}, {"npc": "hunter", "why": "addressed", "reason": "already acted"}], "dr
+    gesture: {"npc": "woodcutter", "gesture": "Hunch smaller by the fire, cradling the bandaged left arm, eyes wide and wet."}
+    queue_done: {"acted": ["innkeeper", "hunter", "woodcutter"], "deferred": [{"npc": "innkeeper", "why": "reaction", "reason": "already acted"}], "dropped": [], "calls": 3}
 
 ### Notices
-- Persuasion on the hunter: d20 4 + 1 vs a suspicious listener: it does not land.
-- Persuasion on the innkeeper: d20 10 + 1 vs a cooperative listener: it lands.
-- Persuasion on the woodcutter: d20 10 + 1 vs a trustful listener: it lands.
+- Persuasion on the hunter: d20 3 + 1 vs a suspicious listener: it does not land.
+- Persuasion on the innkeeper: d20 20 + 1 vs a cooperative listener: it lands.
+- Persuasion on the woodcutter: d20 3 + 1 vs a trustful listener: it does not land.
 
 ### Narration (model)
 
-The innkeeper leans close, breath warm with ale, and whispers his answer under the crackle of the fire — the woodcutter's left hand dripping blood no splinter could cut. The hunter never lowers his rifle from across his knees, one eye fixed as he murmurs to keep your wine corked and watch with him, while across the hall the woodcutter shrinks by the hearth and stammers his defense, hurling the question back at a chef upstairs with bloody hands. Three stories now tangle like yarn by the fire, and through the frost-kissed window the blood moon clears the treetops, thin as a nail paring, climbing.
+The innkeeper leans close over the scarred counter, voice dropped to a whisper: "Lower still, dearie — you paid, so you'll hear it straight: when that woodcutter came in from the storm, his left hand was dripping blood, and he'd say nothing of it." Before you can answer, the one-eyed hunter's thumb drifts toward his rifle. "Show us your left arm, woodcutter, or I start thinking you've a wound worth hiding." The big man only hunches smaller by the fire, cradling the bandaged arm, eyes wet as he stammers, "D-don't listen to his talk of beasts, miss... th-the real wrongness is in the kitchen — th-the chef keeps staring up the stairs with b-bloody hands, and s-something scratches at his back door." The blood moon clears the treetops, and through the shuttered windows its light seems to redden the snow.
 
 
 ## Round 3 - "I walk over to the hunter and give him my bottle of blackberry wine. "For your leg. Keep it away from him.""
-time passed: True; total 11393 ms
+time passed: True; total 16469 ms
 
 ### Model calls
-- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 1955 ms, tokens 1823/65
+- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 1739 ms, tokens 1835/65
   ```
-  {"kind": "act", "intent": "give wine to hunter", "move": "hunter", "command": "give", "params": {"item": "blackberry_wine", "target": "hunter"}, "facts": [], "persuade": false, "manner": "friendly"}
+  {"kind":"act","intent":"Give wine to hunter for his leg","move":"hunter","command":"give","params":{"item":"blackberry_wine","target":"hunter"},"facts":["f_silver_weakness"],"persuade":false,"manner":"friendly","question":null,"reason":null}
   ```
-- **npc / hunter** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 5164 ms, tokens 2174/255
+- **npc / hunter** (addressed: Red Riding Hood gives the blackberry wine to the hunter, npc-6.1): retried, 2 attempt(s), 11009 ms, tokens 4536/519
   ```
-  {"move": null, "command": "talk", "params": {"to": ["player"]}, "words": "Good girl — that wine stays corked, it'd send the beast mad, not kill it. His arm's what I shot tonight; a bloody left hand fits. Bring me anything silver you can find, and don't turn your back on him.", "gesture": "Tucks the wine under one arm without drinking, keeps the rifle's weight shifted toward the woodcutter.", "facts": ["f_wine_frenzy", "f_shot_left_arm", "f_silver_weakness"], "persuade": true, "manner": "threatening", "beliefs": {"c4": "believe", "c12": "doubt", "c13": "doubt", "c14": "doubt"}, "judgments": [{"category": "defends_suspect", "toward": "woodcutter"}, {"category": "wild_accusation", "toward": "woodcutter"}]}
+  {"move": null, "command": null, "params": {}, "words": "Good girl, keep it from him. Listen close: undiluted blackberry wine drives a blood-moon wolf into a frenzy no rifle can catch. If you mean to pour anyone a drink, pour it cut with water \u2014 and pour it for the woodcutter only when I've seen his left arm.", "gesture": "Tucks the bottle inside my coat, rifle never leaving my knee.", "facts": ["f_wine_frenzy"], "persuade": true, "manner": "threatening", "beliefs": {"c6": "believe", "c10": "doubt", "c11": "doubt", "c12": "doubt"}, "judgments": [{"category": "defends_suspect", "toward": "woodcutter"}]}
   ```
-- **npc / innkeeper** (reaction: now hostile toward hunter, npc-6.1): ok, 1 attempt(s), 5614 ms, tokens 2021/301
   ```
-  {"move": null, "command": "talk", "params": {"to": ["hunter"]}, "words": "Now see here, hunter — this is my house, and I'll have no rifle-waving scarecrow driving paying folk out of it on a blood-moon night. The woodcutter's a hurt man who asks for a swallow of wine, not a trial by your one good eye. Sit quiet or take your trouble out into the snow.", "gesture": "I plant myself squarely between the hunter and the fire, arms crossed over my apron, keys jangling.", "facts": ["a_woodcutter_is_werewolf"], "persuade": true, "manner": "threatening", "beliefs": {"c6": "believe", "c7": "doubt", "c8": "doubt", "c15": "believe", "c16": "believe", "c17": "believe"}, "judgments": [{"category": "threatens_inn_claim", "toward": "hunter"}, {"category": "refuses_to_pay", "toward": "hunter"}]}
+  {"move": null, "command": "talk", "params": {"to": ["player"]}, "words": "Good girl, keep that bottle from him. Hear me plain, girl: undiluted blackberry wine drives a blood-moon wolf into a frenzy no rifle can catch. Pour anyone a drink only cut with water \u2014 and the woodcutter gets none till I've seen his left arm.", "gesture": "Tucks the bottle inside my coat, rifle never leaving my knee.", "facts": ["f_wine_frenzy"], "persuade": true, "manner": "threatening", "beliefs": {"c6": "believe", "c10": "doubt", "c11": "doubt", "c12": "doubt"}, "judgments": [{"category": "defends_suspect", "toward": "woodcutter"}]}
   ```
-- **npc / chef** (aim: Bring stew and comfort the shivering woodcutter and the girl in red., npc-6.1): ok, 1 attempt(s), 5016 ms, tokens 1150/213
+  error: facts ['f_wine_frenzy'] are guarded: say them only to [['player']], naming only them in params.to with command talk, or rewrite your words without saying or hinting at them
+- **npc / innkeeper** (reaction: now hostile toward hunter, npc-6.1): ok, 1 attempt(s), 5107 ms, tokens 2027/221
   ```
-  {"move": "hall", "command": "talk", "params": {"to": ["woodcutter", "player"]}, "words": "Come by the fire, dearie, both of you — there's hot stew with your names on it. My hands are red only from the butchering, so don't you fret, and the kitchen's been quiet all night, nary a scratch at the door.", "gesture": "Hurries in cradling a steaming pot, humming softly, waving them toward the fireplace.", "facts": ["f_chef_cooking_blood", "f_kitchen_quiet"], "persuade": false, "manner": "friendly", "beliefs": {}, "judgments": []}
+  {"move": "counter", "command": "talk", "params": {"to": ["hunter"]}, "words": "Now see here, hunter — no beast-talk in my hall! My inn's paid for and peaceful, and I'll not have you brandishing that rifle and scaring off my guests over a man's cold hands. Take your wild accusations out that door or pay for the damages they'll cost me.", "gesture": "Steps between the hunter and the woodcutter, mug gripped tight, keys jangling.", "facts": [], "persuade": true, "manner": "threatening", "beliefs": {"c8": "believe", "c13": "doubt", "c14": "doubt", "c15": "believe"}, "judgments": [{"category": "threatens_inn_claim", "toward": "hunter"}]}
   ```
-- **npc / woodcutter** (aim: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef into giving you the blackberry wine., npc-6.1): ok, 1 attempt(s), 4737 ms, tokens 1998/191
+- **npc / chef** (aim: Bring stew and comfort the shivering woodcutter and the girl in red., npc-6.1): ok, 1 attempt(s), 2745 ms, tokens 1150/98
   ```
-  {"move": "player", "command": null, "params": {}, "words": "M-Miss Red, please... the hunter won't listen to reason. C-Could you at least fetch me a swallow of that blackberry wine? My ankle's swelling fit to burst, and the sh-shivers won't stop.", "gesture": "He sinks lower, clutching his wounded arm under the cloak, teeth chattering theatrically.", "facts": ["l_sprained_ankle"], "persuade": true, "manner": "friendly", "beliefs": {"c5": "doubt", "c9": "believe", "c10": "believe", "c11": "doubt"}, "judgments": []}
+  {"move": "hall", "command": null, "params": {}, "words": "Hush now, dearie, you're shivering fit to rattle your bones — stew's on its way for everyone, hot as I can make it.", "gesture": "Carries a steaming pot carefully, humming low.", "facts": [], "persuade": false, "manner": "friendly", "beliefs": {}, "judgments": []}
   ```
-- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3800 ms, tokens 1411/189
+- **npc / woodcutter** (aim: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef into giving you the blackberry wine., npc-6.1): ok, 1 attempt(s), 5085 ms, tokens 2005/195
   ```
-  You press the bottle into the hunter's good hand, and he tucks it under his arm corked, muttering his thanks even as the rifle's muzzle drifts up toward the shivering woodcutter. The innkeeper plants himself between them, apron bristling, keys jangling, while the chef coaxes you both toward the hearth with a pot of steaming stew and red-stained hands raised in peace. Behind you, the woodcutter sinks lower by the fire, hood low, clutching his arm. "M-Miss Red, please... the hunter won't listen to reason. C-Could you at least fetch me a swallow of that blackberry wine? My ankle's swelling fit to burst, and the sh-shivers won't stop." Outside, red light creeps across the snow, and the chef's silver cutlery glints warmly in the firelight within easy reach.
+  {"move": "player", "command": "talk", "params": {"to": ["player", "hunter", "innkeeper"]},
+   "words": "M-my arm? I-I cut it on my own axe, days ago, it's naught but a scab now... I-I'm just a poor woodcutter, miss, c-cold through and through — a sip of that wine, that's all I ask, I-I'd be so grateful...",
+   "gesture": "hunches smaller, pulling the cloak tight, hiding the left arm against his body",
+   "facts": ["l_axe_cut", "l_sprained_ankle"], "persuade": true, "manner": "evasive",
+   "beliefs": {"c7": "doubt", "c9": "believe"},
+   "judgments": []}
+  ```
+- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3699 ms, tokens 1377/132
+  ```
+  The hunter tucks your bottle into his coat with a grim nod, his rifle swinging up to bear on the woodcutter even as the innkeeper plants himself between them, keys jangling furiously. The woodcutter shrinks by the fire, hood low, left arm pressed tight against his body as he begs — not for mercy, but for a sip of the very wine he's been told he can't touch. Steam and warmth drift over from the hearth where the chef hums with the stew pot, a small island of comfort in a hall gone tight with fear. Outside, red light is starting to creep across the snow.
   ```
 
 ### Engine
-    interpreter: act move=hunter command=give {"item": "blackberry_wine", "target": "hunter"} facts=[] persuade=False manner=friendly
+    interpreter: act move=hunter command=give {"item": "blackberry_wine", "target": "hunter"} facts=['f_silver_weakness'] persuade=False manner=friendly
     player move {"to": "hunter"}: ok move is possible.
       perceived by player, hunter
       effect {"op": "transfer_item", "item": "blackberry_wine", "frm": "player", "to": "hunter"}
@@ -202,84 +204,66 @@ time passed: True; total 11393 ms
       perceived by player, hunter
       appraisal hunter -> player: shares_wine (event) -40 = cooperative  ** suspicious -> cooperative **
     queue: {"wave": ["hunter (addressed)", "innkeeper (reaction)", "chef (aim)", "woodcutter (aim)"]}
+    clue: {"listener": "hunter", "rule": "clue_chain", "speaker": "innkeeper", "fact": "f_left_hand_bleeds"}
+      appraisal hunter -> innkeeper: logical_clue (clue) -30 = cooperative  ** suspicious -> cooperative **
       belief hunter: believe f_left_hand_bleeds (hearsay, from innkeeper)
-    contradiction: {"npc": "hunter", "fact": "l_axe_cut", "speaker": "woodcutter", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]}
-      appraisal hunter -> woodcutter: lie_exposed (contradiction) +30 = hostile  ** suspicious -> hostile **
-    standoff: {"npc": "hunter", "target": "woodcutter", "state": "raised"}
     rule: {"rule": "clue_chain", "who": "hunter"}
       belief hunter: believe a_woodcutter_is_werewolf (strong, from rule)
-      belief hunter: doubt l_sprained_ankle (judgment, from -)
+      appraisal hunter -> woodcutter: accusation (evidence) +45 = hostile  ** suspicious -> hostile **
+    standoff: {"npc": "hunter", "target": "woodcutter", "state": "raised"}
       belief hunter: doubt l_chef_watches_stairs (judgment, from -)
+      belief hunter: doubt l_noise_in_kitchen (judgment, from -)
+      belief hunter: doubt l_sprained_ankle (judgment, from -)
       appraisal hunter -> woodcutter: defends_suspect (judgment) +20 = hostile
-      appraisal hunter -> woodcutter: wild_accusation (judgment) +15 = hostile
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
       persuasion hunter -> innkeeper: d20 1 +0 vs 20 (hostile): fail
-      persuasion hunter -> woodcutter: d20 18 +0 vs 20 (hostile): fail
-      claim c18: hunter -> innkeeper: f_wine_frenzy
-      claim c19: hunter -> innkeeper: f_shot_left_arm
-    clue: {"listener": "innkeeper", "rule": "clue_chain", "speaker": "hunter", "fact": "f_shot_left_arm"}
-      claim c20: hunter -> innkeeper: f_silver_weakness
+      persuasion hunter -> woodcutter: d20 9 +0 vs 15 (suspicious): fail
+      claim c16: hunter -> innkeeper: f_wine_frenzy
       belief player: believe f_wine_frenzy (hearsay, from hunter)
-      belief player: believe f_shot_left_arm (hearsay, from hunter)
-    rule: {"rule": "clue_chain", "who": "player"}
-      claim c21: hunter -> woodcutter: f_wine_frenzy
-      claim c22: hunter -> woodcutter: f_shot_left_arm
-      claim c23: hunter -> woodcutter: f_silver_weakness
-    hunter talk {"to": ["player"], "words": "Good girl — that wine stays corked, it'd send the beast mad, not kill it. His arm's what I : ok talk is possible.
+      claim c17: hunter -> woodcutter: f_wine_frenzy
+    hunter talk {"to": ["player"], "words": "Good girl, keep that bottle from him. Hear me plain, girl: undiluted blackberry wine drives: ok talk is possible.
       perceived by hunter, innkeeper, player, woodcutter
       appraisal innkeeper -> hunter: threatens_inn (manner) +30 = hostile
-    gesture: {"npc": "hunter", "gesture": "Tucks the wine under one arm without drinking, keeps the rifle's weight shifted toward the woodcutter."}
-      belief innkeeper: believe f_silver_weakness (hearsay, from hunter)
-      belief innkeeper: doubt l_sprained_ankle (judgment, from -)
-      belief innkeeper: doubt a_woodcutter_is_werewolf (judgment, from -)
-      belief innkeeper: believe l_axe_cut (hearsay, from woodcutter)
+    gesture: {"npc": "hunter", "gesture": "Tucks the bottle inside my coat, rifle never leaving my knee."}
+      belief innkeeper: doubt l_chef_watches_stairs (judgment, from -)
+      belief innkeeper: doubt l_noise_in_kitchen (judgment, from -)
       belief innkeeper: believe l_sprained_ankle (hearsay, from woodcutter)
-      belief innkeeper: believe l_chef_watches_stairs (hearsay, from woodcutter)
       appraisal innkeeper -> hunter: threatens_inn_claim (judgment) +30 = hostile
-      appraisal innkeeper -> hunter: refuses_to_pay (judgment) +10 = hostile
+    innkeeper move {"to": "counter"}: ok move is possible.
+      perceived by innkeeper, player, hunter
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion innkeeper -> hunter: d20 5 +0 vs 5 (cooperative): success
-      persuasion innkeeper -> woodcutter: d20 1 +0 vs 10 (trustful): fail
-      claim c24: innkeeper -> hunter: a_woodcutter_is_werewolf
-      belief player: believe a_woodcutter_is_werewolf (hearsay, from innkeeper)
-      claim c25: innkeeper -> woodcutter: a_woodcutter_is_werewolf
-    innkeeper talk {"to": ["hunter"], "words": "Now see here, hunter — this is my house, and I'll have no rifle-waving scarecrow driving pa: ok talk is possible.
+      persuasion innkeeper -> hunter: d20 16 +0 vs 5 (cooperative): success
+      persuasion innkeeper -> woodcutter: d20 20 +0 vs 10 (trustful): success
+    innkeeper talk {"to": ["hunter"], "words": "Now see here, hunter — no beast-talk in my hall! My inn's paid for and peaceful, and I'll n: ok talk is possible.
       perceived by innkeeper, hunter, player, woodcutter
       appraisal hunter -> innkeeper: provocation (manner) +30 = suspicious  ** cooperative -> suspicious **
-      appraisal woodcutter -> innkeeper: accused_me (event) +30 = suspicious  ** trustful -> suspicious **
-    gesture: {"npc": "innkeeper", "gesture": "I plant myself squarely between the hunter and the fire, arms crossed over my apron, keys jangling."}
+    gesture: {"npc": "innkeeper", "gesture": "Steps between the hunter and the woodcutter, mug gripped tight, keys jangling."}
     chef move {"to": "hall"}: ok move is possible.
       perceived by chef
     conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": ["chef"]}
-      claim c26: chef -> hunter: f_chef_cooking_blood
-      claim c27: chef -> hunter: f_kitchen_quiet
-      claim c28: chef -> innkeeper: f_chef_cooking_blood
-      claim c29: chef -> innkeeper: f_kitchen_quiet
-      belief player: believe f_chef_cooking_blood (hearsay, from chef)
-      belief player: believe f_kitchen_quiet (hearsay, from chef)
-      claim c30: chef -> woodcutter: f_chef_cooking_blood
-      claim c31: chef -> woodcutter: f_kitchen_quiet
-    chef talk {"to": ["woodcutter", "player"], "words": "Come by the fire, dearie, both of you — there's hot stew with your names on i: ok talk is possible.
+    chef talk {"words": "Hush now, dearie, you're shivering fit to rattle your bones — stew's on its way for everyone, hot as I can ma: ok talk is possible.
       perceived by chef, hunter, innkeeper, player, woodcutter
-    gesture: {"npc": "chef", "gesture": "Hurries in cradling a steaming pot, humming softly, waving them toward the fireplace."}
+    gesture: {"npc": "chef", "gesture": "Carries a steaming pot carefully, humming low."}
       belief woodcutter: doubt f_left_hand_bleeds (judgment, from -)
-      belief woodcutter: believe f_silver_weakness (hearsay, from hunter)
-      belief woodcutter: believe l_sprained_ankle (strong, from hunter)
-      belief woodcutter: doubt a_woodcutter_is_werewolf (judgment, from -)
     woodcutter move {"to": "player"}: ok move is possible.
       perceived by woodcutter, player, hunter
     conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion woodcutter -> chef: d20 16 +2 vs 10 (trustful): success
-      persuasion woodcutter -> hunter: d20 4 +2 vs 20 (hostile): fail
-      persuasion woodcutter -> innkeeper: d20 10 +2 vs 10 (trustful): success
-      claim c32: woodcutter -> chef: l_sprained_ankle
-      claim c33: woodcutter -> hunter: l_sprained_ankle
-      claim c34: woodcutter -> innkeeper: l_sprained_ankle
-    woodcutter talk {"words": "M-Miss Red, please... the hunter won't listen to reason. C-Could you at least fetch me a swallow of that blac: ok talk is possible.
+      persuasion woodcutter -> chef: d20 2 +2 vs 10 (trustful): fail
+      persuasion woodcutter -> hunter: d20 13 +2 vs 20 (hostile): fail
+      persuasion woodcutter -> innkeeper: d20 19 +2 vs 10 (trustful): success
+      claim c18: woodcutter -> chef: l_axe_cut
+      claim c19: woodcutter -> chef: l_sprained_ankle
+      claim c20: woodcutter -> hunter: l_axe_cut
+    contradiction: {"npc": "hunter", "fact": "l_axe_cut", "speaker": "woodcutter", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]}
+      appraisal hunter -> woodcutter: lie_exposed (contradiction) +30 = hostile
+      claim c21: woodcutter -> hunter: l_sprained_ankle
+      claim c22: woodcutter -> innkeeper: l_axe_cut
+      claim c23: woodcutter -> innkeeper: l_sprained_ankle
+      belief player: believe l_axe_cut (hearsay, from woodcutter)
+    woodcutter talk {"to": ["player", "hunter", "innkeeper"], "words": "M-my arm? I-I cut it on my own axe, days ago, it's naught but a scab: ok talk is possible.
       perceived by woodcutter, chef, hunter, innkeeper, player
-      appraisal chef -> woodcutter: kindness (manner) -10 = cooperative  ** trustful -> cooperative **
-    gesture: {"npc": "woodcutter", "gesture": "He sinks lower, clutching his wounded arm under the cloak, teeth chattering theatrically."}
-    queue_done: {"acted": ["hunter", "innkeeper", "chef", "woodcutter"], "deferred": [{"npc": "hunter", "why": "reaction", "reason": "already acted"}, {"npc": "hunter", "why": "addressed", "reason": "already acted"},
+    gesture: {"npc": "woodcutter", "gesture": "hunches smaller, pulling the cloak tight, hiding the left arm against his body"}
+    queue_done: {"acted": ["hunter", "innkeeper", "chef", "woodcutter"], "deferred": [{"npc": "hunter", "why": "reaction", "reason": "already acted"}, {"npc": "hunter", "why": "reaction", "reason": "already acted"}, 
     schedule: {"npc": "chef", "turn": 3, "command": "move", "params": {"to": "fireplace"}}
     chef move {"to": "fireplace"}: ok move is possible.
       perceived by chef, player, hunter
@@ -290,371 +274,254 @@ time passed: True; total 11393 ms
 
 ### Narration (model)
 
-You press the bottle into the hunter's good hand, and he tucks it under his arm corked, muttering his thanks even as the rifle's muzzle drifts up toward the shivering woodcutter. The innkeeper plants himself between them, apron bristling, keys jangling, while the chef coaxes you both toward the hearth with a pot of steaming stew and red-stained hands raised in peace. Behind you, the woodcutter sinks lower by the fire, hood low, clutching his arm. "M-Miss Red, please... the hunter won't listen to reason. C-Could you at least fetch me a swallow of that blackberry wine? My ankle's swelling fit to burst, and the sh-shivers won't stop." Outside, red light creeps across the snow, and the chef's silver cutlery glints warmly in the firelight within easy reach.
+The hunter tucks your bottle into his coat with a grim nod, his rifle swinging up to bear on the woodcutter even as the innkeeper plants himself between them, keys jangling furiously. The woodcutter shrinks by the fire, hood low, left arm pressed tight against his body as he begs — not for mercy, but for a sip of the very wine he's been told he can't touch. Steam and warmth drift over from the hearth where the chef hums with the stew pot, a small island of comfort in a hall gone tight with fear. Outside, red light is starting to creep across the snow.
 
 
 ## Round 4 - ""Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where did you shoot the beast?""
-time passed: True; total 13660 ms
+time passed: True; total 14967 ms
 
 ### Model calls
-- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2226 ms, tokens 2107/80
+- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2156 ms, tokens 2044/102
   ```
-  {"kind":"act","intent":"share blood evidence and ask hunter","move":null,"command":"talk","params":{"to":["hunter"],"words":"Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where did you shoot the beast?"},"facts":["f_left_hand_bleeds"],"persuade":true,"manner":"calm"}
+  {"kind": "act", "intent": "Report bleeding hand to hunter, ask where he shot the wolf", "move": null, "command": "talk", "params": {"to": "hunter", "words": "Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where did you shoot the beast?"}, "facts": ["f_left_hand_bleeds"], "persuade": false, "manner": "calm"}
   ```
-- **npc / chef** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 5468 ms, tokens 1635/225
+- **npc / chef** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 6741 ms, tokens 1632/242
   ```
-  {"move": "fireplace", "command": "talk", "params": {"to": ["hunter", "player", "woodcutter"]}, "words": "Now, now, love, lower that rifle a mite — nobody's dying at my hearth tonight. If the woodcutter's hurt, let him warm his hands by the fire and have a spoon of stew; my own hands are red from butchering, so blood alone proves nothing but a hard day's work.", "gesture": "Bustles between hunter and woodcutter, ladle raised protectively, palms showing red.", "facts": ["f_chef_cooking_blood"], "persuade": true, "manner": "friendly", "beliefs": {"c32": "believe", "c35": "believe"}, "judgments": []}
+  {"move": "fireplace", "command": null, "params": {}, "words": "Kitchen's been quiet as the grave all night, dearie — nary a scratch at my door, so whatever's out there never came nosing round my pots. And mind you, my own hands are red only from butchering the stew meat, so let's not go pointing fingers at every red-stained soul.", "gesture": "wipes red hands on floury apron, standing warm and calm between hunter and woodcutter", "facts": ["f_kitchen_quiet", "f_chef_cooking_blood"], "persuade": true, "manner": "friendly", "beliefs": {"c18": "doubt", "c19": "doubt", "c24": "believe"}, "judgments": []}
   ```
-- **npc / innkeeper** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 7442 ms, tokens 2522/340
+- **npc / innkeeper** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 8946 ms, tokens 2205/385
   ```
-  {"move": null, "command": null, "params": {}, "words": "Aye, the man's hand was bloody when he staggered in, that's no lie of mine — but I'll not stand here settling scores while folk are unlit and unpaid. One swallow of wine for the poor man, hunter, and leave the trial for daylight.", "gesture": "Wipes the same mug in frantic circles, eyes darting between rifle and hearth.", "facts": ["f_left_hand_bleeds"], "persuade": false, "manner": "evasive", "beliefs": {"c18": "believe", "c19": "believe", "c20": "believe", "c28": "believe", "c29": "believe", "c34": "believe", "c37": "believe"}, "judgments": [{"category": "threatens_inn_claim", "toward": "hunter"}]}
+  {"move": null, "command": "talk", "params": {"to": ["player", "hunter", "woodcutter"]}, "words": "Now hold your tongues, all of you! A man's hand may bleed a dozen honest ways in a storm \u2014 splinters, snares, a slipped axe \u2014 and I'll not have this hall turned into a court over it. Hunter, lower that rifle before you put a hole in my wall, and that'll be coin out of your purse, not his.", "gesture": "Wipes the same mug furiously, eyes darting between the rifle and the woodcutter, keys jangling as my hand trembles.", "facts": [], "persuade": true, "manner": "evasive", "beliefs": {"c16": "doubt", "c22": "doubt", "c23": "doubt", "c26": "believe"}, "judgments": [{"category": "threatens_inn_claim", "toward": "hunter"}]}
   ```
-- **npc / hunter** (addressed: the innkeeper spoke to them, npc-6.1): ok, 1 attempt(s), 4515 ms, tokens 2340/242
+- **npc / hunter** (addressed: the innkeeper spoke to them, npc-6.1): ok, 1 attempt(s), 4229 ms, tokens 2186/158
   ```
-  {"move": null, "command": "detain", "params": {"target": "woodcutter"}, "words": "Left arm, girl. And his left hand's dripping. No wine for him — hold still, beast.", "gesture": "Swings the rifle to bear steady on the woodcutter, keeping him pinned against the wall.", "facts": ["f_shot_left_arm", "f_wine_frenzy", "f_left_hand_bleeds", "a_woodcutter_is_werewolf"], "persuade": false, "manner": "threatening", "beliefs": {"c24": "believe", "c26": "doubt", "c27": "doubt", "c33": "doubt", "c36": "believe"}, "judgments": [{"category": "obstructs_investigation", "toward": "innkeeper"}, {"category": "defends_suspect", "toward": "chef"}]}
+  {"move": null, "command": "detain", "params": {"target": "woodcutter"}, "words": "In the left arm, girl. Now hold still, woodcutter, and show that arm.", "gesture": "Keeps the rifle trained on the woodcutter, breath tight.", "facts": ["f_shot_left_arm"], "persuade": false, "manner": "threatening", "beliefs": {"c21": "doubt", "c25": "believe"}, "judgments": [{"category": "defends_suspect", "toward": "innkeeper"}]}
   ```
-- **npc / woodcutter** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 5588 ms, tokens 2331/256
+- **npc / woodcutter** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 4993 ms, tokens 2104/188
   ```
-  {"move": null, "command": "talk", "params": {"to": ["player", "hunter", "innkeeper", "chef"]}, "words": "M-My left hand... I-I told you, miss, I cut it on my own axe splitting wood before the storm caught me. The h-hunter's arm is a story he can't prove \u2014 he'd say anything to cover a b-bloody rifle and a b-bad shot, wouldn't he?", "gesture": "Clutches left arm under the cloak, shrinking back from the hunter's rifle, blinking wet eyes at Red.", "facts": ["l_axe_cut"], "persuade": true, "manner": "evasive", "beliefs": {"c21": "believe", "c22": "doubt", "c23": "believe", "c25": "believe", "c30": "believe", "c31": "doubt", "c38": "doubt"}, "judgments": []}
+  {"move": "player", "command": null, "params": {}, "words": "D-dripping? N-no, miss, it was only my axe-cut seeping a little in the wet... I-I wrapped it in the storm. P-please don't let that one-eyed man corner me over a scab — a-a cold woodcutter shouldn't be hunted in his own inn.", "gesture": "Huddle closer to the fire, cloak drawn tighter, favoring the left arm as if to shelter it.", "facts": ["l_axe_cut"], "persuade": true, "manner": "evasive", "beliefs": {"c17": "doubt", "c27": "believe"}, "judgments": []}
   ```
-- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3965 ms, tokens 1487/192
+- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3849 ms, tokens 1421/164
   ```
-  Your question lands among them like a struck match. The chef bustles in with ladle raised and red-stained palms, pleading for stew instead of silver, while the innkeeper mutters that the trial can wait for daylight — but the hunter only swings the rifle steady on the woodcutter, pinning him against the wall without a word. The woodcutter shrinks back under his hood, clutching his left arm, blinking wet eyes at you: "M-My left hand... I-I told you, miss, I cut it on my own axe splitting wood before the storm caught me. The h-hunter's arm is a story he can't prove — he'd say anything to cover a b-bloody rifle and a b-bad shot, wouldn't he?" Outside, the wind gnaws the eaves, and the moon is only a quarter of its climb — a long night yet to sort truth from blood.
+  Your question hangs in the smoky air, and the hunter answers it without a word — the rifle muzzle stays fixed on the woodcutter, who shrinks against the hearth's glow, shielding his left arm beneath a soaked cloak. "D-dripping? N-no, miss, it was only my axe-cut seeping a little in the wet..." he stammers, while the innkeeper slams his mug down and bellows that a hand may bleed a dozen honest ways in a storm. The chef's voice drifts from the kitchen door, warning you not to go pointing fingers at every red-stained soul. Outside, the wind gnaws at the eaves, and the moon — only a quarter of its climb — throws a thin red stain across the snow beyond the barred door.
   ```
 
 ### Engine
-    interpreter: act move=None command=talk {"to": ["hunter"], "words": "Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where did you shoot the beast?"} facts=['f_left_hand_bleeds'] persuade=True manner=calm
+    interpreter: act move=None command=talk {"to": "hunter", "words": "Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where did you shoot the beast?"} facts=['f_left_hand_bleeds'] persuade=False manner=calm
     conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion player -> chef: d20 15 +1 vs 10 (trustful): success
-      persuasion player -> hunter: d20 3 +1 vs 5 (cooperative): fail
-      persuasion player -> innkeeper: d20 9 +1 vs 5 (cooperative): success
-      persuasion player -> woodcutter: d20 11 +1 vs 10 (trustful): success
-      claim c35: player -> chef: f_left_hand_bleeds
-      claim c36: player -> hunter: f_left_hand_bleeds
-      claim c37: player -> innkeeper: f_left_hand_bleeds
-      claim c38: player -> woodcutter: f_left_hand_bleeds
-    player talk {"to": ["hunter"], "words": "Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where : ok talk is possible.
+      claim c24: player -> chef: f_left_hand_bleeds
+      claim c25: player -> hunter: f_left_hand_bleeds
+      claim c26: player -> innkeeper: f_left_hand_bleeds
+      claim c27: player -> woodcutter: f_left_hand_bleeds
+    player talk {"to": "hunter", "words": "Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where di: ok talk is possible.
       perceived by player, chef, hunter, innkeeper, woodcutter
     queue: {"wave": ["chef (addressed)", "innkeeper (addressed)", "hunter (addressed)", "woodcutter (addressed)"]}
-      belief chef: believe l_sprained_ankle (hearsay, from woodcutter)
+      belief chef: doubt l_axe_cut (judgment, from -)
+      belief chef: doubt l_sprained_ankle (judgment, from -)
       belief chef: believe f_left_hand_bleeds (hearsay, from player)
     chef move {"to": "fireplace"}: ok move is possible.
     conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion chef -> hunter: d20 15 +1 vs 15 (suspicious): success
-      persuasion chef -> innkeeper: d20 5 +1 vs 5 (cooperative): success
-      persuasion chef -> woodcutter: d20 7 +1 vs 10 (trustful): fail
-      claim c39: chef -> hunter: f_chef_cooking_blood
-      claim c40: chef -> innkeeper: f_chef_cooking_blood
-      claim c41: chef -> woodcutter: f_chef_cooking_blood
-    chef talk {"to": ["hunter", "player", "woodcutter"], "words": "Now, now, love, lower that rifle a mite — nobody's dying at my hear: ok talk is possible.
+      persuasion chef -> hunter: d20 1 +1 vs 15 (suspicious): fail
+      persuasion chef -> innkeeper: d20 14 +1 vs 5 (cooperative): success
+      persuasion chef -> woodcutter: d20 2 +1 vs 10 (trustful): fail
+      claim c28: chef -> hunter: f_kitchen_quiet
+      claim c29: chef -> hunter: f_chef_cooking_blood
+      claim c30: chef -> innkeeper: f_kitchen_quiet
+      claim c31: chef -> innkeeper: f_chef_cooking_blood
+      belief player: believe f_kitchen_quiet (hearsay, from chef)
+      belief player: believe f_chef_cooking_blood (hearsay, from chef)
+      claim c32: chef -> woodcutter: f_kitchen_quiet
+      claim c33: chef -> woodcutter: f_chef_cooking_blood
+    chef talk {"words": "Kitchen's been quiet as the grave all night, dearie — nary a scratch at my door, so whatever's out there neve: ok talk is possible.
       perceived by chef, hunter, innkeeper, player, woodcutter
-    gesture: {"npc": "chef", "gesture": "Bustles between hunter and woodcutter, ladle raised protectively, palms showing red."}
-      belief innkeeper: believe f_wine_frenzy (hearsay, from hunter)
-      belief innkeeper: believe f_shot_left_arm (hearsay, from hunter)
-    contradiction: {"npc": "innkeeper", "fact": "l_axe_cut", "speaker": "woodcutter", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]}
-      belief innkeeper: doubt l_axe_cut (exposed, from -)
-    rule: {"rule": "clue_chain", "who": "innkeeper"}
-      belief innkeeper: believe a_woodcutter_is_werewolf (strong, from rule)
-      appraisal innkeeper -> woodcutter: accusation (evidence) +70 = hostile  ** trustful -> hostile **
-      belief innkeeper: believe f_chef_cooking_blood (hearsay, from chef)
-    contradiction: {"npc": "innkeeper", "fact": "l_chef_watches_stairs", "speaker": "woodcutter", "exposed_by": ["f_chef_cooking_blood"]}
-      belief innkeeper: doubt l_chef_watches_stairs (exposed, from -)
-      belief innkeeper: believe f_kitchen_quiet (hearsay, from chef)
+    gesture: {"npc": "chef", "gesture": "wipes red hands on floury apron, standing warm and calm between hunter and woodcutter"}
+      belief innkeeper: doubt f_wine_frenzy (judgment, from -)
+      belief innkeeper: doubt l_axe_cut (judgment, from -)
+      belief innkeeper: doubt l_sprained_ankle (judgment, from -)
       belief innkeeper: believe f_left_hand_bleeds (strong, from player)
-    rule: {"rule": "clue_chain", "who": "innkeeper"}
       appraisal innkeeper -> hunter: threatens_inn_claim (judgment) +30 = hostile
     conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      claim c42: innkeeper -> chef: f_left_hand_bleeds
-      claim c43: innkeeper -> hunter: f_left_hand_bleeds
-      claim c44: innkeeper -> woodcutter: f_left_hand_bleeds
-    innkeeper talk {"words": "Aye, the man's hand was bloody when he staggered in, that's no lie of mine — but I'll not stand here settling: ok talk is possible.
+      persuasion innkeeper -> chef: d20 15 +0 vs 10 (trustful): success
+      persuasion innkeeper -> hunter: d20 19 +0 vs 15 (suspicious): success
+      persuasion innkeeper -> woodcutter: d20 7 +0 vs 10 (trustful): fail
+    innkeeper talk {"to": ["player", "hunter", "woodcutter"], "words": "Now hold your tongues, all of you! A man's hand may bleed a dozen h: ok talk is possible.
       perceived by innkeeper, chef, hunter, player, woodcutter
-    gesture: {"npc": "innkeeper", "gesture": "Wipes the same mug in frantic circles, eyes darting between rifle and hearth."}
-      belief hunter: believe a_woodcutter_is_werewolf (strong, from innkeeper)
-      belief hunter: doubt f_chef_cooking_blood (judgment, from -)
-      belief hunter: doubt f_kitchen_quiet (judgment, from -)
+    gesture: {"npc": "innkeeper", "gesture": "Wipes the same mug furiously, eyes darting between the rifle and the woodcutter, keys jangling as my hand trembles."}
       belief hunter: doubt l_sprained_ankle (judgment, from -)
       belief hunter: believe f_left_hand_bleeds (hearsay, from player)
     rule: {"rule": "clue_chain", "who": "hunter"}
-      appraisal hunter -> innkeeper: obstructs_investigation (judgment) +25 = suspicious
-      appraisal hunter -> chef: defends_suspect (judgment) +20 = suspicious
+      appraisal hunter -> innkeeper: defends_suspect (judgment) +20 = suspicious
       effect {"op": "set_status", "who": "woodcutter", "status": "detained", "until": 5}
     hunter detain {"target": "woodcutter"}: ok detain is possible.
       perceived by hunter, woodcutter, player
-      appraisal woodcutter -> hunter: detained_me (event) +40 = hostile
-    gesture: {"npc": "hunter", "gesture": "Swings the rifle to bear steady on the woodcutter, keeping him pinned against the wall."}
-      belief woodcutter: believe f_wine_frenzy (hearsay, from hunter)
-      belief woodcutter: doubt f_shot_left_arm (judgment, from -)
-      belief woodcutter: believe a_woodcutter_is_werewolf (hearsay, from innkeeper)
-      belief woodcutter: believe f_chef_cooking_blood (hearsay, from chef)
-      belief woodcutter: doubt f_kitchen_quiet (judgment, from -)
-      belief woodcutter: doubt f_left_hand_bleeds (judgment, from -)
+      appraisal woodcutter -> hunter: detained_me (event) +40 = hostile  ** suspicious -> hostile **
+    gesture: {"npc": "hunter", "gesture": "Keeps the rifle trained on the woodcutter, breath tight."}
+      belief woodcutter: doubt f_wine_frenzy (judgment, from -)
+      belief woodcutter: believe f_left_hand_bleeds (hearsay, from player)
+    woodcutter move {"to": "player"}: REFUSED (status) the woodcutter is detained.
     conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion woodcutter -> chef: d20 15 +2 vs 5 (cooperative): success
-      persuasion woodcutter -> hunter: d20 16 +2 vs 20 (hostile): fail
-      persuasion woodcutter -> innkeeper: d20 11 +2 vs 20 (hostile): fail
-      claim c45: woodcutter -> chef: l_axe_cut
-      claim c46: woodcutter -> hunter: l_axe_cut
+      persuasion woodcutter -> chef: d20 9 +2 vs 10 (trustful): success
+      persuasion woodcutter -> hunter: d20 18 +2 vs 20 (hostile): success
+      persuasion woodcutter -> innkeeper: d20 2 +2 vs 10 (trustful): fail
+      claim c34: woodcutter -> chef: l_axe_cut
+      claim c35: woodcutter -> hunter: l_axe_cut
     contradiction: {"npc": "hunter", "fact": "l_axe_cut", "speaker": "woodcutter", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]}
       appraisal hunter -> woodcutter: lie_exposed (contradiction) +30 = hostile
-      claim c47: woodcutter -> innkeeper: l_axe_cut
-    contradiction: {"npc": "innkeeper", "fact": "l_axe_cut", "speaker": "woodcutter", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]}
-    woodcutter talk {"to": ["player", "hunter", "innkeeper", "chef"], "words": "M-My left hand... I-I told you, miss, I cut it on my own axe: ok talk is possible.
+      claim c36: woodcutter -> innkeeper: l_axe_cut
+    woodcutter talk {"words": "D-dripping? N-no, miss, it was only my axe-cut seeping a little in the wet... I-I wrapped it in the storm. P-: ok talk is possible.
       perceived by woodcutter, chef, hunter, innkeeper, player
-    gesture: {"npc": "woodcutter", "gesture": "Clutches left arm under the cloak, shrinking back from the hunter's rifle, blinking wet eyes at Red."}
-    queue_done: {"acted": ["chef", "innkeeper", "hunter", "woodcutter"], "deferred": [{"npc": "innkeeper", "why": "reaction", "reason": "already acted"}, {"npc": "chef", "why": "addressed", "reason": "already acted"}
+    gesture: {"npc": "woodcutter", "gesture": "Huddle closer to the fire, cloak drawn tighter, favoring the left arm as if to shelter it."}
+    queue_done: {"acted": ["chef", "innkeeper", "hunter", "woodcutter"], "deferred": [], "dropped": [], "calls": 4}
     schedule: {"npc": "chef", "turn": 4, "command": "move", "params": {"to": "home"}}
     chef move {"to": "home"}: ok move is possible.
       perceived by chef, player, hunter
     conversation: {"id": "t1", "left": ["chef"]}
 
 ### Notices
-- Persuasion on the chef: d20 15 + 1 vs a trustful listener: it lands.
-- Persuasion on the hunter: d20 3 + 1 vs a cooperative listener: it does not land.
-- Persuasion on the innkeeper: d20 9 + 1 vs a cooperative listener: it lands.
-- Persuasion on the woodcutter: d20 11 + 1 vs a trustful listener: it lands.
+- (none)
 
 ### Narration (model)
 
-Your question lands among them like a struck match. The chef bustles in with ladle raised and red-stained palms, pleading for stew instead of silver, while the innkeeper mutters that the trial can wait for daylight — but the hunter only swings the rifle steady on the woodcutter, pinning him against the wall without a word. The woodcutter shrinks back under his hood, clutching his left arm, blinking wet eyes at you: "M-My left hand... I-I told you, miss, I cut it on my own axe splitting wood before the storm caught me. The h-hunter's arm is a story he can't prove — he'd say anything to cover a b-bloody rifle and a b-bad shot, wouldn't he?" Outside, the wind gnaws the eaves, and the moon is only a quarter of its climb — a long night yet to sort truth from blood.
+Your question hangs in the smoky air, and the hunter answers it without a word — the rifle muzzle stays fixed on the woodcutter, who shrinks against the hearth's glow, shielding his left arm beneath a soaked cloak. "D-dripping? N-no, miss, it was only my axe-cut seeping a little in the wet..." he stammers, while the innkeeper slams his mug down and bellows that a hand may bleed a dozen honest ways in a storm. The chef's voice drifts from the kitchen door, warning you not to go pointing fingers at every red-stained soul. Outside, the wind gnaws at the eaves, and the moon — only a quarter of its climb — throws a thin red stain across the snow beyond the barred door.
 
 
 ## Round 5 - "I go to the innkeeper and whisper: "Please, lend me your rope. If he is held still, nobody gets hurt and your inn stays whole.""
-time passed: True; total 12068 ms
+time passed: True; total 18090 ms
 
 ### Model calls
-- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2361 ms, tokens 2098/71
+- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 2810 ms, tokens 2121/105
   ```
-  {"kind":"act","intent":"ask innkeeper for rope","move":"innkeeper","command":"talk","params":{"to":["innkeeper"],"words":"Please, lend me your rope. If he is held still, nobody gets hurt and your inn stays whole."},"facts":[],"persuade":true,"manner":"calm"}
+  {"kind":"act","intent":"Ask innkeeper to lend the rope","move":"innkeeper","command":"talk","params":{"to":["innkeeper"],"words":"Please, lend me your rope. If he is held still, nobody gets hurt and your inn stays whole."},"facts":[],"persuade":true,"manner":"friendly"}
   ```
-- **npc / chef** (addressed: the innkeeper spoke to them, npc-6.1): ok, 1 attempt(s), 4292 ms, tokens 1727/215
+- **npc / innkeeper** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 4437 ms, tokens 2193/204
   ```
-  {"move": "hall", "command": null, "params": {}, "words": "Aye, innkeeper, well said — a swallow of wine and a warm bowl for the poor soul is the least we can do. Blood on a man's hand proves nothing but hard work, my own are red from butchering. Let's feed folk first and sort stories by daylight.", "gesture": "Wipes floury hands on his apron and ladles stew with a warm hum.", "facts": ["f_chef_cooking_blood", "l_sprained_ankle", "f_left_hand_bleeds"], "persuade": true, "manner": "friendly", "beliefs": {"c42": "believe", "c45": "believe"}, "judgments": []}
+  {"move": "player", "command": "give", "params": {"item": "rope", "target": "player"}, "words": "Take the rope, child, quick and quiet-like \u2014 hold him still before that one-eyed fool puts a bullet through my walls. Mind you bind him gentle, and there'll be no damages to pay on either side.", "gesture": "fumbles the coil of rope off my belt, hands trembling, eyes darting to the hunter's rifle.", "facts": [], "persuade": true, "manner": "evasive", "beliefs": {"c30": "believe", "c31": "believe", "c36": "doubt"}, "judgments": [{"category": "protects_inn", "toward": "player"}]}
   ```
-- **npc / innkeeper** (addressed: the woodcutter spoke to them, npc-6.1): ok, 1 attempt(s), 3920 ms, tokens 2387/170
+- **npc / hunter** (addressed: Red Riding Hood spoke to them, npc-6.1): default, 2 attempt(s), 10013 ms, tokens 4632/471
   ```
-  {"move": "player", "command": "give", "params": {"item": "rope", "target": "player"}, "words": "Here, girl, take the rope — quick now, and mind you tie him where he can't kick over my furniture. A bound woodcutter costs me less than a wrecked common room.", "gesture": "fumbles the coil of rope off my belt hook, hands shaking slightly", "facts": [], "persuade": false, "manner": "evasive", "beliefs": {"c40": "believe"}, "judgments": [{"category": "protects_inn", "toward": "player"}]}
-  ```
-- **npc / hunter** (addressed: the woodcutter spoke to them, npc-6.1): retried, 2 attempt(s), 6126 ms, tokens 4706/316
-  ```
-  {"move": null, "command": "talk", "params": {"to": ["innkeeper"]}, "words": "Give the girl your rope, innkeeper. I shot the beast in its left arm, and his left hand's dripping. Rope him fast or I'll find another way.", "gesture": "Keeps the rifle level and steady on the woodcutter, eyes never leaving him.", "facts": ["f_shot_left_arm", "f_left_hand_bleeds", "f_beast_too_fast"], "persuade": true, "manner": "threatening", "beliefs": {"c39": "believe", "c43": "believe"}, "judgments": []}
+  {"move": null, "command": "talk", "params": {"to": ["innkeeper", "player"]}, "words": "Girl's right. Rope him fast and tight — I shot the beast in its left arm, and his left hand's the one dripping. Hold him still and my last bullet won't miss.", "gesture": "Keeps the rifle trained on the woodcutter's chest, weight braced on the good leg.", "facts": ["f_shot_left_arm", "f_left_hand_bleeding", "f_beast_too_fast"], "persuade": true, "manner": "threatening", "beliefs": {"c28": "believe", "c29": "believe"}, "judgments": [{"category": "defends_suspect", "toward": "innkeeper"}]}
   ```
   ```
-  {"move": null, "command": "talk", "params": {"to": ["innkeeper"]}, "words": "Give the girl your rope, innkeeper. His left hand's dripping and I've one silver ball left with his name on it. Rope him fast or I'll find another way.", "gesture": "Keeps the rifle level and steady on the woodcutter, eyes never leaving him.", "facts": ["f_left_hand_bleeds"], "persuade": true, "manner": "threatening", "beliefs": {"c39": "believe", "c43": "believe"}, "judgments": []}
+  {"move": null, "command": "talk", "params": {"to": ["innkeeper", "player"]}, "words": "Girl's right. Rope him fast and tight — I shot the beast in its left arm, and his left hand's the one that was dripping. Hold him still and my last bullet won't miss.", "gesture": "Keeps the rifle trained on the woodcutter's chest, weight braced on the good leg.", "facts": ["f_shot_left_arm", "f_left_hand_bleeds", "f_beast_too_fast"], "persuade": true, "manner": "threatening", "beliefs": {"c28": "believe", "c29": "believe"}, "judgments": [{"category": "defends_suspect", "toward": "innkeeper"}]}
   ```
-  error: facts ['f_shot_left_arm', 'f_beast_too_fast'] are guarded: say them only to [['player'], ['player']], naming only them in params.to with command talk, or rewrite your words without saying or hinting at them
-- **npc / woodcutter** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 5857 ms, tokens 2166/242
+  error: facts ['f_beast_too_fast', 'f_shot_left_arm'] are guarded: say them only to [['player'], ['player']], naming only them in params.to with command talk, or rewrite your words without saying or hinting at them
+- **npc / woodcutter** (addressed: Red Riding Hood spoke to them, npc-6.1): ok, 1 attempt(s), 5868 ms, tokens 2094/190
   ```
-  {"move": null, "command": "talk", "params": {"to": ["player", "innkeeper"]}, "words": "R-Rope? Miss Red, I'm a woodcutter with a busted ankle, not a beast to be trussed like a hog for market... Please, I-I only asked for a swallow of wine. W-Would you tie an injured man who's done nothing but bleed?", "gesture": "I shrink back against the wall, cradling my left arm, eyes wide and wet.", "facts": ["l_sprained_ankle", "l_axe_cut"], "persuade": true, "manner": "evasive", "beliefs": {"c41": "believe", "c44": "doubt"}, "judgments": []}
+  {"move": null, "command": null, "params": {}, "words": "R-rope? Miss, y-you'd bind a poor cold woodcutter for a scab? I-I'll sit as still as you like, I swear it on my axe \u2014 o-only, p-please, a sip of that wine first, the cold's in my bones...", "gesture": "I hunch smaller by the fire, cradling my left arm, eyes wide and wet, trembling.", "facts": ["l_axe_cut"], "persuade": true, "manner": "evasive", "beliefs": {"c32": "believe", "c33": "believe"}, "judgments": []}
   ```
-- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3555 ms, tokens 1359/207
+- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 5248 ms, tokens 978/222
   ```
-  The innkeeper's trembling fingers press the rope into your hands, and the hunter nods once, rifle still level at the woodcutter's chest. "Give the girl your rope, innkeeper. His left hand's dripping and I've one silver ball left with his name on it. Rope him fast or I'll find another way," he growls, while behind you the chef ladles stew, muttering, "Blood on a man's hand proves nothing but hard work, my own are red from butchering. Let's feed folk first and sort stories by daylight." Against the wall, the woodcutter shrinks back, cradling his arm. "R-Rope? Miss Red, I'm a woodcutter with a busted ankle, not a beast to be trussed like a hog for market... Would you tie an injured man who's done nothing but bleed?" The coil sits heavy in your hands, firelight trembling on its fibers as the rust-colored shadows creep across the floorboards.
+  The rope lands in your hands, rough and stiff with cold, though the innkeeper himself has already retreated toward the kitchen without a word, as if the request unsettled him more than your honeyed tone could mend. By the fire the woodcutter shrinks smaller into his cloak, cradling his bandaged arm, and begs through chattering teeth: "R-rope? Miss, y-you'd bind a poor cold woodcutter for a scab? I-I'll sit as still as you like, I swear it on my axe — o-only, p-please, a sip of that wine first, the cold's in my bones..." Across the hall the hunter keeps his rifle level at the man, one-eyed and patient, wine bottle dangling from his other hand. The shadows along the timber walls have gone the colour of rust; the moon is climbing, and the rope is heavy in your grip.
   ```
 
 ### Engine
-    interpreter: act move=innkeeper command=talk {"to": ["innkeeper"], "words": "Please, lend me your rope. If he is held still, nobody gets hurt and your inn stays whole."} facts=[] persuade=True manner=calm
+    interpreter: act move=innkeeper command=talk {"to": ["innkeeper"], "words": "Please, lend me your rope. If he is held still, nobody gets hurt and your inn stays whole."} facts=[] persuade=True manner=friendly
     player move {"to": "innkeeper"}: ok move is possible.
       perceived by player, hunter
     conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion player -> hunter: d20 8 +1 vs 5 (cooperative): success
-      persuasion player -> innkeeper: d20 18 +1 vs 5 (cooperative): success
-      persuasion player -> woodcutter: d20 11 +1 vs 10 (trustful): success
+      persuasion player -> hunter: d20 12 +1 vs 5 (cooperative): success
+      persuasion player -> innkeeper: d20 3 +1 vs 5 (cooperative): fail
+      persuasion player -> woodcutter: d20 10 +1 vs 10 (trustful): success
     player talk {"to": ["innkeeper"], "words": "Please, lend me your rope. If he is held still, nobody gets hurt and your inn stays whol: ok talk is possible.
       perceived by player, hunter, innkeeper, woodcutter
-    queue: {"wave": ["chef (addressed)", "innkeeper (addressed)", "hunter (addressed)", "woodcutter (addressed)"]}
-      belief chef: believe f_left_hand_bleeds (hearsay, from innkeeper)
-      belief chef: believe l_axe_cut (hearsay, from woodcutter)
-    chef move {"to": "hall"}: ok move is possible.
-      perceived by chef
-    conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": ["chef"]}
-      persuasion chef -> hunter: d20 20 +1 vs 15 (suspicious): success
-      persuasion chef -> innkeeper: d20 5 +1 vs 5 (cooperative): success
-      persuasion chef -> woodcutter: d20 17 +1 vs 10 (trustful): success
-      claim c48: chef -> hunter: f_chef_cooking_blood
-      claim c49: chef -> hunter: l_sprained_ankle
-      claim c50: chef -> hunter: f_left_hand_bleeds
-      claim c51: chef -> innkeeper: f_chef_cooking_blood
-      claim c52: chef -> innkeeper: l_sprained_ankle
-      claim c53: chef -> innkeeper: f_left_hand_bleeds
-      belief player: believe l_sprained_ankle (hearsay, from chef)
-      belief player: believe f_left_hand_bleeds (hearsay, from chef)
-    rule: {"rule": "clue_chain", "who": "player"}
-      claim c54: chef -> woodcutter: f_chef_cooking_blood
-      claim c55: chef -> woodcutter: l_sprained_ankle
-      claim c56: chef -> woodcutter: f_left_hand_bleeds
-    chef talk {"words": "Aye, innkeeper, well said — a swallow of wine and a warm bowl for the poor soul is the least we can do. Blood: ok talk is possible.
-      perceived by chef, hunter, innkeeper, player, woodcutter
-    gesture: {"npc": "chef", "gesture": "Wipes floury hands on his apron and ladles stew with a warm hum."}
+    queue: {"wave": ["innkeeper (addressed)", "hunter (addressed)", "woodcutter (addressed)"]}
+      belief innkeeper: believe f_kitchen_quiet (hearsay, from chef)
+    contradiction: {"npc": "innkeeper", "fact": "l_noise_in_kitchen", "speaker": "woodcutter", "exposed_by": ["f_kitchen_quiet"]}
+      belief innkeeper: believe f_chef_cooking_blood (hearsay, from chef)
+    contradiction: {"npc": "innkeeper", "fact": "l_chef_watches_stairs", "speaker": "woodcutter", "exposed_by": ["f_chef_cooking_blood"]}
+      belief innkeeper: doubt l_axe_cut (judgment, from -)
+      appraisal innkeeper -> player: protects_inn (judgment) -10 = cooperative
     innkeeper move {"to": "player"}: ok move is possible.
       effect {"op": "transfer_item", "item": "rope", "frm": "innkeeper", "to": "player"}
     innkeeper give {"item": "rope", "target": "player"}: ok give is possible.
       perceived by innkeeper, player, hunter
-    gesture: {"npc": "innkeeper", "gesture": "fumbles the coil of rope off my belt hook, hands shaking slightly"}
-      belief hunter: believe f_chef_cooking_blood (hearsay, from chef)
-    contradiction: {"npc": "hunter", "fact": "l_chef_watches_stairs", "speaker": "woodcutter", "exposed_by": ["f_chef_cooking_blood"]}
-      appraisal hunter -> woodcutter: lie_exposed (contradiction) +30 = hostile
-    conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion hunter -> chef: d20 9 +0 vs 10 (trustful): fail
-      persuasion hunter -> innkeeper: d20 11 +0 vs 20 (hostile): fail
-      persuasion hunter -> woodcutter: d20 12 +0 vs 20 (hostile): fail
-      claim c57: hunter -> chef: f_left_hand_bleeds
-      claim c58: hunter -> innkeeper: f_left_hand_bleeds
-      belief player: believe f_left_hand_bleeds (hearsay, from hunter)
-    rule: {"rule": "clue_chain", "who": "player"}
-      claim c59: hunter -> woodcutter: f_left_hand_bleeds
-    hunter talk {"to": ["innkeeper"], "words": "Give the girl your rope, innkeeper. His left hand's dripping and I've one silver ball le: ok talk is possible.
-      perceived by hunter, chef, innkeeper, player, woodcutter
-      appraisal chef -> hunter: cruelty (manner) +25 = suspicious  ** trustful -> suspicious **
-      appraisal innkeeper -> hunter: threatens_inn (manner) +30 = hostile
-    gesture: {"npc": "hunter", "gesture": "Keeps the rifle level and steady on the woodcutter, eyes never leaving him."}
-      belief woodcutter: doubt f_left_hand_bleeds (judgment, from -)
-    conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion woodcutter -> chef: d20 20 +2 vs 5 (cooperative): success
-      persuasion woodcutter -> hunter: d20 4 +2 vs 20 (hostile): fail
-      persuasion woodcutter -> innkeeper: d20 8 +2 vs 20 (hostile): fail
-      claim c60: woodcutter -> chef: l_sprained_ankle
-      claim c61: woodcutter -> chef: l_axe_cut
-      claim c62: woodcutter -> hunter: l_sprained_ankle
-      claim c63: woodcutter -> hunter: l_axe_cut
+    gesture: {"npc": "innkeeper", "gesture": "fumbles the coil of rope off my belt, hands trembling, eyes darting to the hunter's rifle."}
+      belief woodcutter: believe f_kitchen_quiet (hearsay, from chef)
+      belief woodcutter: believe f_chef_cooking_blood (hearsay, from chef)
+    conversation: {"id": "t1", "participants": ["hunter", "innkeeper", "player", "woodcutter"], "joined": []}
+      persuasion woodcutter -> hunter: d20 6 +2 vs 20 (hostile): fail
+      persuasion woodcutter -> innkeeper: d20 7 +2 vs 10 (trustful): fail
+      claim c37: woodcutter -> hunter: l_axe_cut
     contradiction: {"npc": "hunter", "fact": "l_axe_cut", "speaker": "woodcutter", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]}
       appraisal hunter -> woodcutter: lie_exposed (contradiction) +30 = hostile
-      claim c64: woodcutter -> innkeeper: l_sprained_ankle
-      claim c65: woodcutter -> innkeeper: l_axe_cut
-    contradiction: {"npc": "innkeeper", "fact": "l_axe_cut", "speaker": "woodcutter", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]}
-    woodcutter talk {"to": ["player", "innkeeper"], "words": "R-Rope? Miss Red, I'm a woodcutter with a busted ankle, not a beast to be trus: ok talk is possible.
-      perceived by woodcutter, chef, hunter, innkeeper, player
-    gesture: {"npc": "woodcutter", "gesture": "I shrink back against the wall, cradling my left arm, eyes wide and wet."}
-    queue_done: {"acted": ["chef", "innkeeper", "hunter", "woodcutter"], "deferred": [{"npc": "innkeeper", "why": "addressed", "reason": "already acted"}, {"npc": "chef", "why": "reaction", "reason": "already acted"}
+      claim c38: woodcutter -> innkeeper: l_axe_cut
+    woodcutter talk {"words": "R-rope? Miss, y-you'd bind a poor cold woodcutter for a scab? I-I'll sit as still as you like, I swear it on : ok talk is possible.
+      perceived by woodcutter, hunter, innkeeper, player
+    gesture: {"npc": "woodcutter", "gesture": "I hunch smaller by the fire, cradling my left arm, eyes wide and wet, trembling."}
+    queue_done: {"acted": ["innkeeper", "hunter", "woodcutter"], "deferred": [], "dropped": [], "calls": 3}
     schedule: {"npc": "innkeeper", "turn": 5, "command": "move", "params": {"to": "stove"}}
     innkeeper move {"to": "stove"}: ok move is possible.
+      perceived by innkeeper, player, hunter
     status_ended: {"who": "woodcutter", "status": "detained"}
+    conversation: {"id": "t1", "left": ["innkeeper"]}
 
 ### Notices
-- Persuasion on the hunter: d20 8 + 1 vs a cooperative listener: it lands.
-- Persuasion on the innkeeper: d20 18 + 1 vs a cooperative listener: it lands.
-- Persuasion on the woodcutter: d20 11 + 1 vs a trustful listener: it lands.
+- Persuasion on the hunter: d20 12 + 1 vs a cooperative listener: it lands.
+- Persuasion on the innkeeper: d20 3 + 1 vs a cooperative listener: it does not land.
+- Persuasion on the woodcutter: d20 10 + 1 vs a trustful listener: it lands.
 - The rope passes from the innkeeper to Red Riding Hood.
 
 ### Narration (model)
 
-The innkeeper's trembling fingers press the rope into your hands, and the hunter nods once, rifle still level at the woodcutter's chest. "Give the girl your rope, innkeeper. His left hand's dripping and I've one silver ball left with his name on it. Rope him fast or I'll find another way," he growls, while behind you the chef ladles stew, muttering, "Blood on a man's hand proves nothing but hard work, my own are red from butchering. Let's feed folk first and sort stories by daylight." Against the wall, the woodcutter shrinks back, cradling his arm. "R-Rope? Miss Red, I'm a woodcutter with a busted ankle, not a beast to be trussed like a hog for market... Would you tie an injured man who's done nothing but bleed?" The coil sits heavy in your hands, firelight trembling on its fibers as the rust-colored shadows creep across the floorboards.
+The rope lands in your hands, rough and stiff with cold, though the innkeeper himself has already retreated toward the kitchen without a word, as if the request unsettled him more than your honeyed tone could mend. By the fire the woodcutter shrinks smaller into his cloak, cradling his bandaged arm, and begs through chattering teeth: "R-rope? Miss, y-you'd bind a poor cold woodcutter for a scab? I-I'll sit as still as you like, I swear it on my axe — o-only, p-please, a sip of that wine first, the cold's in my bones..." Across the hall the hunter keeps his rifle level at the man, one-eyed and patient, wine bottle dangling from his other hand. The shadows along the timber walls have gone the colour of rust; the moon is climbing, and the rope is heavy in your grip.
 
 
 ## Round 6 - "I go to the woodcutter and tie him down with the rope. "Hunter, help me hold him!""
-time passed: True; total 13157 ms
+time passed: True; total 14504 ms
 
 ### Model calls
-- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 1918 ms, tokens 2112/58
+- **planner / player** (read message, interpreter-6.1): ok, 1 attempt(s), 5007 ms, tokens 2061/196
   ```
-  {"kind":"act","intent":"detain woodcutter","move":"woodcutter","command":"detain","params":{"target":"woodcutter"},"facts":["a_woodcutter_is_werewolf"],"persuade":true,"manner":"threatening"}
+  {"kind":"act","intent":"Tie the woodcutter down with hunter's help","move":"woodcutter","command":"detain","params":{"target":"woodcutter"},"facts":[],"persuade":true,"manner":"threatening"}
   ```
-- **npc / innkeeper** (addressed: the hunter spoke to them, npc-6.1): ok, 1 attempt(s), 7278 ms, tokens 2464/349
+- **npc / woodcutter** (addressed: Red Riding Hood ties the woodcutter down with the rope, npc-6.1): ok, 1 attempt(s), 5146 ms, tokens 2043/192
   ```
-  {"move": "counter", "command": "talk", "params": {"to": ["everyone"]}, "words": "Nobody pours that wine, you hear me? I gave the girl the rope for peace, not for your games \u2014 but you told us yourself, hunter, undiluted blackberry wine drives a blood-moon wolf into a frenzy, and I'll not have my hall torn apart over it. Rope the man if you must, but the wine stays corked till daylight!", "gesture": "plants himself between the hunter and the woodcutter, keys jangling, mug set down hard on the counter", "facts": ["f_wine_frenzy"], "persuade": true, "manner": "threatening", "beliefs": {"c51": "believe", "c52": "believe", "c53": "believe", "c58": "believe", "c64": "doubt"}, "judgments": [{"category": "threatens_inn_claim", "toward": "hunter"}]}
+  {"move": null, "command": null, "params": {}, "words": "T-tie me tighter then, miss, i-if it makes you feel safe... B-but b-bind me and you let the real danger sit easy — the chef stood staring up those stairs all evening with red hands, a-and now he swears the kitchen was quiet. Q-quiet, when I heard scratching at his own back door not an hour past.", "gesture": "I slump in the ropes, wincing, eyes wet and lowered, left arm cradled against my chest.", "facts": ["l_chef_watches_stairs", "l_noise_in_kitchen"], "persuade": true, "manner": "evasive", "beliefs": {"f_kitchen_quiet": "doubt"}, "judgments": []}
   ```
-- **npc / woodcutter** (addressed: Red Riding Hood ties the woodcutter down with the rope, npc-6.1): ok, 1 attempt(s), 4563 ms, tokens 2239/212
+- **npc / hunter** (reaction: now trustful toward player, npc-6.1): ok, 1 attempt(s), 3721 ms, tokens 1948/134
   ```
-  {"move": null, "command": "talk", "params": {"to": ["innkeeper", "chef"]}, "words": "I-I'm tied now, see, no harm I can do... p-please, just one swallow of the wine for the pain, kind sir? A-And did anyone hear that scratching at the kitchen's back door? S-Something's been at it all night...", "gesture": "Shrinks against the ropes, trembling, arm cradled against my chest.", "facts": ["l_noise_in_kitchen"], "persuade": true, "manner": "evasive", "beliefs": {"c54": "believe", "c55": "believe", "c56": "doubt", "c59": "doubt"}, "judgments": []}
+  {"move": null, "command": "shoot", "params": {"target": "woodcutter"}, "words": "Left arm's already torn from my bullet. Time to finish it. Hold fast, girl.", "gesture": "aims down the rifle barrel without a flicker of hesitation", "facts": ["f_shot_left_arm", "a_woodcutter_is_werewolf"], "persuade": false, "manner": "violent", "beliefs": {"c28": "doubt", "c29": "doubt"}, "judgments": []}
   ```
-- **npc / chef** (reaction: now suspicious toward hunter, npc-6.1): ok, 1 attempt(s), 7060 ms, tokens 2012/274
+- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 4337 ms, tokens 925/160
   ```
-  {"move": "woodcutter", "command": "talk", "params": {"to": ["hunter", "player", "innkeeper"]}, "words": "Hunter, love, you put that rifle down before somebody gets hurt that didn't ask for it. The kitchen's been quiet all night — no scratching, no howling at my door — and I'll lend my silver cutlery to prove the poor woodcutter clean if that's what it takes. Tie an injured man and you'll answer to me and my stew pot.", "gesture": "Steps between the hunter and the woodcutter, holding up the silver cutlery, voice trembling but steady.", "facts": ["f_kitchen_quiet"], "persuade": true, "manner": "calm", "beliefs": {"c57": "believe", "c60": "believe", "c61": "believe"}, "judgments": []}
-  ```
-- **npc / hunter** (reaction: now trustful toward player, npc-6.1): ok, 1 attempt(s), 4325 ms, tokens 2268/158
-  ```
-  {"move": null, "command": "shoot", "params": {"target": "woodcutter"}, "words": "Held fast at last. Left hand bleeding, wine on his tongue — no more waiting, girl.", "gesture": "rests the rifle barrel steady on the bound woodcutter, eye narrowed down the sights", "facts": ["f_left_hand_bleeds", "a_woodcutter_is_werewolf"], "persuade": false, "manner": "violent", "beliefs": {"c48": "believe", "c49": "doubt", "c50": "believe", "c62": "doubt"}, "judgments": []}
-  ```
-- **narrator / narrator** (narrate round, narrator-6.1): ok, 1 attempt(s), 3937 ms, tokens 1429/160
-  ```
-  The ropes hold fast as you cinch the last knot, and for one heartbeat the hall is still — then the hunter's rifle cracks, and the silver bullet takes the bound man square in the chest. The woodcutter's body shudders and twists, the beast tearing loose from his skin even as it dies, and the stammering pleading voice dies with it. The innkeeper's roar and the chef's brave silver stand still hang in the smoky air, unanswered, and outside the wind keens against the barred door. Upstairs, past the narrow stairs, Grandmother sleeps on through it all, never knowing how close the wolf came to her door. The blood moon hangs halfway to its peak, but by dawn it will set on a hall that is safe.
+  You get the rope around him, and his voice cracks as he pleads, "T-tie me tighter then, miss, i-if it makes you feel safe..." — but the hunter doesn't wait, raising the rifle without a flicker of hesitation and firing. The silver bullet tears into the woodcutter as he slumps in the ropes, cradling his arm, eyes wet — and something beneath his skin shudders and goes still, the beast's shape breaking apart with the man. The hall falls quiet but for the fire and the wind in the eaves; upstairs, Grandmother sleeps on through the night. The blood moon still hangs only halfway to its peak, but for you, the danger is over.
   ```
 
 ### Engine
-    interpreter: act move=woodcutter command=detain {"target": "woodcutter"} facts=['a_woodcutter_is_werewolf'] persuade=True manner=threatening
+    interpreter: act move=woodcutter command=detain {"target": "woodcutter"} facts=[] persuade=True manner=threatening
     player move {"to": "woodcutter"}: ok move is possible.
       perceived by player, hunter
-      appraisal hunter -> player: provocation (manner) +30 = trustful  ** cooperative -> trustful **
       effect {"op": "set_status", "who": "woodcutter", "status": "detained", "until": 7}
       effect {"op": "set_status", "who": "woodcutter", "status": "held_still", "until": 7}
     player detain {"target": "woodcutter"}: ok detain is possible.
       perceived by player, woodcutter, hunter
       appraisal woodcutter -> player: detained_me (event) +40 = suspicious  ** trustful -> suspicious **
-      appraisal hunter -> player: provocation (manner) +30 = suspicious  ** trustful -> suspicious **
-    queue: {"wave": ["innkeeper (addressed)", "woodcutter (addressed)", "chef (reaction)", "hunter (reaction)"]}
-      belief innkeeper: believe l_sprained_ankle (hearsay, from chef)
-      belief innkeeper: believe f_left_hand_bleeds (strong, from chef)
-    rule: {"rule": "clue_chain", "who": "innkeeper"}
-      belief innkeeper: believe f_left_hand_bleeds (strong, from hunter)
-    rule: {"rule": "clue_chain", "who": "innkeeper"}
-      belief innkeeper: doubt l_sprained_ankle (judgment, from -)
-      appraisal innkeeper -> hunter: threatens_inn_claim (judgment) +30 = hostile
-    innkeeper move {"to": "counter"}: ok move is possible.
-      perceived by innkeeper, player, hunter
-      appraisal hunter -> innkeeper: provocation (manner) +30 = suspicious
-    conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion innkeeper -> chef: d20 19 +0 vs 10 (trustful): success
-      persuasion innkeeper -> hunter: d20 7 +0 vs 15 (suspicious): fail
-      persuasion innkeeper -> woodcutter: d20 2 +0 vs 15 (suspicious): fail
-      claim c66: innkeeper -> chef: f_wine_frenzy
-      claim c67: innkeeper -> hunter: f_wine_frenzy
-      belief player: believe f_wine_frenzy (hearsay, from innkeeper)
-      claim c68: innkeeper -> woodcutter: f_wine_frenzy
-    innkeeper talk {"to": ["everyone"], "words": "Nobody pours that wine, you hear me? I gave the girl the rope for peace, not for your gam: ok talk is possible.
-      perceived by innkeeper, chef, hunter, player, woodcutter
-      appraisal chef -> innkeeper: cruelty (manner) +25 = suspicious  ** trustful -> suspicious **
-      appraisal hunter -> innkeeper: provocation (manner) +30 = hostile  ** suspicious -> hostile **
-    standoff: {"npc": "hunter", "target": "innkeeper", "state": "raised"}
-    gesture: {"npc": "innkeeper", "gesture": "plants himself between the hunter and the woodcutter, keys jangling, mug set down hard on the counter"}
-      belief woodcutter: believe l_sprained_ankle (strong, from chef)
-      belief woodcutter: doubt f_left_hand_bleeds (judgment, from -)
-      belief woodcutter: doubt f_left_hand_bleeds (judgment, from -)
-    conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion woodcutter -> chef: d20 6 +2 vs 5 (cooperative): success
-      persuasion woodcutter -> hunter: d20 18 +2 vs 20 (hostile): success
-      persuasion woodcutter -> innkeeper: d20 7 +2 vs 20 (hostile): fail
-      claim c69: woodcutter -> chef: l_noise_in_kitchen
-    contradiction: {"npc": "chef", "fact": "l_noise_in_kitchen", "speaker": "woodcutter", "exposed_by": ["f_kitchen_quiet"]}
-      appraisal chef -> woodcutter: lie_exposed (contradiction) +20 = trustful  ** cooperative -> trustful **
-      claim c70: woodcutter -> hunter: l_noise_in_kitchen
-      claim c71: woodcutter -> innkeeper: l_noise_in_kitchen
-    contradiction: {"npc": "innkeeper", "fact": "l_noise_in_kitchen", "speaker": "woodcutter", "exposed_by": ["f_kitchen_quiet"]}
-      belief player: believe l_noise_in_kitchen (hearsay, from woodcutter)
-    woodcutter talk {"to": ["innkeeper", "chef"], "words": "I-I'm tied now, see, no harm I can do... p-please, just one swallow of the wine : ok talk is possible.
-      perceived by woodcutter, chef, hunter, innkeeper, player
-    gesture: {"npc": "woodcutter", "gesture": "Shrinks against the ropes, trembling, arm cradled against my chest."}
-      belief chef: believe f_left_hand_bleeds (hearsay, from hunter)
-    chef move {"to": "woodcutter"}: ok move is possible.
-      perceived by chef, player, hunter
-    conversation: {"id": "t1", "participants": ["chef", "hunter", "innkeeper", "player", "woodcutter"], "joined": []}
-      persuasion chef -> hunter: d20 10 +1 vs 15 (suspicious): fail
-      persuasion chef -> innkeeper: d20 5 +1 vs 5 (cooperative): success
-      persuasion chef -> woodcutter: d20 14 +1 vs 10 (trustful): success
-      claim c72: chef -> hunter: f_kitchen_quiet
-      claim c73: chef -> innkeeper: f_kitchen_quiet
-      claim c74: chef -> woodcutter: f_kitchen_quiet
-    chef talk {"to": ["hunter", "player", "innkeeper"], "words": "Hunter, love, you put that rifle down before somebody gets hurt that: ok talk is possible.
-      perceived by chef, hunter, innkeeper, player, woodcutter
-    gesture: {"npc": "chef", "gesture": "Steps between the hunter and the woodcutter, holding up the silver cutlery, voice trembling but steady."}
-      belief hunter: doubt l_sprained_ankle (judgment, from -)
-      belief hunter: believe f_left_hand_bleeds (hearsay, from chef)
-    rule: {"rule": "clue_chain", "who": "hunter"}
-      belief hunter: doubt l_sprained_ankle (judgment, from -)
+      appraisal hunter -> player: provocation (manner) +30 = trustful  ** cooperative -> trustful **
+    queue: {"wave": ["woodcutter (addressed)", "hunter (reaction)"]}
+    dropped: {"npc": "woodcutter", "what": "verdict on unknown claim f_kitchen_quiet"}
+    conversation: {"id": "t1", "participants": ["hunter", "player", "woodcutter"], "joined": []}
+      persuasion woodcutter -> hunter: d20 6 +2 vs 20 (hostile): fail
+      claim c39: woodcutter -> hunter: l_chef_watches_stairs
+      claim c40: woodcutter -> hunter: l_noise_in_kitchen
+    woodcutter talk {"words": "T-tie me tighter then, miss, i-if it makes you feel safe... B-but b-bind me and you let the real danger sit e: ok talk is possible.
+      perceived by woodcutter, hunter, player
+    gesture: {"npc": "woodcutter", "gesture": "I slump in the ropes, wincing, eyes wet and lowered, left arm cradled against my chest."}
+      belief hunter: doubt f_kitchen_quiet (judgment, from -)
+      belief hunter: doubt f_chef_cooking_blood (judgment, from -)
       effect {"op": "consume", "item": "silver_bullet"}
       effect {"op": "kill", "who": "woodcutter"}
     ending: {"ending": "hunters_night"}
     hunter shoot {"target": "woodcutter"}: ok shoot is possible.
       perceived by hunter, player
-    gesture: {"npc": "hunter", "gesture": "rests the rifle barrel steady on the bound woodcutter, eye narrowed down the sights"}
-    queue_done: {"acted": ["innkeeper", "woodcutter", "chef", "hunter"], "deferred": [{"npc": "innkeeper", "why": "addressed", "reason": "already acted"}, {"npc": "innkeeper", "why": "addressed", "reason": "already a
+    gesture: {"npc": "hunter", "gesture": "aims down the rifle barrel without a flicker of hesitation"}
+    queue_done: {"acted": ["woodcutter", "hunter"], "deferred": [], "dropped": [], "calls": 2}
     schedule: {"npc": "innkeeper", "turn": 6, "command": "move", "params": {"to": "home"}}
     innkeeper move {"to": "home"}: REFUSED (game_over) the night is over.
 
 ### Notices
-- the hunter raises the rifle at the innkeeper.
 - Ending: The Hunter's Night (good).
 
 ### Narration (model)
 
-The ropes hold fast as you cinch the last knot, and for one heartbeat the hall is still — then the hunter's rifle cracks, and the silver bullet takes the bound man square in the chest. The woodcutter's body shudders and twists, the beast tearing loose from his skin even as it dies, and the stammering pleading voice dies with it. The innkeeper's roar and the chef's brave silver stand still hang in the smoky air, unanswered, and outside the wind keens against the barred door. Upstairs, past the narrow stairs, Grandmother sleeps on through it all, never knowing how close the wolf came to her door. The blood moon hangs halfway to its peak, but by dawn it will set on a hall that is safe.
+You get the rope around him, and his voice cracks as he pleads, "T-tie me tighter then, miss, i-if it makes you feel safe..." — but the hunter doesn't wait, raising the rifle without a flicker of hesitation and firing. The silver bullet tears into the woodcutter as he slumps in the ropes, cradling his arm, eyes wet — and something beneath his skin shudders and goes still, the beast's shape breaking apart with the man. The hall falls quiet but for the fire and the wind in the eaves; upstairs, Grandmother sleeps on through the night. The blood moon still hangs only halfway to its peak, but for you, the danger is over.
 

@@ -252,3 +252,31 @@ conversation overhear, as in life. The NPC briefing shows each guarded fact with
 and the ones it can tell nobody as "keep to yourself"; check_npc sends back, once, a reply whose words would
 tell anyone else. Status words in the people view say what the status means for dodging. This replaces the
 "every listener" reading in D17.
+
+## D20. The message's manner applies to the command, not to walking over to do it (found re-recording the sample run)
+
+**Question.** "I go to the woodcutter and tie him down" was read with manner threatening. The engine applied
+that manner to the move as well, so the hunter, cooperative toward the girl, saw a provocation (+30) during
+the walk, turned trustful, and no longer counted as a helper for the tie-down that followed.
+
+**Scenarios.**
+1. She walks to the woodcutter and ties him down, hunter cooperative. Before: refused, "nobody here is willing
+   to help". After: the tie-down is checked first, then witnesses appraise its manner.
+2. "I storm over to the hunter" with no command: the move is the whole act, so it keeps the manner.
+3. An NPC walks over and speaks threateningly: the words carry the manner, the walk is calm.
+
+**Decision.** When a message (or an NPC reply) has a command or words, its move runs with manner calm; the
+manner goes with the command. A move on its own keeps the manner. The D18 auto-walk is always calm.
+
+## Review fixes (2026-12-16, after the engineering review)
+
+- **Clue credit (T1).** The logical-clue bonus is paid when the listener believes the fact, once per
+  (listener, speaker, fact), and stored under the fact so doubting it undoes the bonus. Before, it was paid on
+  hearing, so a doubted clue could be repeated to farm trust. Credit goes to whoever was believed first (in
+  the re-recorded sample run, the innkeeper, whom the hunter overheard).
+- **Listeners fixed per call (T3).** Whoever addressed an NPC is fixed when its call is built, and the same
+  value is used to apply its reply, so the reply check and the engine agree on who hears it.
+- **Guarded words withheld (T2).** Words that state a guarded fact count as saying it, listed or not. If the
+  speaker may not tell those listeners, the line is not heard ("starts to say something, then thinks better
+  of it"): no facts, no persuasion. The reply check sends such replies back once, and the leak check now flags
+  guarded words that reached anyone.

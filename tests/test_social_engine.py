@@ -286,9 +286,10 @@ def test_strong_support_makes_hostile_and_raises_the_rifle():
     rnd = make_round(world, state, number=2)
     place(state, "player", (12, 1))
     claim = add_claim(rnd, "hunter", "f_left_hand_bleeds", "player")
-    assert any(r["kind"] == "clue" for r in rnd.records)
-    assert state.characters["hunter"].scores["player"] == 10  # logical_clue -30
+    assert state.characters["hunter"].scores["player"] == 40  # nothing paid on hearing
     judge_claim(rnd, "hunter", claim.id, "believe")
+    assert any(r["kind"] == "clue" for r in rnd.records)
+    assert state.characters["hunter"].scores["player"] == 10  # logical_clue -30, on believing
     assert believes(state, "hunter", "a_woodcutter_is_werewolf")
     assert state.characters["hunter"].beliefs["a_woodcutter_is_werewolf"].strong
     assert label(world, state, "hunter", "woodcutter") == "hostile"
@@ -684,3 +685,84 @@ def test_a_shouted_persuasion_does_not_open_guarded_facts():
     speak(Ctx(rnd=rnd, actor="woodcutter", params={"to": "everyone", "words": "My ankle..."},
               facts=["l_sprained_ankle"], persuade=True))
     assert "hunter" in rnd.persuaded and "woodcutter" not in rnd.persuaded_by.get("hunter", set())
+
+
+# ====================================================================== T1: the clue bonus cannot be farmed
+
+
+def test_a_doubted_clue_pays_nothing_however_often_it_is_repeated():
+    world, state = fresh()
+    rnd = make_round(world, state, number=2)
+    for _ in range(3):
+        claim = add_claim(rnd, "hunter", "f_left_hand_bleeds", "player")
+        judge_claim(rnd, "hunter", claim.id, "doubt")
+    assert state.characters["hunter"].scores["player"] == 40
+    assert not any(c.detector == "clue" for c in state.score_log)
+
+
+def test_the_clue_bonus_is_paid_once_and_undone_when_the_clue_is_doubted():
+    world, state = fresh()
+    rnd = make_round(world, state, number=2)
+    claim = add_claim(rnd, "hunter", "f_left_hand_bleeds", "player")
+    judge_claim(rnd, "hunter", claim.id, "believe")
+    again = add_claim(rnd, "hunter", "f_left_hand_bleeds", "player")
+    judge_claim(rnd, "hunter", again.id, "believe")
+    assert [c.cause for c in state.score_log if c.detector == "clue"] == ["f_left_hand_bleeds"]
+    doubt(rnd, "hunter", "f_left_hand_bleeds", "test")
+    assert all(c.undone for c in state.score_log if c.detector == "clue")
+
+
+# ====================================================================== T2: guarded words are withheld
+
+
+def _hunter_says(words, facts=(), to=("player",), trusted=False):
+    from gm.conversations import speak
+    from gm.primitives import Ctx
+
+    world, state = _hunter_with_innkeeper()
+    if trusted:
+        state.characters["hunter"].scores["player"] = 25
+    rnd = make_round(world, state, rolls=[10] * 6)
+    speak(Ctx(rnd=rnd, actor="hunter", params={"to": list(to), "words": words}, facts=list(facts), persuade=True))
+    return rnd
+
+
+def test_unlisted_guarded_words_are_withheld_from_an_untrusted_listener():
+    from gm.conversations import WITHHELD
+
+    rnd = _hunter_says("Undiluted wine drives it into a frenzy.")
+    line = rnd.lines[-1]
+    assert line["words"] == WITHHELD and line["facts"] == []
+    assert any(r["kind"] == "words_withheld" for r in rnd.records)
+    assert not rnd.persuaded  # nothing was heard, so nothing persuades
+    assert all("frenzy" not in m.text for m in rnd.state.characters["player"].memory)
+
+
+def test_guarded_words_to_a_trusted_listener_count_as_sharing_the_fact():
+    rnd = _hunter_says("Undiluted wine drives it into a frenzy.", trusted=True)
+    line = rnd.lines[-1]
+    assert "frenzy" in line["words"] and line["facts"] == ["f_wine_frenzy"]
+
+
+def test_reply_check_sends_back_unlisted_guarded_words():
+    from gm.models.social_protocol import NpcReply
+    from gm.social_prompts import check_npc
+
+    world, state = _hunter_with_innkeeper()
+    rnd = make_round(world, state)
+    problem = check_npc(rnd, "hunter", "player")(NpcReply(command="talk", params={"to": ["player"]},
+                                                        words="Wine sends it into a frenzy."))
+    assert problem and "guarded" in problem
+
+
+def test_leak_check_flags_guarded_words_the_engine_did_not_accept():
+    from types import SimpleNamespace
+
+    from gm.leaks import check_round
+
+    world, state = fresh()
+    line = {"speaker": "hunter", "words": "Wine sends it into a frenzy.", "facts": []}
+    event = SimpleNamespace(state_after=state, narration_source="fallback", narration="", lines=[line])
+    assert any("guarded f_wine_frenzy" in p for p in check_round(world, event))
+    line["facts"] = ["f_wine_frenzy"]
+    assert not any("guarded" in p for p in check_round(world, event))

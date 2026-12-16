@@ -334,7 +334,7 @@ def standoff_lines(rnd: Round, npc: str) -> list[str]:
 
 
 def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
-    from gm.conversations import guarded
+    from gm.conversations import guarded, spoken_guarded
 
     world = rnd.world
     verbs = set(menu(rnd, npc))
@@ -353,7 +353,8 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
         if bad:
             return f"facts {bad} are not in FACTS YOU CAN SHARE"
         told = told_by_reply(rnd, npc, reply, addressed_by)
-        overheard = [f for f in reply.facts if f in guards and guarded(rnd, npc, f, told)]
+        said = set(reply.facts) | set(spoken_guarded(rnd, npc, reply.words or ""))
+        overheard = sorted(f for f in said if f in guards and guarded(rnd, npc, f, told))
         if overheard:
             return (f"facts {overheard} are guarded: say them only to {[guards[f] for f in overheard]}, naming only "
                     "them in params.to with command talk, or rewrite your words without saying or hinting at them")

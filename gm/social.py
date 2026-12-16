@@ -344,14 +344,27 @@ def add_claim(rnd: Round, listener: str, fact: str, speaker: str) -> Claim | Non
     if _exposed(rnd, listener, fact):
         _expose(rnd, listener, claim)
         return claim
-    for rule in world.world_rules:
+    return claim
+
+
+def _clue_credit(rnd: Round, listener: str, speaker: str, fact: str) -> None:
+    """The speaker gets credit for a fact that completes a chain, when the listener believes it (C2).
+
+    Paid on the believe verdict, not on hearing, so a doubted clue earns nothing however often it is
+    repeated; once per (listener, speaker, fact); stored under the fact so doubting it later undoes it."""
+    state = rnd.state
+    if believes(state, listener, fact):
+        return
+    if any(c.npc == listener and c.toward == speaker and c.cause == fact and c.detector == Detector.CLUE.value
+           for c in state.score_log):
+        return
+    for rule in rnd.world.world_rules:
         if rule.on != "belief" or fact not in rule.believes:
             continue
-        rest = [f for f in rule.believes if f != fact]
-        if not believes(state, listener, fact) and all(believes(state, listener, f) for f in rest):
+        if all(believes(state, listener, f) for f in rule.believes if f != fact):
             rnd.log("clue", listener=listener, rule=rule.id, speaker=speaker, fact=fact)
-            appraise(rnd, listener, Detector.CLUE, speaker, cause=claim.id)
-    return claim
+            appraise(rnd, listener, Detector.CLUE, speaker, cause=fact)
+            return
 
 
 def _exposed(rnd: Round, who: str, fact: str) -> bool:
@@ -397,6 +410,7 @@ def judge_claim(rnd: Round, listener: str, claim_id: str, verdict: str) -> None:
         return
     if verdict == "believe":
         claim.stance = "believed"
+        _clue_credit(rnd, listener, claim.speaker, claim.fact)
         believe(rnd, listener, claim.fact, claim.speaker)
     else:
         claim.stance = "doubted"
