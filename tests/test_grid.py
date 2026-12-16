@@ -2,10 +2,10 @@
 
 import random
 
-from gm.dice import Dice
-from gm.engine import Game
-from gm.grid import Grid
+from gm.core.dice import Dice
+from gm.core.grid import Grid
 from gm.models import GateState, MonsterDef, MonsterState
+from gm.tool_engine.engine import Game
 from tests.conftest import START, make_game, move_to
 
 

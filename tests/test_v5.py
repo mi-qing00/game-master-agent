@@ -4,13 +4,13 @@ reasoning fields and the small fixes."""
 import pytest
 from pydantic import ValidationError
 
-from gm.agent import split_gesture
-from gm.engine import observe
-from gm.evals import CASES, _asks, _no_spending, judge
-from gm.llm import build_narrator_prompt, build_planner_prompt
 from gm.models.event import WorldEvent
-from gm.tools.interact import npc_briefing
-from gm.witness import render
+from gm.tool_engine.agent import split_gesture
+from gm.tool_engine.engine import observe
+from gm.tool_engine.evals import CASES, _asks, _no_spending, judge
+from gm.tool_engine.prompts import build_narrator_prompt, build_planner_prompt
+from gm.tool_engine.tools.interact import npc_briefing
+from gm.tool_engine.witness import render
 from tests.conftest import NEXT_TO_MERCHANT, move_to
 from tests.test_agent import call, done, make_agent
 
@@ -167,7 +167,7 @@ def test_no_leads_on_farewell_or_threats(world, state):
 
 def test_a_secret_is_never_a_lead_and_can_wait_for_an_earlier_fact(world_data):
     from gm.models import World
-    from gm.storage import new_state
+    from gm.tool_engine.storage import new_state
 
     facts = world_data["entities"]["merchant"]["facts"]
     facts.append({"id": "hidden_key", "acts": ["ask_about"], "about": ["key"], "secret": True,
@@ -218,7 +218,8 @@ def test_a_first_reply_without_reasoning_is_sent_back_once(world, tmp_path):
 
 
 def test_spoken_words_are_split_out_in_code():
-    from gm.llm import planner_turn_message, split_quotes
+    from gm.core.llm import split_quotes
+    from gm.tool_engine.prompts import planner_turn_message
 
     assert split_quotes('lean on the stall. "any advice?"') == (["any advice?"], "lean on the stall.")
     assert split_quotes("“what now?”") == (["what now?"], "")

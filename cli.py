@@ -18,13 +18,14 @@ import argparse
 import shutil
 import sys
 
-from gm.agent import Agent, TurnOutcome
-from gm.config import Settings
-from gm.live import ENGINE, ERROR, MONSTER, NOTICE, PLANNER, TURN, format_record
-from gm.llm import ZhipuClient
-from gm.scene import HOW_TO_PLAY, state_card
-from gm.storage import SessionFiles, WorldMismatchError, load_world
-from gm.transcript import transcript_path
+from gm.core.config import Settings
+from gm.core.live import ENGINE, ERROR, MONSTER, NOTICE, PLANNER, TURN, format_record
+from gm.core.llm import ZhipuClient
+from gm.core.storage import SessionFiles, WorldMismatchError
+from gm.tool_engine.agent import Agent, TurnOutcome
+from gm.tool_engine.scene import HOW_TO_PLAY, state_card
+from gm.tool_engine.storage import load_world
+from gm.tool_engine.transcript import transcript_path
 
 USE_COLOR = sys.stdout.isatty()
 DIM, CYAN, GREEN, RED, YELLOW, MAGENTA, BOLD = "2", "36", "32", "31", "33", "35", "1"
@@ -138,9 +139,10 @@ def social_printer(record: dict) -> None:
 
 def play_social(args: argparse.Namespace, settings: Settings) -> None:
     """The Blood Moon Inn: one message is one round; NPCs act on their own."""
-    from gm.loop import SocialLoop
-    from gm.social_prompts import attitude_words
-    from gm.storage import WORLDS, load_social_world, open_social
+    from gm.core.storage import WORLDS
+    from gm.social.loop import SocialLoop
+    from gm.social.screens import player_card, scene_text
+    from gm.social.storage import load_social_world, open_social
 
     world = load_social_world(WORLDS[args.world])
     files = SessionFiles(args.session)
@@ -152,8 +154,11 @@ def play_social(args: argparse.Namespace, settings: Settings) -> None:
     print(paint(f"Model: {settings.model}   Session: {args.session}   Log: {files.folder}", DIM))
     print(paint(f"\n── {world.title} ──", BOLD))
     print(world.intro if not resumed else f"(resumed at round {state.round})")
+    print()
+    print(scene_text(world, state, world.player_id))
     print(paint(f"Goal: {world.goal}", BOLD))
-    print(paint("Type what you do or say. /state shows how people seem toward you. /quit leaves.", DIM))
+    print(paint("Type what you do or say. /look shows the room, /state who you are and what you carry, "
+                "/quit leaves.", DIM))
     while not loop.ended:
         try:
             text = input(paint(f"\n[round {loop.state.round + 1}/{world.rules.max_turns}] > ", BOLD)).strip()
@@ -165,10 +170,10 @@ def play_social(args: argparse.Namespace, settings: Settings) -> None:
         if text == "/quit":
             break
         if text == "/state":
-            for name, feeling in attitude_words(world, loop.state).items():
-                print(f"  {name} seems {feeling} toward you.")
-            held = [i for i, h in loop.state.holders.items() if h == world.player_id]
-            print(f"  You hold: {', '.join(held) or 'nothing'}.")
+            print(player_card(world, loop.state, loop.state.round + 1))
+            continue
+        if text == "/look":
+            print(scene_text(world, loop.state, world.player_id))
             continue
         outcome = loop.run_round(text)
         for notice in outcome.notices:

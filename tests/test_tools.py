@@ -8,8 +8,8 @@ each reason code the player can trigger.
 import pytest
 
 from gm.models import ReasonCode, World
-from gm.rules import player_attack
-from gm.storage import new_state
+from gm.tool_engine.rules import player_attack
+from gm.tool_engine.storage import new_state
 from tests.conftest import (
     CAVE_SIDE_OF_GATE,
     NEXT_TO_GOBLIN,

@@ -6,13 +6,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from gm.dice import Dice
-from gm.llm import ModelReply
-from gm.loop import SocialLoop
+from gm.core.dice import Dice
+from gm.core.llm import ModelReply
+from gm.core.storage import WORLDS
 from gm.models.social import SocialState, SocialWorld
-from gm.social import Round
-from gm.social_engine import new_social_state
-from gm.storage import WORLDS, load_social_world
+from gm.social.engine import new_social_state
+from gm.social.loop import SocialLoop
+from gm.social.round import Round
+from gm.social.storage import load_social_world
 
 INN_PATH: Path = WORLDS["blood_moon"]
 

@@ -138,8 +138,11 @@ python cli.py --world blood_moon --session inn --new   # start
 python cli.py --world blood_moon --session inn         # resume
 ```
 
-One message is one round. Type what you do and say, as in the goblin game. `/state` shows how each person
-seems toward you (a word, never a number) and what you hold. Notices (») report what the engine decided:
+One message is one round. Type what you do and say, as in the goblin game; you may speak to several people,
+and act while you speak ("I give the innkeeper my purse. 'For my room.'"). The game opens with the room and
+the people in sight. `/look` shows the room again; `/state` shows who you are, round and moon, your charisma,
+what you carry, your current objective, how each person seems toward you (a word, never a number) and your
+last notes. Dialogue is printed word for word after the narration. Notices (») report what the engine decided:
 items changing hands, persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals, the
 ending. Everything is saved under `saves/<session>/` as it happens: `transcript.md`, `live.jsonl`,
 `events.jsonl`, `state.json`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`.
@@ -150,24 +153,26 @@ ending. Everything is saved under `saves/<session>/` as it happens: `transcript.
 player message
    │
    ▼
-interpreter (1 call) ── act / question / clarify / decline: one move + one command, facts, persuade, manner
-   │
+interpreter (1 call) ── act / question / clarify / decline: one move, spoken lines (to, words, quoted
+   │                      facts, persuade), at most one deed, manner
    ▼
-engine: move, then command ── requirements checked, effects applied, verdict logged
+engine: move, lines, then the deed ── requirements checked, effects applied, verdict logged
+   │   a fact is kept only if its quote is in the words it came with
    │   perception: who saw it ── appraisals (event, manner) move suspicion scores ── labels
-   │   talk: claims to each listener, persuasion roll per NPC listener
+   │   speech: everyone in the conversation hears it and gets its claims; only those addressed get a
+   │   persuasion roll and a turn
    │   queue: addressed > reaction > schedule > aim, one turn per NPC per round
    ▼
 NPC waves (parallel calls, budget 4 per round)
    │   each NPC sees only what it knows: labels, facts it holds, claims to judge, what it perceived
-   │   reply: move, command, words, facts, beliefs (verdict per claim), judgments
+   │   reply: move, command, words, quoted facts, beliefs (verdict per claim), judgments
    │   code checks the reply (menu, facts it may share, every claim judged) ── retry once ── safe default
    │   engine applies replies in queue order; new reactions form the next wave
    ▼
 witness call (others' judgments), schedules, round-end rules, endings
    │
    ▼
-invariants checked ── narrator (1 call, sees only what the player perceived) ── saved and logged
+invariants checked ── narrator (1 call: actions and mood only) ── dialogue printed by code ── saved
 ```
 
 Rules, commands, characters, facts and endings are data in `data/blood_moon.json`, checked against
@@ -192,11 +197,14 @@ python scripts/eval_inn.py --only interpreter --runs 1   # one part, quickly
 | judgment | 12 NPC situations: verdicts on claims and judgment categories |
 | playthroughs | 3 scripted routes (good -> hunters_night, careless -> frenzy, chaos) with endings, latency, fallbacks, invariants and leaks |
 
-Expected results (2026-12-16, `glm-5.3-flash`, `--runs 3 --route-runs 2`):
+Expected results (2026-12-16, `glm-5.3-flash`, `--runs 3 --route-runs 2`, before the scenario-1 changes):
 
 ```text
 interpreter 84/90, facts P 1.00 R 1.00, judgment 36/36, leaks 2, playthroughs: good 1/2 hunters_night; careless 2/2 frenzy; chaos [None, None], p95 24.8 s
 ```
+
+After the scenario-1 changes (quoted facts, speech lines), `--only interpreter facts judgment --runs 2`:
+`interpreter 60/60, facts P 1.00 R 1.00` and `judgment 24/24`. Playthroughs not re-run yet.
 
 - Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
   to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
@@ -211,8 +219,10 @@ interpreter 84/90, facts P 1.00 R 1.00, judgment 36/36, leaks 2, playthroughs: g
 | Test file | What it proves |
 | --- | --- |
 | `test_social_engine.py` | Every requirement and effect primitive, scores and labels, detectors, accusations, evidence strength, the one-werewolf choice, standoff, persuasion, conversations, guarded facts, queue order, invariants |
+| `test_social_scene1.py` | Scenario 1 from play and the review after it: speech lines to several people and beside a deed, only the addressed persuaded, quoted facts, dialogue printed verbatim, quieter logs, the opening scene, /state and objectives |
 | `test_social_loop.py` | The round loop with a scripted model: waves and budget, schedules and aims, retries and safe defaults, timeouts, every ending reached by a scripted run, replay and tamper detection |
 | `test_goblin_commands.py` | The goblin world through its data-declared commands |
+| `test_layers.py` | Package boundaries: `core` imports neither engine, and the engines never import each other |
 
 
 ## How the agent works
@@ -298,7 +308,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `331 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `422 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |
@@ -334,36 +344,81 @@ turn, sword and attack, then ends with `Every monster has fallen. You have won.`
 
 ## Project layout
 
+`gm/` has four packages. `core` is shared by both engines and imports neither; the two engines never
+import each other (`tests/test_layers.py` checks this).
+
 ```text
-data/world.json        static content: map, items, NPC, gate, monster
+                 cli.py, scripts/
+                /                \
+   gm/tool_engine/              gm/social/
+   (goblin world, v5)           (Blood Moon Inn, v6)
+                \                /
+       gm/core/  +  gm/models/
+```
+
+```text
+data/world.json, data/blood_moon.json   the two worlds: all content, rules and commands
+
 gm/models/             Pydantic schemas and enums: the single definition of every file
-gm/grid.py             walkable tiles, shortest paths, adjacency
-gm/tools/              one module per action: validate, check (read-only), apply
-gm/effects.py          what each item type does (trade, equip)
-gm/behaviors.py        how each monster type decides (chase)
-gm/engine.py           run_tool dispatcher, observe(), Game session, replay_step()
-gm/scene.py            opening scene text built from saved state (no model call)
-gm/storage.py          atomic save, load with version checks, event log
-gm/perception.py       what the character can see and remembers
-gm/modes.py            exploration / combat / ended, and the tool budget for each
-gm/notices.py          player-facing system lines built from state changes
-gm/conditions.py       `when` conditions for NPC facts and atmosphere hints
-gm/transcript.py       the readable per-turn transcript
-gm/witness.py          world events, the journal and NPC memories
-gm/views.py            what each role sees: planner view, result diffs, narrator scene, story beats
-gm/checks.py           narration consistency checks
-gm/config.py           settings from .env (API key, endpoint, model)
-gm/llm.py              Zhipu client with per-role reasoning, the three role prompts, tool docs from schemas
-gm/agent.py            the agent loop: planner (run_turn, _plan), NPC voice, narrator; epilogue
-gm/live.py             the live system log (live.jsonl and the terminal view)
-gm/evals.py            the planner evaluation cases
+                       (social.py and social_protocol.py are the inn's world, state and model replies)
+
+gm/core/               shared by both engines
+  config.py            settings from .env (API key, endpoint, model)
+  llm.py               the model client (one call in, one timed reply out); no prompts
+  harness.py           a model call with timeout, one retry with the problem, then a safe default
+  dice.py              seeded dice
+  grid.py              walkable tiles, shortest paths, adjacency
+  live.py              the live system log (live.jsonl and the terminal view)
+  storage.py           atomic save, append-only events, session file paths
+
+gm/tool_engine/        the goblin world: a planner model calls Python tools that enforce the rules
+  agent.py             the agent loop: planner (run_turn, _plan), NPC voice, narrator; epilogue
+  prompts.py           the planner, NPC, narrator and epilogue prompts; tool docs from schemas
+  engine.py            run_tool dispatcher, observe(), Game session, replay_step()
+  tools/               one module per action: validate, check (read-only), apply
+  effects.py           what each item type does (trade, equip)
+  behaviors.py         how each monster type decides (chase)
+  storage.py           load world.json, new / load / check a save, read events, open_session
+  migrations.py        upgrades for older save versions
+  perception.py        what the character can see and remembers
+  modes.py             exploration / combat / ended, and the tool budget for each
+  notices.py           player-facing system lines built from state changes
+  conditions.py        `when` conditions for NPC facts and atmosphere hints
+  scene.py             opening scene text built from saved state (no model call)
+  witness.py           world events, the journal and NPC memories
+  views.py             what each role sees: planner view, result diffs, narrator scene, story beats
+  plan.py              the planner's plan, held to in code
+  rules.py             derived values (attack, HP state) computed from state on every read
+  transcript.py        the readable per-turn transcript
+  checks.py            narration consistency checks
+  evals.py             the planner evaluation cases
+
+gm/social/             the Blood Moon Inn: commands as data, scores and beliefs, conversations
+  round.py             one round's state changes: scores and labels, beliefs, claims, persuasion
+  primitives.py        the requirement and effect building blocks world commands combine
+  commands.py          check and run a command from the world file
+  conversations.py     who hears what; guarded facts; the speak effect
+  engine.py            a round's steps: player action, NPC turns, verdicts, queue, schedules
+  loop.py              the round loop: interpreter, NPC waves, narrator, save
+  prompts/             one module per model role, built from what that actor knows
+    views.py           what each actor knows and sees, shared by every prompt
+    interpreter.py     the player's message -> spoken lines and at most one deed
+    npc.py             one NPC's turn; the witness and one-werewolf choice calls
+    narrator.py        the narration, and the dialogue printed word for word after it
+  screens.py           the scene after the intro and on /look, and the /state card (no model call)
+  storage.py           load a social world, open or create a save, read its events
+  grid.py              rooms, sight and distance on the inn map
+  leaks.py             the leak check: did a reply give away a secret
+  log.py               the readable engine log and transcript lines
+  evals.py             interpreter, facts and judgment evaluation cases
+
 cli.py                 terminal game showing model decisions and engine results
-gm/migrations.py       upgrades for older schema versions
 schemas/               exported JSON Schema files (regenerate with scripts/export_schemas.py)
 scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer,
-                       consistency checker, reasoning benchmark, planner eval, live log follower
+                       consistency checker, reasoning benchmark, planner and inn evals, replay,
+                       live log follower
 tests/                 pytest suite
-docs/                  project document (PDF) and a recorded sample run
+docs/                  project document (PDF), the briefs and decisions log, recorded sample runs
 presentation/          slides (PPTX) and the script that builds them
 ```
 
@@ -372,9 +427,9 @@ presentation/          slides (PPTX) and the script that builds them
 | To add | Change |
 | --- | --- |
 | Another merchant, item or monster of an existing kind | `data/world.json` only |
-| A new action (for example a persuasion check) | One module in `gm/tools/`, one `ActionName`, one registry entry |
-| A new item effect (for example healing) | One effect model, one `ItemEffectType`, one handler in `gm/effects.py` |
-| A new monster behavior | One function in `gm/behaviors.py`, one `Behavior` value |
+| A new action (for example a persuasion check) | One module in `gm/tool_engine/tools/`, one `ActionName`, one registry entry |
+| A new item effect (for example healing) | One effect model, one `ItemEffectType`, one handler in `gm/tool_engine/effects.py` |
+| A new monster behavior | One function in `gm/tool_engine/behaviors.py`, one `Behavior` value |
 
 After changing anything in `gm/models/`, run `python scripts/export_schemas.py` and commit the
 `schemas/` folder; a test fails until you do.

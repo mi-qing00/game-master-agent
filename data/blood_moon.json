@@ -6,6 +6,12 @@
   "title": "Blood Moon Inn",
   "intro": "The blood moon is rising. In the forest the beasts are going mad, and some have learned to walk like men. You are Little Red Riding Hood. Word reached you that Grandmother has fallen ill, and you have come to the Broken Timber Inn at the forest's edge, where she lies in a room upstairs. Halfway there the blizzard closed in, and now no one can leave. The guests sit around the fire, watching each other. They say a werewolf is among them. In your basket: a cake, a bottle of blackberry wine, and a few coins.",
   "goal": "Find the werewolf, win the others to your side, and see it put down before the blood moon peaks.",
+  "objectives": [
+    {"text": "Find out which guest is the werewolf: talk to them, watch them, and earn their trust before the blood moon peaks."},
+    {"knows": ["f_wine_frenzy"], "text": "Keep the blackberry wine away from whoever might be the beast, and keep looking for it."},
+    {"knows": ["f_left_hand_bleeds"], "text": "The woodcutter came in bleeding from his left hand. Find out what that means, and who you can trust with it."},
+    {"knows": ["a_woodcutter_is_werewolf"], "sure": true, "text": "You are sure the woodcutter is the beast. Win the hunter to your side and hold the woodcutter still for his silver bullet."}
+  ],
   "lore": [
     "The Broken Timber Inn is a snowbound timber inn at the forest's edge: lamplight, wind in the eaves, snow packed against the door.",
     "A cozy-dark fairy tale with real danger.",
@@ -35,8 +41,8 @@
   ],
   "legend": {"#": "wall", ".": "floor"},
   "areas": {
-    "kitchen": {"x": [1, 5], "y": [1, 5]},
-    "hall": {"x": [6, 13], "y": [1, 5]}
+    "kitchen": {"x": [1, 5], "y": [1, 5], "description": "A cramped kitchen through an open doorway: an iron stove, a floury worktable, a stew pot steaming."},
+    "hall": {"x": [6, 13], "y": [1, 5], "description": "The common hall of the Broken Timber Inn: low smoke-blackened beams, a few rough tables, snow hissing against the shutters. A fire burns in the wide hearth; the barred front door shudders in the wind; narrow stairs climb to the guest rooms behind a small door."}
   },
   "rules": {
     "attitude_bands": [["cooperative", 0], ["trustful", 20], ["suspicious", 40], ["hostile", 100]],
@@ -204,17 +210,17 @@
     }
   },
   "fixtures": {
-    "fireplace": {"pos": [9, 1], "description": "A wide stone hearth, the only warm spot in the hall.",
+    "fireplace": {"name": "the fireplace", "pos": [9, 1], "description": "A wide stone hearth, the only warm spot in the hall.",
       "inspect": "Logs crackle; the woodcutter sits as close as he can get, as if the cold is in his bones."},
-    "counter": {"pos": [10, 4], "description": "The innkeeper's scarred oak counter.",
+    "counter": {"name": "the counter", "pos": [10, 4], "description": "The innkeeper's scarred oak counter.",
       "inspect": "A cash box with a heavy lock; a ring of keys hangs on a hook behind it."},
-    "front_door": {"pos": [8, 5], "description": "The inn's front door, barred.",
+    "front_door": {"name": "the front door", "pos": [8, 5], "description": "The inn's front door, barred.",
       "inspect": "Snow is packed against it outside; nobody is leaving tonight.", "state": "barred"},
-    "stairs": {"pos": [13, 5], "description": "Narrow stairs to the guest rooms, behind a small door.",
+    "stairs": {"name": "the stairs", "pos": [13, 5], "description": "Narrow stairs to the guest rooms, behind a small door.",
       "inspect": "The stair door is locked; the innkeeper keeps the key. Grandmother's room is up there.", "state": "locked"},
-    "stove": {"pos": [1, 5], "description": "The kitchen's iron stove.",
+    "stove": {"name": "the stove", "pos": [1, 5], "description": "The kitchen's iron stove.",
       "inspect": "A pot of stew bubbles; the chef's knives hang in a neat row beside it."},
-    "kitchen_table": {"pos": [1, 4], "description": "A floury worktable.",
+    "kitchen_table": {"name": "the kitchen table", "pos": [1, 4], "description": "A floury worktable.",
       "inspect": "Bread, a cutting board stained red from stew meat."}
   },
   "items": {

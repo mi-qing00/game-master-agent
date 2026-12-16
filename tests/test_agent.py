@@ -9,11 +9,13 @@ import json
 
 import pytest
 
-from gm.agent import Agent
-from gm.dice import Dice
-from gm.engine import replay_step
-from gm.llm import ModelReply, parse_action
-from gm.storage import SessionFiles, load_state, read_events
+from gm.core.dice import Dice
+from gm.core.llm import ModelReply
+from gm.core.storage import SessionFiles
+from gm.tool_engine.agent import Agent
+from gm.tool_engine.engine import replay_step
+from gm.tool_engine.prompts import parse_action
+from gm.tool_engine.storage import load_state, open_session, read_events
 from tests.conftest import NEXT_TO_MERCHANT, move_to, world_part
 
 
@@ -81,7 +83,7 @@ def done() -> dict:
 def make_agent(world, tmp_path, replies, rolls=None, prepare=None) -> tuple[Agent, FakeLLM]:
     files = SessionFiles("test", saves_dir=tmp_path)
     if prepare is not None:
-        state, _ = files.open(world)
+        state, _ = open_session(files, world)
         prepare(state)
         files.save(state)
     llm = FakeLLM(replies)

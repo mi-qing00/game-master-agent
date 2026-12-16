@@ -3,13 +3,14 @@
 import json
 import time
 
-from gm.dice import Dice
-from gm.harness import call_model
-from gm.llm import ModelReply
-from gm.loop import SocialLoop, replay_round
+from gm.core.dice import Dice
+from gm.core.harness import call_model
+from gm.core.llm import ModelReply
+from gm.core.storage import SessionFiles
 from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social import believes, label
-from gm.storage import SessionFiles, read_social_events
+from gm.social.loop import SocialLoop, replay_round
+from gm.social.round import believes, label
+from gm.social.storage import read_social_events
 from tests.social_support import Script, act, believe_all, fresh, place, play
 
 NOTHING = act("inspect", params={"target": "fireplace"})  # a harmless player action: one round passes
@@ -223,9 +224,10 @@ def _clue_rounds():
     player = [
         act("give", move="innkeeper", params={"item": "coin_purse", "target": "innkeeper"}),
         act("talk", move="hunter", params={"to": ["hunter"], "words": "The woodcutter's hand was dripping blood."},
-            facts=["f_left_hand_bleeds"], persuade=True),
+            facts=[{"id": "f_left_hand_bleeds", "quote": "hand was dripping blood"}], persuade=True),
     ]
-    npcs = {(1, "innkeeper"): {"command": "talk", "params": {"to": ["player"]}, "facts": ["f_left_hand_bleeds"],
+    npcs = {(1, "innkeeper"): {"command": "talk", "params": {"to": ["player"]},
+                               "facts": [{"id": "f_left_hand_bleeds", "quote": "his left hand... dripping"}],
                                "words": "Thank you, miss. I saw his left hand... dripping."},
             (2, "hunter"): believe_all({"words": "Left arm. That's where I hit it."})}
     return player, npcs
@@ -247,7 +249,7 @@ def test_ending_hunters_night_held_still():
 def test_ending_hunters_night_climbing():
     player, npcs = _clue_rounds()
     player += [act("talk", move="woodcutter", params={"to": ["woodcutter"], "words": "Grandmother is in the second room."},
-                   facts=["f_grandmother_room"]),
+                   facts=[{"id": "f_grandmother_room", "quote": "in the second room"}]),
                NOTHING]
     npcs[(3, "woodcutter")] = believe_all({"move": "innkeeper", "command": "talk", "params": {"to": ["innkeeper"]},
                                            "words": "C-could I have the stair key?", "persuade": True})
@@ -281,7 +283,7 @@ def test_ending_frenzy():
 
 def test_ending_grandmother_by_the_stairs():
     player = [act("talk", move="woodcutter", params={"to": ["woodcutter"], "words": "She's in the second room."},
-                  facts=["f_grandmother_room"]), NOTHING, NOTHING]
+                  facts=[{"id": "f_grandmother_room", "quote": "second room"}]), NOTHING, NOTHING]
     npcs = {(1, "woodcutter"): believe_all(),
             (2, "innkeeper"): {"command": "unlock", "params": {"fixture": "stairs"}},
             (3, "woodcutter"): {"move": "stairs", "command": "go_upstairs"}}
@@ -347,8 +349,8 @@ def test_engine_walks_the_player_up_to_a_far_target():
 
 
 def test_npc_reply_that_skips_a_claim_is_retried():
-    from gm.social import add_claim
-    from gm.social_prompts import check_npc
+    from gm.social.prompts.npc import check_npc
+    from gm.social.round import add_claim
     from tests.social_support import make_round
 
     world, state = fresh()

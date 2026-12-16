@@ -1,9 +1,9 @@
 """v5.2 from the sixth playtest: the planner is held to its plan in code, the engine suggests the
 only fix it accepts, the player knows of things they have heard about, and NPCs reply as JSON."""
 
-from gm.engine import observe
-from gm.llm import build_npc_prompt, build_planner_prompt, parse_npc_reply
-from gm.plan import PlanTracker, describe, matches, parse_entries
+from gm.tool_engine.engine import observe
+from gm.tool_engine.plan import PlanTracker, describe, matches, parse_entries
+from gm.tool_engine.prompts import build_npc_prompt, build_planner_prompt, parse_npc_reply
 from tests.conftest import NEXT_TO_MERCHANT, VILLAGE_SIDE_OF_GATE, make_game, move_to
 from tests.test_agent import REASONING, call, done, make_agent, planned
 
@@ -124,7 +124,7 @@ def test_seeing_it_turns_the_rumour_into_knowledge(world, state):
 
 
 def test_an_npc_fact_can_tell_of_an_entity(world, state):
-    from gm.witness import record_speech
+    from gm.tool_engine.witness import record_speech
 
     state.player.heard_of = {}
     record_speech(world, state, "merchant", "A goblin raids us from the cave.", ["goblin_raids"])
@@ -132,7 +132,7 @@ def test_an_npc_fact_can_tell_of_an_entity(world, state):
 
 
 def test_planner_state_lists_rumours(world, state):
-    from gm.views import planner_view
+    from gm.tool_engine.views import planner_view
 
     view = planner_view(observe(world, state), 3)
     assert view["heard_of"] == {"goblin": "not seen; said to be in the cave"}

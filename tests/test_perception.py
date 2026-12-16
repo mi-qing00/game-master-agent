@@ -2,9 +2,10 @@
 
 import json
 
-from gm.engine import observe
-from gm.scene import describe_scene
-from gm.storage import load_state, save_state
+from gm.core.storage import save_state
+from gm.tool_engine.engine import observe
+from gm.tool_engine.scene import describe_scene
+from gm.tool_engine.storage import load_state
 from tests.conftest import VILLAGE_SIDE_OF_GATE, make_game, move_to
 
 

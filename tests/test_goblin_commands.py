@@ -1,7 +1,7 @@
 """The goblin world's commands come from its world file (D1) and play exactly as v5."""
 
-from gm.dice import Dice
-from gm.engine import run_tool
+from gm.core.dice import Dice
+from gm.tool_engine.engine import run_tool
 
 
 def test_goblin_world_declares_its_commands(world):

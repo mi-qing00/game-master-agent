@@ -72,6 +72,7 @@ parameter as "$param", or "actor" / "target". Checked against the primitive regi
 class Area(StrictModel):
     x: tuple[int, int] = Field(description="Inclusive columns.")
     y: tuple[int, int] = Field(description="Inclusive rows.")
+    description: str = Field(default="", description="What the room looks like, for the opening scene and /look.")
 
     def contains(self, pos: Pos) -> bool:
         return self.x[0] <= pos[0] <= self.x[1] and self.y[0] <= pos[1] <= self.y[1]
@@ -89,6 +90,7 @@ class ItemDef(StrictModel):
 class FixtureDef(StrictModel):
     pos: Pos
     description: str
+    name: str = Field(default="", description="Short name for where people are, e.g. \"the fireplace\".")
     inspect: str = ""
     state: str | None = None
     reveals: list[str] = Field(default_factory=list, description="Facts revealed to whoever inspects it.")
@@ -228,6 +230,22 @@ class SocialRules(StrictModel):
     npc_calls_per_round: int = 4
     npc_order: list[str] = Field(default_factory=list, description="Tie order for NPC turns.")
     conversation_idle_rounds: int = 1
+    near_tiles: int = Field(default=2, description=(
+        "For describing where people are: within this many tiles of a fixture is \"by\" it (scene, /look)."))
+    speech_command: str = Field(default="talk", description=(
+        "The command that says words aloud (params to and words). Speech lines in replies run as this "
+        "command (D28); its manner is tone of voice, for manner_repeat_rounds."))
+    manner_repeat_rounds: int = Field(default=3, description=(
+        "A manner appraisal from speech (tone, not deeds) from the same person in the same category counts "
+        "again only after this many rounds: repeated gruffness is not new information (D24)."))
+
+
+class Objective(StrictModel):
+    """What /state shows as the player's current objective, from what she knows (D26)."""
+
+    text: str
+    knows: list[str] = Field(default_factory=list, description="Facts the player must hold.")
+    sure: bool = Field(default=False, description="Only if she holds them first-hand or worked them out.")
 
 
 class SocialWorld(StrictModel):
@@ -251,10 +269,12 @@ class SocialWorld(StrictModel):
     world_rules: list[Rule] = Field(default_factory=list)
     endings: dict[str, EndingDef]
     clock: list[str] = Field(default_factory=list, description="Blood moon progress text per turn (optional).")
+    objectives: list[Objective] = Field(default_factory=list, description=(
+        "Current objective for /state: the LAST entry whose facts the player holds wins; none -> goal."))
 
     @model_validator(mode="after")
     def _check(self) -> "SocialWorld":
-        from gm.primitives import check_node  # late import: primitives import this module
+        from gm.social.primitives import check_node  # late import: primitives import this module
 
         problems: list[str] = []
         width = len(self.map[0])

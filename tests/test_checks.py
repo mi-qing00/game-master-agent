@@ -1,6 +1,6 @@
 """The consistency checker catches narration that contradicts the engine's record."""
 
-from gm.checks import check_event
+from gm.tool_engine.checks import check_event
 from tests.conftest import NEXT_TO_GOBLIN, move_to
 from tests.test_agent import call, done, make_agent
 

@@ -4,8 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from gm.models import World
-from gm.tools.attack import AttackTool
-from gm.tools.interact import npc_briefing
+from gm.tool_engine.tools.attack import AttackTool
+from gm.tool_engine.tools.interact import npc_briefing
 from tests.conftest import NEXT_TO_GOBLIN, NEXT_TO_MERCHANT, make_game, move_to
 
 
@@ -119,7 +119,7 @@ def test_combat_begins_before_anyone_strikes(world, state):
 
 
 def test_conversation_focus_starts_with_talking_and_ends_when_walking_away(world, state):
-    from gm.engine import observe
+    from gm.tool_engine.engine import observe
 
     move_to(state, "player", NEXT_TO_MERCHANT)
     game = make_game(world, state)
@@ -171,7 +171,7 @@ def test_guidance_moves_on_with_progress(world, state):
 
 
 def test_planner_sees_a_price_only_after_being_told(world, state):
-    from gm.engine import observe
+    from gm.tool_engine.engine import observe
 
     def merchant():
         return next(i for i in observe(world, state)["nearby"] if i["name"] == "merchant")

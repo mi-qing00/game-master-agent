@@ -15,10 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.config import load_dotenv  # noqa: E402
-from gm.llm import build_system_prompt  # noqa: E402
-from gm.storage import SessionFiles, load_world, read_events  # noqa: E402
-from gm.transcript import rebuild_transcript, render_event, transcript_path  # noqa: E402
+from gm.core.config import load_dotenv  # noqa: E402
+from gm.core.storage import SessionFiles  # noqa: E402
+from gm.tool_engine.prompts import build_system_prompt  # noqa: E402
+from gm.tool_engine.storage import load_world, read_events  # noqa: E402
+from gm.tool_engine.transcript import rebuild_transcript, render_event, transcript_path  # noqa: E402
 
 
 def main() -> None:

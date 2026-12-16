@@ -15,8 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from gm.live import format_record  # noqa: E402
-from gm.storage import SessionFiles  # noqa: E402
+from gm.core.live import format_record  # noqa: E402
+from gm.core.storage import SessionFiles  # noqa: E402
 
 
 def main() -> None:

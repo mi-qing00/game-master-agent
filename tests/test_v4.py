@@ -1,11 +1,11 @@
 """v4 behaviour from the third playtest: conversation memory, exact plans, clarification,
 NPC reactions and the dialogue guard."""
 
-from gm.agent import split_gesture, strip_quotes
-from gm.checks import check_event, invented_quotes
-from gm.engine import observe
 from gm.models import Mode
-from gm.views import narrator_scene
+from gm.tool_engine.agent import split_gesture, strip_quotes
+from gm.tool_engine.checks import check_event, invented_quotes
+from gm.tool_engine.engine import observe
+from gm.tool_engine.views import narrator_scene
 from tests.conftest import NEXT_TO_GOBLIN, NEXT_TO_MERCHANT, move_to
 from tests.test_agent import call, done, make_agent
 
@@ -30,8 +30,8 @@ def test_recent_messages_and_last_narration_reach_the_planner(world, tmp_path):
 def test_recent_messages_survive_a_restart(world, tmp_path):
     agent, _ = make_agent(world, tmp_path, [done(), "Quiet."], prepare=at_merchant)
     agent.run_turn("look around")
-    from gm.agent import Agent
-    from gm.storage import SessionFiles
+    from gm.core.storage import SessionFiles
+    from gm.tool_engine.agent import Agent
     from tests.test_agent import FakeLLM
 
     again = Agent(world, SessionFiles("test", saves_dir=tmp_path), FakeLLM([]), max_tool_calls=3)
@@ -174,8 +174,8 @@ def test_questions_for_the_game_master_are_flagged_to_the_narrator(world, tmp_pa
 
 
 def test_state_card_and_multiline_engine_record(world, state):
-    from gm.live import format_record
-    from gm.scene import state_card
+    from gm.core.live import format_record
+    from gm.tool_engine.scene import state_card
 
     card = state_card(observe(world, state)).split("\n")
     assert len({len(line) for line in card}) == 1, "every line of the card has the same width"
@@ -187,7 +187,7 @@ def test_state_card_and_multiline_engine_record(world, state):
 
 
 def test_memory_past_its_cap_shows_only_the_new_entry():
-    from gm.transcript import _appended
+    from gm.tool_engine.transcript import _appended
 
     assert _appended(["a", "b", "c"], ["b", "c", "d"]) == ["d"]
     assert _appended([1, 3], [2, 1]) is None, "a position is a change, not an append"

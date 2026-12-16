@@ -7,10 +7,11 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.dice import Dice  # noqa: E402
-from gm.engine import Game  # noqa: E402
+from gm.core.dice import Dice  # noqa: E402
+from gm.core.storage import DEFAULT_WORLD  # noqa: E402
 from gm.models import GameState, World  # noqa: E402
-from gm.storage import DEFAULT_WORLD, load_world, new_state  # noqa: E402
+from gm.tool_engine.engine import Game  # noqa: E402
+from gm.tool_engine.storage import load_world, new_state  # noqa: E402
 
 
 @pytest.fixture

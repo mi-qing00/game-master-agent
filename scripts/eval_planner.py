@@ -19,10 +19,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.config import Settings  # noqa: E402
-from gm.evals import CASES, run_case  # noqa: E402
-from gm.llm import ZhipuClient  # noqa: E402
-from gm.storage import load_world  # noqa: E402
+from gm.core.config import Settings  # noqa: E402
+from gm.core.llm import ZhipuClient  # noqa: E402
+from gm.tool_engine.evals import CASES, run_case  # noqa: E402
+from gm.tool_engine.storage import load_world  # noqa: E402
 
 
 def describe(result: dict) -> str:
@@ -30,7 +30,7 @@ def describe(result: dict) -> str:
     proposals = result.get("proposals") or []
     acts = [p.get("argument", {}).get("dialogue") for p in proposals if p.get("action") == "interact"]
     if not acts and result["action"] == "interact":
-        from gm.llm import parse_action
+        from gm.tool_engine.prompts import parse_action
         proposal, _ = parse_action(result["raw"])
         acts = [(proposal or {}).get("argument", {}).get("dialogue")]
     return result["action"] + (f" [{', '.join(str(a) for a in acts)}]" if acts else "")

@@ -6,9 +6,10 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from gm.migrations import SchemaVersionError
+from gm.core.storage import WorldMismatchError, save_state
 from gm.models import World
-from gm.storage import WorldMismatchError, load_state, load_world, save_state
+from gm.tool_engine.migrations import SchemaVersionError
+from gm.tool_engine.storage import load_state, load_world
 from tests.conftest import ROOT
 
 

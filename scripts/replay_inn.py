@@ -16,8 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from gm.loop import replay_round  # noqa: E402
-from gm.storage import WORLDS, load_social_world, read_social_events  # noqa: E402
+from gm.core.storage import WORLDS  # noqa: E402
+from gm.social.loop import replay_round  # noqa: E402
+from gm.social.storage import load_social_world, read_social_events  # noqa: E402
 
 
 def main() -> int:

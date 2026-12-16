@@ -160,6 +160,7 @@ Scenarios (smoke run, round 1)
   them (claims, detectors, persuasion all apply) and react on their next turn.
 
 Choice: **B**. Information still flows to everyone in the conversation; only reply turns are limited.
+*Superseded for the player's words by D22 (2026-12-16).*
 
 ## D14. Does the hunter draw a conclusion from the silver test himself?
 
@@ -280,3 +281,167 @@ manner goes with the command. A move on its own keeps the manner. The D18 auto-w
   speaker may not tell those listeners, the line is not heard ("starts to say something, then thinks better
   of it"): no facts, no persuasion. The reply check sends such replies back once, and the leak check now flags
   guarded words that reached anyone.
+
+## Scenario 1 from play (2026-12-16): D21 to D26
+
+Qing played round 2 in a four-person conversation in the hall. She said "Sorry mister, its for my grandma" to
+the woodcutter, then asked the innkeeper "may i go up there to look for her, she should recognize my voice".
+What went wrong: both lines went to the innkeeper; everyone in the conversation was "addressed", everyone
+rolled persuasion and everyone answered; the narrator retold the dialogue in its own words; the engine log
+showed five "dropped: verdict on unknown claim" lines and a claim from the hunter for an accusation and the
+silver lore he never said; the player was logged as "believing" the hunter's accusation; and the innkeeper
+turned hostile toward the hunter over two gruff lines. The woodcutter lost his turn because his reply had an
+extra key ("attitudes").
+
+## D21. One message may say different things to different people
+
+**Scenarios.**
+1. Scenario 1: an apology to the woodcutter, then a question to the innkeeper. Before: one talk with
+   `to: [innkeeper]` and both sentences as its words. The woodcutter never hears his apology as his.
+2. "Hunter, stay where you are. Chef, bring the silver." Two orders, two people, two persuasions.
+3. "Everyone listen: the woodcutter is the wolf!" One line to everyone; no split needed.
+
+**Decision.** The interpreter returns `lines: [{to, words, facts, persuade}]`, one per person or group
+addressed. The engine says each line in her order, each with its own audience, claims and persuasion; it is
+still one round. The check refuses any `to` that is not a character or "everyone". (Generalised by D28:
+lines are how she speaks at all, with or without a deed.)
+
+## D22. Only the people addressed get a turn and a persuasion roll (replaces D13 for the player)
+
+**Scenarios.**
+1. Scenario 1 again: she asks the innkeeper to let her upstairs. Before: hunter, chef and woodcutter also
+   rolled persuasion against her and all three answered, burning the call budget. After: one roll, the
+   innkeeper's; one addressed turn, his.
+2. She switches target every message (a common play pattern): each message calls on only whom it names, so
+   the person she has just turned away from does not keep answering.
+3. She accuses the woodcutter to the hunter while the woodcutter is in the circle. He is not addressed, but
+   he still hears it, remembers it and gets the accused-me appraisal; his reaction comes through the
+   reaction queue as before.
+4. She names nobody ("Please, someone help me"): everyone in the conversation is addressed, as a shout is.
+
+**Decision.** For the player too, `addressed` goes only to the listeners she named (all of them on a shout or
+when she names nobody), and persuasion rolls only for them. Everyone in the conversation still hears the
+line, remembers it, takes its claims and judges them on a later turn.
+
+## D23. A fact counts only with a quote from the words (revised the same day)
+
+**Scenarios.**
+1. Scenario 1: the hunter said "And you, woodcutter... that cloak hides too much" and listed
+   `a_woodcutter_is_werewolf` and `f_silver_weakness`. Everyone got claims, and the player's notes said the
+   hunter accused the woodcutter, though nobody heard him say it.
+2. Real-model check: the interpreter listed `f_grandmother_room` for "may i go up there to look for her";
+   everyone in the circle got a claim about which room.
+3. A paraphrase ("quiet as a Sunday all night, not a scratch"), a stammer ("his left hand... d-dripping"),
+   a pointing accusation ("He's the wolf", the name said earlier in the line).
+
+**First answer, replaced.** Keyword groups per fact (`said_with`), plus a pronoun list and "you" for
+accusations. It worked on the cases it was tuned to, but every re-recording found a new paraphrase it
+missed, each fix was another word list, it needs authoring for every world and works only in English.
+
+**Decision.** Model proposes, engine checks. Every fact in a reply (interpreter lines and NPC replies) is
+`{"id", "quote"}`, the quote being the exact words of that line that state it. Where model replies enter the
+engine (`grounded` in social_engine), a fact is kept only if its quote is a run of the line's word tokens
+(case, punctuation and quote marks ignored); otherwise it is dropped and logged, never retried (an early
+version sent replies back, and one cost the hunter his whole turn). The engine core still sees plain fact
+ids. No word lists, any world, any language.
+
+What it does not do: a model can quote words that are there but do not state the fact ("look for her" for
+the room). The quote rules out facts listed with nothing behind them and invented quotes; whether chosen
+quotes really state the fact is measured by the eval harness (facts precision and recall), not guessed at
+runtime. After the prompt rewrite: interpreter 60/60, facts P 1.00 R 1.00 (2 runs each).
+
+## D24. Less noise, fewer false alarms
+
+**Scenarios.**
+1. The hunter gave verdicts on five accusation ids that were not claims to him. Five "dropped" lines. Now: one
+   quiet "ignored" record, nothing changes.
+2. The hunter spoke gruffly two rounds running; the innkeeper's threatens-inn appraisal fired each time
+   (45, 75, 105: hostile). Tone repeated is not new information. Now the same manner appraisal (witness,
+   person, category) from talk counts again only after `rules.manner_repeat_rounds` (3). Deeds still stack:
+   two punches are two punches.
+3. The player is logged as "believe" an accusation she was only told. Now her side is a journal: "The hunter
+   told you: ...", logged as `journal`, so the log does not suggest the engine decided she agrees.
+4. The woodcutter's reply had an extra key and fell back to a default. Replies now ignore unknown keys (world
+   files stay strict).
+
+**Decision.** All four, as above.
+
+## D25. The game prints the dialogue; the narrator does not retell it
+
+**Scenarios.**
+1. Scenario 1: the narrator summarised what the four said. The player cannot tell what was actually said,
+   and the narrator can drop or soften a clue.
+2. A withheld line (D19/T2): printed as "The hunter starts to say something, then thinks better of it."
+
+**Decision.** After the narration, code prints every line the player heard, word for word:
+`The innkeeper (to you): "..."`. Her own lines are not echoed. The narrator writes one to three sentences of
+actions, gestures and mood, and never quotes, repeats or summarises speech.
+
+## D26. Opening scene and /state from data
+
+**Scenarios.**
+1. A new player reads the intro and does not know who is in the room or where. Now a scene paragraph follows:
+   the room, the people in sight with their appearance and where they are ("by the fireplace", "right beside
+   you"), and who is through the doorway.
+2. /state mid-game: she wants to know what she carries, what her charisma does and what to do next.
+
+**Decision.** The scene is built by code from state and the world file (room `description`, fixture `name`,
+character appearance), never by a model, so it cannot invent or reveal anything. `/look` shows it again.
+`/state` shows her description, round and moon, charisma and what it adds to, carried items with
+descriptions, the current objective, attitudes and her last five notes. The objective comes from a new
+`objectives` list in the world file: the last entry whose facts she holds wins (`sure` entries need
+first-hand knowledge or her own deduction); with none, the world goal.
+
+## D27. An NPC may act and speak in one reply
+
+**Scenario.** Re-recording, round 4: she asked the hunter where he shot the beast. He detained the woodcutter
+and answered her in the same reply; the engine ran the detain and dropped the words, so her question went
+unanswered on screen.
+
+**Decision.** Words with another command are said right after it, to the default audience. Only speech reads
+facts and persuasion, so nothing counts twice. The guard check (`told_by_reply`) follows the same rule.
+
+## D28. Her words are lines, beside any deed
+
+**Scenarios.**
+1. "I tie him down. 'Hunter, help me hold him!'" Before: one command only, so either the deed or the words
+   was lost (a re-recording read it as talk; the tie-down never happened).
+2. "I give the innkeeper my purse. 'For my room.'" The give and the words both happen.
+3. Two people, two things said (D21).
+
+**Decision.** The interpreter returns everything she says as `lines` (to, words, quoted facts, persuade),
+and at most one deed as `command`. Lines are said first (a request for help comes before the act it asks
+help with), then the deed. With a deed, the message's manner goes to the deed and her lines are calm (D20).
+The older shape (command talk with params.words) still reads as one line. Which command is speech is world
+data (`rules.speech_command`), so the engine names no verb; the same setting marks speech as tone of voice
+for `manner_repeat_rounds` (D24).
+
+## Design review after scenario 1 (2026-12-16)
+
+Asked to check the fixes for scalability and flexibility, not just the situations found:
+- Keyword fact matching was replaced by quotes (D23).
+- The engine no longer names the talk verb (D28), and scene distances are world rules (`near_tiles`).
+- World-specific examples added to the generic interpreter, NPC and narrator prompts were made neutral.
+  The scorer and fact-sentence evals now score what the engine keeps after the quote check.
+- Kept as they were: dialogue printed by code (D25), addressing only the named (D22), last-addressed as the
+  default listener, data-driven objectives and scene (D26), ignored extra reply keys and null-as-empty.
+
+## D29. Four packages: core, models, tool_engine, social (2026-12-16)
+
+`gm/` was 37 flat modules, with the goblin engine (v5) and the inn engine (v6) mixed together and shared
+code (dice, grid, model client, file writing) next to engine code. Now:
+- `gm/core/` holds what both engines use and imports neither. The model client (`core/llm.py`) no longer
+  holds the v5 prompts; they moved to `tool_engine/prompts.py`. Session files and atomic writes stay in
+  `core/storage.py`; loading a world or a save is each engine's own (`tool_engine/storage.py`, whose
+  `open_session` replaces `SessionFiles.open`, and `social/storage.py`). v5 save migrations moved to
+  `tool_engine/`, since only goblin saves have older versions.
+- `gm/tool_engine/` is the goblin engine, kept whole so it can retire in one step (TODOS.md).
+- `gm/social/` is the inn engine. Its 622-line prompts module became `social/prompts/`, one module per model
+  role plus `views.py` for what each actor knows, and the player's screens (scene, /state) moved out to
+  `social/screens.py`, since they are not prompts.
+- Function-level imports that hid no cycle were moved to the top. Two real cycles stay as commented late
+  imports: a belief fires world rules whose effects add beliefs (round <-> primitives), and the speak effect
+  starts a conversation (primitives <-> conversations). So does the world-file check in `models/social.py`,
+  which needs the primitives' argument specs.
+- `tests/test_layers.py` fails if core imports an engine or one engine imports the other.
+The engines' behaviour is unchanged: same tests, same goblin demo output, the inn sample still replays.

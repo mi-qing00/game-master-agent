@@ -1,8 +1,9 @@
 """Modes: exploration allows chained tools, combat one action per message, ended stops play."""
 
-from gm.agent import Agent
-from gm.dice import Dice
-from gm.storage import SessionFiles
+from gm.core.dice import Dice
+from gm.core.storage import SessionFiles
+from gm.tool_engine.agent import Agent
+from gm.tool_engine.storage import open_session
 from tests.conftest import CAVE_SIDE_OF_GATE, NEXT_TO_GOBLIN, VILLAGE_SIDE_OF_GATE, make_game, move_to
 from tests.test_agent import FakeLLM, call, done, planned
 
@@ -13,7 +14,7 @@ def armed(s):
 
 def make(world, tmp_path, replies, prepare, rolls=None):
     files = SessionFiles("test", saves_dir=tmp_path)
-    state, _ = files.open(world)
+    state, _ = open_session(files, world)
     prepare(state)
     files.save(state)
     return Agent(world, files, FakeLLM(replies), dice=Dice(scripted=rolls or []), max_tool_calls=3)

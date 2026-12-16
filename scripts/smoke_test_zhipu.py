@@ -17,10 +17,10 @@ sys.path.insert(0, str(ROOT))
 
 from openai import OpenAI  # noqa: E402
 
-from gm.config import ENDPOINTS, load_dotenv  # noqa: E402
-from gm.engine import observe  # noqa: E402
-from gm.llm import build_system_prompt, observation_message, parse_action  # noqa: E402
-from gm.storage import load_world, new_state  # noqa: E402
+from gm.core.config import ENDPOINTS, load_dotenv  # noqa: E402
+from gm.tool_engine.engine import observe  # noqa: E402
+from gm.tool_engine.prompts import build_system_prompt, observation_message, parse_action  # noqa: E402
+from gm.tool_engine.storage import load_world, new_state  # noqa: E402
 
 
 def main() -> None:

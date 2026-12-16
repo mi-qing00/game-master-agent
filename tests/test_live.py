@@ -2,8 +2,8 @@
 
 import pytest
 
-from gm.live import format_record, read_live
-from gm.storage import load_state, read_events
+from gm.core.live import format_record, read_live
+from gm.tool_engine.storage import load_state, read_events
 from tests.conftest import NEXT_TO_MERCHANT, move_to
 from tests.test_agent import FakeLLM, call, done, make_agent
 

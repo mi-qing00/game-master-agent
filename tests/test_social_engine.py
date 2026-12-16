@@ -2,10 +2,11 @@
 
 import pytest
 
-from gm import commands
 from gm.models.social import Manner, SocialWorld
-from gm.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
-from gm.social import (
+from gm.social import commands
+from gm.social.engine import end_round, invariants, new_social_state
+from gm.social.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
+from gm.social.round import (
     add_claim,
     believe,
     believes,
@@ -16,7 +17,6 @@ from gm.social import (
     persuasion_roll,
     resolve_choice,
 )
-from gm.social_engine import end_round, invariants, new_social_state
 from tests.social_support import fresh, inn_data, make_round, place
 
 # ====================================================================== world file and handles
@@ -368,10 +368,10 @@ def test_guarded_fact_is_held_back_until_cooperative():
     world, state = fresh()
     rnd = make_round(world, state)
     place(state, "player", (11, 5))
-    commands.run(rnd, "innkeeper", "talk", {"to": ["player"], "words": "Nothing."}, facts=["f_left_hand_bleeds"])
+    commands.run(rnd, "innkeeper", "talk", {"to": ["player"], "words": "His left hand was dripping."}, facts=["f_left_hand_bleeds"])
     assert "f_left_hand_bleeds" not in state.characters["player"].beliefs
     change_score(rnd, "innkeeper", "player", "test", "test", -30)
-    commands.run(rnd, "innkeeper", "talk", {"to": ["player"], "words": "His hand..."}, facts=["f_left_hand_bleeds"])
+    commands.run(rnd, "innkeeper", "talk", {"to": ["player"], "words": "His left hand was dripping."}, facts=["f_left_hand_bleeds"])
     assert believes(state, "player", "f_left_hand_bleeds")
 
 
@@ -389,7 +389,7 @@ def test_persuasion_difficulty_follows_attitude(score, roll, success):
 
 
 def test_persuaded_listener_gets_the_believable_line():
-    from gm.social_prompts import npc_user
+    from gm.social.prompts.npc import npc_user
 
     world, state = fresh()
     rnd = make_round(world, state, rolls=[20])
@@ -617,7 +617,8 @@ def _hunter_with_innkeeper():
 
 
 def test_guarded_fact_is_kept_when_someone_in_the_conversation_is_not_trusted():
-    from gm.social_prompts import kept_facts, npc_user
+    from gm.social.prompts.npc import npc_user
+    from gm.social.prompts.views import kept_facts
 
     world, state = _hunter_with_innkeeper()
     rnd = make_round(world, state)
@@ -629,17 +630,17 @@ def test_guarded_fact_is_kept_when_someone_in_the_conversation_is_not_trusted():
 
 def test_npc_reply_saying_a_kept_fact_is_sent_back_to_rewrite():
     from gm.models.social_protocol import NpcReply
-    from gm.social_prompts import check_npc
+    from gm.social.prompts.npc import check_npc
 
     world, state = _hunter_with_innkeeper()
     rnd = make_round(world, state)
-    problem = check_npc(rnd, "hunter")(NpcReply(words="Wine drives it mad.", facts=["f_wine_frenzy"]))
+    problem = check_npc(rnd, "hunter")(NpcReply(words="Wine drives it into a frenzy.", facts=["f_wine_frenzy"]))
     assert problem and "keep to yourself" in problem
 
 
 def test_persuasion_opens_a_guarded_fact_only_to_the_persuader():
-    from gm.conversations import guarded
-    from gm.social_prompts import guarded_view
+    from gm.social.conversations import guarded
+    from gm.social.prompts.views import guarded_view
 
     world, state = fresh()
     rnd = make_round(world, state)
@@ -651,7 +652,7 @@ def test_persuasion_opens_a_guarded_fact_only_to_the_persuader():
 
 def test_guarded_fact_said_to_a_trusted_person_reaches_the_facts_even_with_others_listening():
     """Brief: shares "only when cooperative toward the asker". Others in the conversation overhear."""
-    from gm.conversations import guarded
+    from gm.social.conversations import guarded
 
     world, state = _hunter_with_innkeeper()
     state.characters["hunter"].scores["player"] = 25  # cooperative
@@ -662,15 +663,15 @@ def test_guarded_fact_said_to_a_trusted_person_reaches_the_facts_even_with_other
 
 def test_people_view_tells_detained_from_held_still():
     from gm.models.social import Status
-    from gm.social_prompts import _people
+    from gm.social.prompts.views import people
 
     world, state = fresh()
     state.characters["woodcutter"].statuses.append(Status(name="detained", since=1, until=2))
     rnd = make_round(world, state)
-    row = next(r for r in _people(rnd, "hunter") if r["id"] == "woodcutter")
+    row = next(r for r in people(rnd, "hunter") if r["id"] == "woodcutter")
     assert "dodge" in row["status"][0] and "cannot dodge" not in row["status"][0]
     state.characters["woodcutter"].statuses.append(Status(name="held_still", since=1, until=2))
-    row = next(r for r in _people(rnd, "hunter") if r["id"] == "woodcutter")
+    row = next(r for r in people(rnd, "hunter") if r["id"] == "woodcutter")
     assert row["status"] == ["held still (tied down: cannot dodge)"]
 
 
@@ -679,8 +680,8 @@ def test_a_shouted_persuasion_does_not_open_guarded_facts():
     rnd = make_round(world, state, rolls=[20, 20, 20, 20])
     for who, pos in (("woodcutter", (8, 3)), ("hunter", (9, 3))):
         place(state, who, pos)
-    from gm.conversations import speak
-    from gm.primitives import Ctx
+    from gm.social.conversations import speak
+    from gm.social.primitives import Ctx
 
     speak(Ctx(rnd=rnd, actor="woodcutter", params={"to": "everyone", "words": "My ankle..."},
               facts=["l_sprained_ankle"], persuade=True))
@@ -716,8 +717,8 @@ def test_the_clue_bonus_is_paid_once_and_undone_when_the_clue_is_doubted():
 
 
 def _hunter_says(words, facts=(), to=("player",), trusted=False):
-    from gm.conversations import speak
-    from gm.primitives import Ctx
+    from gm.social.conversations import speak
+    from gm.social.primitives import Ctx
 
     world, state = _hunter_with_innkeeper()
     if trusted:
@@ -728,7 +729,7 @@ def _hunter_says(words, facts=(), to=("player",), trusted=False):
 
 
 def test_unlisted_guarded_words_are_withheld_from_an_untrusted_listener():
-    from gm.conversations import WITHHELD
+    from gm.social.conversations import WITHHELD
 
     rnd = _hunter_says("Undiluted wine drives it into a frenzy.")
     line = rnd.lines[-1]
@@ -746,7 +747,7 @@ def test_guarded_words_to_a_trusted_listener_count_as_sharing_the_fact():
 
 def test_reply_check_sends_back_unlisted_guarded_words():
     from gm.models.social_protocol import NpcReply
-    from gm.social_prompts import check_npc
+    from gm.social.prompts.npc import check_npc
 
     world, state = _hunter_with_innkeeper()
     rnd = make_round(world, state)
@@ -758,7 +759,7 @@ def test_reply_check_sends_back_unlisted_guarded_words():
 def test_leak_check_flags_guarded_words_the_engine_did_not_accept():
     from types import SimpleNamespace
 
-    from gm.leaks import check_round
+    from gm.social.leaks import check_round
 
     world, state = fresh()
     line = {"speaker": "hunter", "words": "Wine sends it into a frenzy.", "facts": []}

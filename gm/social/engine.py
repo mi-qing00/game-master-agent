@@ -1,0 +1,323 @@
+"""Engine steps of a social round that need no model: setup, the player's action, applying an NPC's
+validated reply, schedules, aims due, round-end rules, endings, status ticks and invariants (C4, C7).
+
+The loop (gm/social/loop.py) calls these in order and makes the model calls in between.
+"""
+
+import re
+from typing import Any
+
+from gm.models.social import (
+    SOCIAL_SCHEMA_VERSION,
+    Belief,
+    CharacterState,
+    Detector,
+    FactKind,
+    Manner,
+    QueuedTurn,
+    SocialState,
+    SocialWorld,
+)
+from gm.models.social_protocol import InterpreterReply, NpcReply, SaidFact, SpokenLine
+from gm.social import commands
+from gm.social.conversations import tidy
+from gm.social.grid import area_of
+from gm.social.primitives import Ctx, requirements_hold, run_effects
+from gm.social.round import Action, Round, appraise, judge_claim, pending_claims
+
+WHY_PRIORITY = {"addressed": 0, "reaction": 1, "schedule": 2, "aim": 3}
+
+
+def new_social_state(world: SocialWorld, session_id: str) -> SocialState:
+    """The starting state, built entirely from the world file."""
+    characters = {}
+    for name, d in world.characters.items():
+        others = [c for c in world.characters if c != name]
+        scores = {} if d.player else {o: d.start_scores.get(o, d.start_scores.get("*", 0)) for o in others}
+        beliefs = {f: Belief(stance="believed", source="self", strong=True) for f in d.knows}
+        characters[name] = CharacterState(pos=d.pos, scores=scores, beliefs=beliefs)
+    return SocialState(
+        schema_version=SOCIAL_SCHEMA_VERSION, world_id=world.world_id, world_version=world.world_version,
+        session_id=session_id, characters=characters,
+        holders={item: d.holder for item, d in world.items.items()},
+        fixtures={name: d.state for name, d in world.fixtures.items()},
+    )
+
+
+# ====================================================================== the player's action
+
+
+def grounded(rnd: Round, speaker: str, facts: list[SaidFact], words: str) -> list[str]:
+    """The facts whose quote is really in the words (D23). Words are compared as runs of word tokens, so
+    case, punctuation and quote marks do not matter. Dropped facts are logged, never retried: a whole turn is
+    worth more than one claim."""
+    kept, dropped = split_by_quote(facts, words)
+    if dropped:
+        rnd.log("facts_dropped", speaker=speaker, facts=dropped, reason="quote not in the words")
+    return kept
+
+
+def split_by_quote(facts: list[SaidFact], words: str) -> tuple[list[str], list[str]]:
+    """(kept, dropped) fact ids: kept when the quote is a run of the words' tokens."""
+    text = " " + " ".join(_tokens(words)) + " "
+    kept, dropped = [], []
+    for fact in facts:
+        quote = " ".join(_tokens(fact.quote))
+        (kept if quote and f" {quote} " in text else dropped).append(fact.id)
+    return kept, dropped
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+
+def spoken_lines(reading: InterpreterReply, speech: str = "talk") -> list[SpokenLine]:
+    """Everything she says aloud. A reply in the older shape (the speech command with params.words) is one
+    line."""
+    if reading.lines:
+        return list(reading.lines)
+    if reading.command == speech and reading.params.get("words"):
+        return [SpokenLine(to=reading.params.get("to") or "everyone", words=reading.params["words"],
+                           facts=reading.facts, persuade=reading.persuade)]
+    return []
+
+
+def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcome]:
+    """At most one move, what she says, then at most one deed (C1, D28). A non-calm declined attempt is
+    still perceived."""
+    player = rnd.world.player_id
+    outcomes = []
+    if reading.kind == "decline":
+        if reading.manner != Manner.CALM:
+            attempt(rnd, player, reading.manner, reading.reason or "an attempt")
+        return outcomes
+    speech = rnd.world.rules.speech_command
+    lines = spoken_lines(reading, speech)
+    deed = reading.command if reading.command not in (None, speech, "move") else None
+    # D20: the message's manner belongs to what she does, not to walking over to do it; with a deed, the deed
+    # carries it and her words are calm (D28), so asking for help does not read as a threat.
+    step = Manner.CALM if deed or lines else reading.manner
+    if reading.move:
+        outcomes.append(commands.run(rnd, player, "move", {"to": reading.move}, manner=step))
+    # D21/D28: each line is heard, judged and answered as its own; said before the deed, as a request for
+    # help comes before the act it asks help with.
+    for line in lines:
+        if rnd.state.ending is not None:
+            break
+        outcomes.append(commands.run(rnd, player, speech, {"to": line.to, "words": line.words},
+                                     facts=grounded(rnd, player, line.facts, line.words), persuade=line.persuade,
+                                     manner=Manner.CALM if deed else reading.manner))
+    if deed and rnd.state.ending is None:
+        params = dict(reading.params)
+        verdict = commands.check(rnd, player, deed, params)
+        target = params.get("target")
+        if not reading.move and verdict.reason == "target_not_adjacent" and isinstance(target, str):
+            # D18: the one refusal with a mechanical fix: walk up to the target first (still one move).
+            rnd.log("fix", fix="walk to the target first", target=target)
+            outcomes.append(commands.run(rnd, player, "move", {"to": target}, manner=Manner.CALM))
+        outcomes.append(commands.run(rnd, player, deed, params, manner=reading.manner))
+    elif reading.command == "move" and not reading.move:
+        outcomes.append(commands.run(rnd, player, "move", dict(reading.params), manner=reading.manner))
+    return outcomes
+
+
+def attempt(rnd: Round, actor: str, manner: Manner, what: str) -> None:
+    """A refused attempt that still happened in the world: witnesses appraise its manner."""
+    world, state = rnd.world, rnd.state
+    here = area_of(world, state, actor)
+    action = Action(actor=actor, verb="attempt", params={}, area=here, manner=manner)
+    rnd.log("attempt", actor=actor, manner=str(manner), what=what)
+    for witness, me in state.characters.items():
+        if witness == actor or not me.alive or area_of(world, state, witness) != here:
+            continue
+        rnd.remember(witness, "saw", f"{rnd.name(actor)} tried: {what}")
+        if witness != world.player_id:
+            appraise(rnd, witness, Detector.MANNER, actor, action=action)
+            rnd.witnesses.setdefault(witness, []).append(f"{rnd.name(actor)} tried: {what} (manner: {manner})")
+
+
+# ====================================================================== NPC turns
+
+
+def judgment_categories(world: SocialWorld, npc: str) -> list[str]:
+    return [a.category for a in world.characters[npc].appraisal if a.detector == Detector.JUDGMENT]
+
+
+def apply_verdicts(rnd: Round, npc: str, beliefs: dict[str, str], judgments: list[Any]) -> None:
+    """believe/doubt per pending claim, then judgment categories from the NPC's own table."""
+    pending = {c.id for c in pending_claims(rnd.state, npc)}
+    ignored = []
+    for claim_id, verdict in beliefs.items():
+        if claim_id in pending:
+            judge_claim(rnd, npc, claim_id, verdict)
+        else:
+            ignored.append(claim_id)
+    if ignored:
+        # Models sometimes give opinions on facts they were not asked to judge; they change nothing (D24).
+        rnd.log("ignored", npc=npc, what="verdicts on ids that are not claims to judge", ids=ignored)
+    allowed = judgment_categories(rnd.world, npc)
+    for judgment in judgments:
+        if judgment.category not in allowed or judgment.toward not in rnd.world.characters:
+            rnd.log("dropped", npc=npc, what=f"judgment {judgment.category} toward {judgment.toward}")
+            continue
+        appraise(rnd, npc, Detector.JUDGMENT, judgment.toward, category=judgment.category)
+
+
+def default_audience(rnd: Round, npc: str, addressed_by: str | None) -> list[str] | str:
+    """Who an NPC's words go to when it named nobody: whoever addressed it, else its conversation."""
+    if addressed_by:
+        return [addressed_by]
+    for conversation in rnd.state.conversations:
+        if npc in conversation.participants:
+            return [p for p in conversation.participants if p != npc]
+    return "everyone"
+
+
+def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> list[commands.Outcome]:
+    """Apply one NPC's validated reply in queue order. Words without a command become talk; words with
+    another command are said right after it (D27)."""
+    rnd.state.characters[npc].acted_round = rnd.number
+    apply_verdicts(rnd, npc, reply.beliefs, reply.judgments)
+    outcomes = []
+    if reply.move and rnd.state.ending is None:
+        step = Manner.CALM if reply.command not in (None, "move") or reply.words else reply.manner
+        outcomes.append(commands.run(rnd, npc, "move", {"to": reply.move}, manner=step))
+    speech = rnd.world.rules.speech_command
+    command, params = reply.command, dict(reply.params)
+    if command is None and reply.words:
+        command, params = speech, {}
+    if command == speech:
+        params["words"] = reply.words or ""
+        params.setdefault("to", default_audience(rnd, npc, addressed_by))
+    facts = grounded(rnd, npc, reply.facts, reply.words or "") if reply.words else []
+    if command and command != "move" and rnd.state.ending is None:
+        talking = command == speech
+        outcomes.append(commands.run(rnd, npc, command, params, facts=facts if talking else [],
+                                     persuade=reply.persuade and talking, manner=reply.manner))
+    if reply.words and command not in (None, speech) and rnd.state.ending is None:
+        # D27: an NPC may act and speak in one reply (detain someone and answer the girl); both happen. Only
+        # talk reads facts and persuasion, so nothing counts twice.
+        outcomes.append(commands.run(rnd, npc, speech, {"to": default_audience(rnd, npc, addressed_by),
+                                                        "words": reply.words},
+                                     facts=facts, persuade=reply.persuade, manner=reply.manner))
+    if reply.gesture:
+        rnd.log("gesture", npc=npc, gesture=reply.gesture)
+        for line in rnd.lines[::-1]:
+            if line["speaker"] == npc:
+                line["gesture"] = reply.gesture
+                break
+        else:
+            rnd.lines.append({"speaker": npc, "to": [], "listeners": [], "words": "", "facts": [], "manner":
+                              str(reply.manner), "shout": False, "gesture": reply.gesture, "conversation": None})
+    return outcomes
+
+
+# ====================================================================== routines
+
+
+def run_schedules(rnd: Round) -> None:
+    """Engine-run steps, no model call. A scheduled move happens even if the NPC also spoke (D7)."""
+    for npc in rnd.world.rules.npc_order:
+        definition = rnd.world.characters[npc]
+        if not rnd.state.characters[npc].alive:
+            continue
+        for step in definition.schedule:
+            if step.turn != rnd.number:
+                continue
+            ctx = Ctx(rnd=rnd, actor=npc)
+            if step.unless and any(requirements_hold(ctx, [node]) for node in step.unless):
+                rnd.log("schedule", npc=npc, turn=step.turn, skipped="unless held")
+                continue
+            verb = step.do["command"]
+            if verb != "move" and rnd.state.characters[npc].acted_round == rnd.number:
+                rnd.log("schedule", npc=npc, turn=step.turn, skipped="already acted")
+                continue
+            rnd.log("schedule", npc=npc, turn=step.turn, command=verb, params=step.do.get("params", {}))
+            commands.run(rnd, npc, verb, dict(step.do.get("params", {})))
+            if verb != "move":
+                rnd.state.characters[npc].acted_round = rnd.number
+
+
+def aims_due(rnd: Round) -> list[QueuedTurn]:
+    turns = []
+    for npc in rnd.world.rules.npc_order:
+        if not rnd.state.characters[npc].alive:
+            continue
+        for aim in rnd.world.characters[npc].aims:
+            if aim.from_turn <= rnd.number <= aim.to_turn and requirements_hold(Ctx(rnd=rnd, actor=npc), aim.when):
+                turns.append(QueuedTurn(npc=npc, why="aim", detail=aim.goal, since=rnd.number))
+                break
+    return turns
+
+
+def order_queue(world: SocialWorld, entries: list[QueuedTurn]) -> list[QueuedTurn]:
+    """One entry per NPC, its most urgent reason first; ties in the world's fixed order (C4)."""
+    best: dict[str, QueuedTurn] = {}
+    for entry in entries:
+        current = best.get(entry.npc)
+        if current is None or WHY_PRIORITY[entry.why] < WHY_PRIORITY[current.why]:
+            best[entry.npc] = entry
+    order = {name: i for i, name in enumerate(world.rules.npc_order)}
+    return sorted(best.values(), key=lambda e: (WHY_PRIORITY[e.why], order.get(e.npc, 99)))
+
+
+# ====================================================================== end of round
+
+
+def end_round(rnd: Round) -> None:
+    """Round-end rules and endings, then statuses tick down and conversations tidy up."""
+    world, state = rnd.world, rnd.state
+    for rule in world.world_rules:
+        if rule.on != "round_end" or state.ending is not None:
+            continue
+        ctx = Ctx(rnd=rnd, actor=world.player_id)
+        if requirements_hold(ctx, rule.requires):
+            rnd.log("rule", rule=rule.id)
+            run_effects(ctx, rule.then)
+    for name, me in state.characters.items():
+        expired = [s for s in me.statuses if s.until is not None and s.until <= rnd.number]
+        for status in expired:
+            rnd.log("status_ended", who=name, status=status.name)
+        me.statuses = [s for s in me.statuses if s not in expired]
+    tidy(rnd)
+    if state.ending:
+        ending = world.endings[state.ending]
+        rnd.notice("ending", f"Ending: {ending.title} ({ending.type.value}).")
+
+
+def invariants(world: SocialWorld, state: SocialState, rnd: Round | None = None,
+               acted: list[str] | None = None) -> list[str]:
+    """Checks after every round (C7). An empty list means the round was sound."""
+    problems = []
+    wolves = [c for c, d in world.characters.items() if "werewolf" in d.tags]
+    if len(wolves) > 1:
+        problems.append(f"more than one werewolf: {wolves}")
+    for npc, me in state.characters.items():
+        believed = {world.facts[f].about for f, b in me.beliefs.items()
+                    if b.stance == "believed" and world.facts[f].kind == FactKind.ACCUSATION}
+        pending_choice = rnd is not None and any(c[0] == npc for c in rnd.choices)
+        if len(believed) > 1 and not pending_choice and npc != world.player_id:
+            problems.append(f"{npc} believes accusations against {sorted(believed)}")
+        heard = {c.fact: c for c in me.claims}
+        for fact, belief in me.beliefs.items():
+            if belief.source in ("self", "seen", "inspect", "rule"):
+                if belief.source == "self" and fact not in world.characters[npc].knows:
+                    problems.append(f"{npc} holds {fact} as authored but was never given it")
+                continue
+            if belief.source not in world.characters:
+                problems.append(f"{npc} holds {fact} from an unknown source {belief.source}")
+            elif npc != world.player_id and fact not in heard:
+                problems.append(f"{npc} believes {fact} from {belief.source} with no claim behind it")
+        for other, value in me.scores.items():
+            start = world.characters[npc].start_scores
+            base = start.get(other, start.get("*", 0))
+            logged = sum(c.delta for c in state.score_log if c.npc == npc and c.toward == other)
+            if base + logged != value:
+                problems.append(f"{npc}'s score toward {other} moved outside the score log")
+    if state.shots > 1:
+        problems.append(f"{state.shots} silver bullets fired")
+    if acted is not None:
+        twice = {n for n in acted if acted.count(n) > 1}
+        if twice:
+            problems.append(f"acted more than once this round: {sorted(twice)}")
+    return problems

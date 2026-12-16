@@ -1,6 +1,6 @@
 """Layer 1c: the goblin follows its 'chase' script, through the same rules as the player."""
 
-from gm.behaviors import chase
+from gm.tool_engine.behaviors import chase
 from tests.conftest import CAVE_SIDE_OF_GATE, NEXT_TO_GOBLIN, NEXT_TO_MERCHANT, make_game, move_to
 
 WAIT = {"action": "interact", "argument": {"target": "merchant"}}  # a harmless legal action

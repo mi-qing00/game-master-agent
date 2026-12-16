@@ -94,6 +94,12 @@
     "Area": {
       "additionalProperties": false,
       "properties": {
+        "description": {
+          "default": "",
+          "description": "What the room looks like, for the opening scene and /look.",
+          "title": "Description",
+          "type": "string"
+        },
         "x": {
           "description": "Inclusive columns.",
           "maxItems": 2,
@@ -653,6 +659,12 @@
           "title": "Inspect",
           "type": "string"
         },
+        "name": {
+          "default": "",
+          "description": "Short name for where people are, e.g. \"the fireplace\".",
+          "title": "Name",
+          "type": "string"
+        },
         "pos": {
           "maxItems": 2,
           "minItems": 2,
@@ -765,6 +777,35 @@
       ],
       "title": "Manner",
       "type": "string"
+    },
+    "Objective": {
+      "additionalProperties": false,
+      "description": "What /state shows as the player's current objective, from what she knows (D26).",
+      "properties": {
+        "knows": {
+          "description": "Facts the player must hold.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Knows",
+          "type": "array"
+        },
+        "sure": {
+          "default": false,
+          "description": "Only if she holds them first-hand or worked them out.",
+          "title": "Sure",
+          "type": "boolean"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Objective",
+      "type": "object"
     },
     "Rule": {
       "additionalProperties": false,
@@ -893,9 +934,21 @@
           "title": "Hostile Score",
           "type": "integer"
         },
+        "manner_repeat_rounds": {
+          "default": 3,
+          "description": "A manner appraisal from speech (tone, not deeds) from the same person in the same category counts again only after this many rounds: repeated gruffness is not new information (D24).",
+          "title": "Manner Repeat Rounds",
+          "type": "integer"
+        },
         "max_turns": {
           "minimum": 1,
           "title": "Max Turns",
+          "type": "integer"
+        },
+        "near_tiles": {
+          "default": 2,
+          "description": "For describing where people are: within this many tiles of a fixture is \"by\" it (scene, /look).",
+          "title": "Near Tiles",
           "type": "integer"
         },
         "npc_calls_per_round": {
@@ -923,6 +976,12 @@
           "default": 20,
           "title": "Persuasion Die",
           "type": "integer"
+        },
+        "speech_command": {
+          "default": "talk",
+          "description": "The command that says words aloud (params to and words). Speech lines in replies run as this command (D28); its manner is tone of voice, for manner_repeat_rounds.",
+          "title": "Speech Command",
+          "type": "string"
         }
       },
       "required": [
@@ -1033,6 +1092,14 @@
         "type": "string"
       },
       "title": "Map",
+      "type": "array"
+    },
+    "objectives": {
+      "description": "Current objective for /state: the LAST entry whose facts the player holds wins; none -> goal.",
+      "items": {
+        "$ref": "#/$defs/Objective"
+      },
+      "title": "Objectives",
       "type": "array"
     },
     "rules": {

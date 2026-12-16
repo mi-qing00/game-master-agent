@@ -1,6 +1,6 @@
 """The readable transcript shows what each role was given, what it said, and what the engine did."""
 
-from gm.transcript import rebuild_transcript, transcript_path
+from gm.tool_engine.transcript import rebuild_transcript, transcript_path
 from tests.conftest import NEXT_TO_MERCHANT, move_to
 from tests.test_agent import call, done, make_agent
 

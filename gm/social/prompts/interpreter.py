@@ -1,0 +1,124 @@
+"""The interpreter: reads the player's message into spoken lines and at most one deed (D28)."""
+
+import json
+
+from gm.core.llm import split_quotes
+from gm.models.social import HandleType
+from gm.social.commands import menu
+from gm.social.grid import area_of
+from gm.social.prompts.views import (
+    accusations,
+    facts_held,
+    handles,
+    held,
+    menu_docs,
+    people,
+)
+from gm.social.round import Round
+
+INTERPRETER_VERSION = "interpreter-7.1"
+
+
+
+
+def interpreter_system(rnd: Round) -> str:
+    world = rnd.world
+    player = world.player_id
+    return f"""You read what the player of a text game typed and turn it into game actions. The player is
+{world.characters[player].name}. You never write story or decide outcomes: the engine checks every action and
+another writer narrates.
+
+Reply with one JSON object:
+{{"kind": "act" | "question" | "clarify" | "decline",
+  "intent": "<few words>",
+  "move": "<where to walk first, or null>",
+  "command": "<one deed from the menu, or null>",
+  "params": {{...the deed's parameters...}},
+  "lines": [{{"to": [<character ids>] or "everyone", "words": "<her exact words>",
+             "facts": [{{"id": "<fact id>", "quote": "<the exact words in this line that state it>"}}],
+             "persuade": true | false}}],
+  "manner": "calm" | "friendly" | "evasive" | "threatening" | "violent",
+  "question": "<only for clarify>", "reason": "<only for decline>"}}
+
+The player's deeds (parameter types in brackets):
+{menu_docs(rnd, player, skip=world.rules.speech_command)}
+
+Types: character, item, fixture and place take one id from HANDLES (place: a character, fixture, room or
+"home"); audience is a list of character ids or the word "everyone" (a shout to the whole room).
+
+How to read a message:
+1. One message is one round: at most one move, what she says, and at most one deed. If the deed's target is
+   not next to her and the deed needs that, put the target in move. Speaking only needs the same room.
+2. Everything she says aloud (SPOKEN ALOUD, or words clearly said to a person) goes in "lines", copied
+   exactly, one entry per person or group she addresses, in her order. Words to a person are lines even
+   when vague ("help me stop him!"). With no deed, command is null.
+   If she does something a deed on the menu covers ("tie <person> up", "give <item> to <person>"), command
+   is that deed, whether or not she also speaks; her words go in lines beside it, they never replace it.
+3. "to" is who she names, else whom she last spoke to ("you last spoke to", if still in the room: "you"
+   with no name means them), else the person she is talking with. A shout or announcement to the room is
+   "everyone". Do not clarify just because several people can hear her.
+4. facts, per line: each fact from FACTS YOU HOLD or ACCUSATIONS that the line states, with "quote": the
+   exact words of that line that state it. Paraphrase, vague wording and reported speech count when they
+   carry the fact ("somebody came in hurt, I heard" carries a fact about someone arriving hurt). A
+   question that asserts ("X, isn't it?") states X. A guess at who is guilty ("I think it's <person>")
+   carries that accusation. An open question ("where is she?"), a request ("may I go and see her?"), a
+   mere feeling ("I have a bad feeling about <person>") or a bluff states nothing, even when it touches
+   the fact's subject: the quote must say the fact itself. Never list a fact she does not hold.
+5. persuade, per line: true when she is trying to convince that person or get them to act.
+6. manner: the objective tone of the message, not a verdict on it.
+7. A question for the game master (what can I do? who is here?) is kind "question" with no deed or lines.
+   Clarify only when two clearly different actions fit. Decline what no deed can do (magic, leaving, a
+   weapon she does not have); a violent attempt is still declined, with manner "violent".
+8. Use ids exactly as in HANDLES. Never invent a name, item or fact."""
+
+
+def interpreter_user(rnd: Round, player_input: str) -> str:
+    world, state = rnd.world, rnd.state
+    player = world.player_id
+    spoken, rest = split_quotes(player_input)
+    conversation = next((c.participants for c in state.conversations if player in c.participants), [])
+    view = {
+        "you are in": area_of(world, state, player),
+        "people": people(rnd, player),
+        "fixtures here": [f for f in world.fixtures if area_of(world, state, f) == area_of(world, state, player)],
+        "you hold": held(rnd, player),
+        "talking with": [c for c in conversation if c != player],
+        "you last spoke to": next((m["spoke_to"] for m in reversed(state.recent) if m.get("spoke_to")), []),
+    }
+    parts = [f"TURN {rnd.number}", f"PLAYER: {player_input}"]
+    if spoken:
+        parts += [f"SPOKEN ALOUD: {json.dumps(spoken)}", f"OTHER WORDS: {rest or '(none)'}"]
+    parts += ["STATE: " + json.dumps(view), "FACTS YOU HOLD: " + json.dumps(facts_held(rnd, player)),
+              "ACCUSATIONS (always shareable): " + json.dumps(accusations(world)),
+              "HANDLES: " + json.dumps(handles(rnd)),
+              "RECENT MESSAGES: " + json.dumps(state.recent[-3:])]
+    return "\n".join(parts)
+
+
+def check_interpreter(rnd: Round):
+    world = rnd.world
+    player = world.player_id
+    verbs = set(menu(rnd, player))
+    held = {f["id"] for f in facts_held(rnd, player)} | {a["id"] for a in accusations(world)}
+
+    def check(reply) -> str | None:
+        if reply.kind != "act":
+            return None
+        if reply.command is not None and reply.command not in verbs:
+            return f"command {reply.command!r} is not on the menu ({sorted(verbs)})"
+        for line in reply.lines:
+            names = line.to if isinstance(line.to, list) else [line.to]
+            if names != ["everyone"] and any(world.handle_type(n) != HandleType.CHARACTER for n in names):
+                return f"lines: 'to' {line.to!r} must be character ids or \"everyone\""
+        listed = [f.id for f in reply.facts] + [f.id for line in reply.lines for f in line.facts]
+        unknown = [f for f in listed if f not in held]
+        if unknown:
+            return f"facts {unknown} are not in FACTS YOU HOLD or ACCUSATIONS"
+        if reply.move and world.handle_type(reply.move) is None and reply.move != "home":
+            return f"move target {reply.move!r} is not in HANDLES"
+        if reply.command == world.rules.speech_command and not reply.lines and not reply.params.get("words"):
+            return "put what she says in lines"
+        if reply.command is None and reply.move is None and not reply.lines:
+            return "kind act needs a move, lines or a command"
+        return None
+    return check

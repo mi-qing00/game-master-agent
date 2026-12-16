@@ -14,8 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.checks import check_session, report  # noqa: E402
-from gm.storage import SessionFiles, load_world, read_events  # noqa: E402
+from gm.core.storage import SessionFiles  # noqa: E402
+from gm.tool_engine.checks import check_session, report  # noqa: E402
+from gm.tool_engine.storage import load_world, read_events  # noqa: E402
 
 
 def main() -> None:

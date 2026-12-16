@@ -1,0 +1,218 @@
+"""One NPC's turn, and the two small calls about NPCs: what witnesses noticed, and the
+one-werewolf choice."""
+
+import json
+
+from gm.models.social import FactKind, HandleType
+from gm.social.commands import check, menu
+from gm.social.conversations import guarded, spoken_guarded
+from gm.social.engine import judgment_categories
+from gm.social.grid import area_of
+from gm.social.prompts.views import (
+    accusations,
+    facts_held,
+    guarded_view,
+    handles,
+    held,
+    menu_docs,
+    people,
+    told_by_reply,
+)
+from gm.social.round import Round, label, pending_claims
+
+NPC_VERSION = "npc-7.0"
+WITNESS_VERSION = "witness-6.1"
+CHOICE_VERSION = "choice-6.1"
+
+
+
+
+def npc_system(rnd: Round, npc: str) -> str:
+    world = rnd.world
+    d = world.characters[npc]
+    card = d.card
+    assert card is not None
+    behaviour = "\n".join(f"- {k}: {v}" for k, v in card.behaviour.items())
+    table = [a for a in d.appraisal if a.detector.value == "judgment"]
+    judgments = "\n".join(f"- {a.category}: {a.note}" for a in table) or "(none)"
+    return f"""You play {d.name} in a tense, cozy-dark fairy-tale mystery. Stay in character. You only know
+what your briefing tells you.
+
+WHO YOU ARE
+Appearance: {card.appearance}
+Backstory: {card.backstory}
+Goal: {card.goal}
+Secret: {card.secret or "(none)"}
+Temperament: {card.temperament}
+Speech: {card.speech}
+How you treat someone, by your attitude toward them:
+{behaviour}
+
+YOUR COMMANDS (parameter types in brackets)
+{menu_docs(rnd, npc)}
+
+JUDGMENTS you may make (only these names; "toward" is the character it is about):
+{judgments}
+
+Reply with one JSON object:
+{{"move": "<where to walk first, or null>", "command": "<one command, or null>", "params": {{...}},
+  "words": "<what you say aloud, one to three sentences, or null>", "gesture": "<body language, or null>",
+  "facts": [{{"id": "<id from FACTS YOU CAN SHARE>", "quote": "<the exact words in your line that state it>"}}],
+  "persuade": true|false,
+  "manner": "calm|friendly|evasive|threatening|violent",
+  "beliefs": {{"<claim id>": "believe"|"doubt"}}, "judgments": [{{"category": "...", "toward": "..."}}]}}
+
+Rules:
+- Doing nothing is fine: all fields null or empty.
+- Words without a command are spoken to whoever addressed you. To speak to someone else, or to everyone,
+  use command "{world.rules.speech_command}" with params {{"to": [ids] or "everyone"}}. Words with another
+  command are said as you do it.
+- Judge every claim in CLAIMS TO JUDGE: believe or doubt, from your knowledge, your attitude toward the
+  speaker and how believable it sounds.
+- Act from your attitudes: they are how you feel; never mention them as words like "score".
+- Never state a fact you do not hold. Never reveal your secret unless your card says you would.
+- List a fact only with a quote: the exact words of your line that state it. A hint states nothing; if you
+  cannot quote words that state it, leave it out. A fact whose quote is not in your words is not heard.
+- "beliefs" keys are claim ids from CLAIMS TO JUDGE only (like "c12"), never fact ids.
+- Use ids exactly as listed. Never invent names, items or facts."""
+
+
+def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
+    world, state = rnd.world, rnd.state
+    me = state.characters[npc]
+    attitudes = {o: label(world, state, npc, o) for o in me.scores if state.characters[o].alive}
+    beliefs = facts_held(rnd, npc)
+    told = [{"id": f, "text": world.facts[f].text, "source": f"told by {rnd.name(b.source)}"}
+            for f, b in me.beliefs.items() if b.stance == "believed" and world.facts[f].kind == FactKind.ACCUSATION]
+    doubted = [world.facts[f].text for f, b in me.beliefs.items() if b.stance == "doubted"]
+    claims = []
+    for claim in pending_claims(state, npc):
+        row = {"id": claim.id, "claim": world.facts[claim.fact].text, "from": rnd.name(claim.speaker)}
+        if npc in rnd.persuaded:
+            row["note"] = "These words sound very believable to you."
+        claims.append(row)
+    guards = guarded_view(rnd, npc)
+    kept = [f for f, people in guards.items() if not people]
+    careful = {f: people for f, people in guards.items() if people}
+    shareable = [f["id"] for f in beliefs if f["id"] not in kept] + [a["id"] for a in accusations(world)]
+    conversation = next((c.participants for c in state.conversations if npc in c.participants), [])
+    clock = world.clock[rnd.number - 1] if 0 < rnd.number <= len(world.clock) else ""
+    parts = [
+        f"ROUND {rnd.number} of {world.rules.max_turns}. {clock}",
+        f"WHY YOU ACT NOW: {why}: {detail}",
+        f"YOU ARE IN: {area_of(world, state, npc)}" + (" (you are detained: you cannot move)" if any(
+            s.name == "detained" for s in me.statuses) else ""),
+        "PEOPLE: " + json.dumps(people(rnd, npc)),
+        "YOU HOLD: " + json.dumps(held(rnd, npc)),
+        "YOUR ATTITUDES: " + json.dumps(attitudes),
+        "WHAT YOU KNOW: " + json.dumps(beliefs + told),
+        *([f"YOU DOUBT: {json.dumps(doubted)}"] if doubted else []),
+        "CLAIMS TO JUDGE (give each id a verdict in beliefs): " + (json.dumps(claims) if claims else "(none)"),
+        *standoff_lines(rnd, npc),
+        "THIS ROUND YOU PERCEIVED: " + json.dumps(rnd.perceived.get(npc, [])),
+        "RECENT MEMORY: " + json.dumps([m.text for m in me.memory[-8:]]),
+        "IN CONVERSATION WITH: " + json.dumps([c for c in conversation if c != npc]),
+        "FACTS YOU CAN SHARE: " + json.dumps(shareable),
+        *([f"FACTS YOU KEEP TO YOURSELF FOR NOW (do not say or hint at them): {json.dumps(kept)}"] if kept else []),
+        *(["GUARDED FACTS (say each only to these people, naming only them in \"to\"; never to anyone else): "
+           + json.dumps(careful)] if careful else []),
+        "HANDLES: " + json.dumps(handles(rnd)),
+    ]
+    return "\n".join(parts)
+
+
+def standoff_lines(rnd: Round, npc: str) -> list[str]:
+    """What the engine allows right now, as words: whom the NPC holds at gunpoint, and if shoot is legal."""
+    lines = []
+    for status in rnd.state.characters[npc].statuses:
+        if status.name != "standoff" or status.target is None:
+            continue
+        ready = check(rnd, npc, "shoot", {"target": status.target}).ok if "shoot" in menu(rnd, npc) else False
+        target = rnd.state.characters[status.target]
+        held = [s.name.replace("_", " ") for s in target.statuses if s.name in ("held_still", "climbing")]
+        lines.append(f"YOUR RIFLE IS RAISED AT {rnd.name(status.target)}: "
+                     + ("shoot is possible now. " if ready else "you cannot shoot yet. ")
+                     + (f"They are {' and '.join(held)}." if held else "They are free to dodge."))
+    return lines
+
+
+def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
+    world = rnd.world
+    verbs = set(menu(rnd, npc))
+    guards = guarded_view(rnd, npc)
+    kept = {f for f, people in guards.items() if not people}
+    shareable = {f["id"] for f in facts_held(rnd, npc)} - kept | {a["id"] for a in accusations(world)}
+    categories = set(judgment_categories(world, npc))
+
+    def check(reply) -> str | None:
+        if reply.command is not None and reply.command not in verbs:
+            return f"command {reply.command!r} is not one of yours ({sorted(verbs)})"
+        ids = [f.id for f in reply.facts]
+        bad = [f for f in ids if f not in shareable]
+        if set(bad) & kept:
+            return (f"facts {sorted(set(bad) & kept)} are ones you keep to yourself for now: rewrite your words "
+                    "without saying or hinting at them")
+        if bad:
+            return f"facts {bad} are not in FACTS YOU CAN SHARE"
+        told = told_by_reply(rnd, npc, reply, addressed_by)
+        said = set(ids) | set(spoken_guarded(rnd, npc, reply.words or ""))
+        overheard = sorted(f for f in said if f in guards and guarded(rnd, npc, f, told))
+        if overheard:
+            return (f"facts {overheard} are guarded: say them only to {[guards[f] for f in overheard]}, naming only "
+                    "them in params.to with command talk, or rewrite your words without saying or hinting at them")
+        unjudged = [c.id for c in pending_claims(rnd.state, npc) if c.id not in reply.beliefs]
+        if unjudged:
+            return f"beliefs must give a verdict (believe or doubt) for every claim; missing {unjudged}"
+        bad_j = [j.category for j in reply.judgments if j.category not in categories]
+        if bad_j:
+            return f"judgments {bad_j} are not yours ({sorted(categories) or 'none'})"
+        if reply.move and world.handle_type(reply.move) not in (HandleType.CHARACTER, HandleType.FIXTURE,
+                                                                 HandleType.AREA):
+            return f"move target {reply.move!r} is not a person, fixture or room"
+        return None
+    return check
+
+
+# ====================================================================== witnesses and the one-werewolf choice
+
+
+def witness_system() -> str:
+    return """You judge, for several characters in a fairy-tale mystery, how each reacts inside to what they
+just saw or heard. For each character use only the judgment categories listed for them, and only when one
+clearly applies; most of the time none does. Also judge each listed claim: believe or doubt.
+Reply with one JSON object:
+{"judgments": {"<character id>": [{"category": "...", "toward": "<character id>"}]},
+ "beliefs": {"<character id>": {"<claim id>": "believe" | "doubt"}}}"""
+
+
+def witness_user(rnd: Round, witnesses: list[str]) -> str:
+    world, state = rnd.world, rnd.state
+    rows = []
+    for npc in witnesses:
+        d = world.characters[npc]
+        rows.append({
+            "id": npc, "name": d.name, "temperament": d.card.temperament if d.card else "",
+            "categories": {a.category: a.note for a in d.appraisal if a.detector.value == "judgment"},
+            "attitudes": {o: label(world, state, npc, o) for o in state.characters[npc].scores},
+            "saw": rnd.witnesses.get(npc, []) + rnd.perceived.get(npc, [])[-4:],
+            "claims": [{"id": c.id, "claim": world.facts[c.fact].text, "from": rnd.name(c.speaker)}
+                       for c in pending_claims(state, npc)],
+        })
+    return "CHARACTERS: " + json.dumps(rows)
+
+
+def choice_user(rnd: Round, npc: str, kept: str, new: str) -> tuple[str, str]:
+    world, state = rnd.world, rnd.state
+    me = state.characters[npc]
+    rows = []
+    for fact in (kept, new):
+        belief = me.beliefs.get(fact)
+        speakers = belief.speakers if belief else []
+        rows.append({"id": fact, "claim": world.facts[fact].text,
+                     "sources": [f"{rnd.name(s)} (you are {label(world, state, npc, s)} toward them)"
+                                 for s in speakers] or ["you worked it out yourself"]})
+    system = (f"You are {world.characters[npc].name}. There is only one werewolf. You have come to believe two "
+              "different accusations; decide which one you believe. Reply with one JSON object: "
+              '{"believe": "<accusation id>"}')
+    user = "ACCUSATIONS: " + json.dumps(rows) + "\nWHAT YOU KNOW: " + json.dumps(facts_held(rnd, npc))
+    return system, user
