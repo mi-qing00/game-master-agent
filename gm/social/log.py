@@ -41,7 +41,7 @@ def format_engine_record(r: dict[str, Any]) -> str:
     if kind in ("contradiction", "clue", "rule", "standoff", "ending", "one_werewolf", "one_werewolf_choice",
                 "schedule", "conversation", "queue", "queue_done", "attempt", "invariant_failed", "dropped",
                 "facts_dropped", "status_ended", "gesture", "ignored", "manner_repeat", "words_withheld",
-                "addressed_absent", "move_merged"):
+                "addressed_absent", "move_merged", "no_audience"):
         body = {k: v for k, v in r.items() if k not in ("kind", "round")}
         return f"{kind}: {json.dumps(body, ensure_ascii=False)[:200]}"
     if kind == "effect":

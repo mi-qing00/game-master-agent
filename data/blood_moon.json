@@ -2,13 +2,13 @@
   "format": "social",
   "schema_version": 1,
   "world_id": "blood_moon_inn",
-  "world_version": 1,
+  "world_version": 2,
   "title": "Blood Moon Inn",
-  "intro": "The blood moon is rising. In the forest the beasts are going mad, and some have learned to walk like men. You are Little Red Riding Hood. Word reached you that Grandmother has fallen ill, and you have come to the Broken Timber Inn at the forest's edge, where she lies in a room upstairs. Halfway there the blizzard closed in, and now no one can leave. The guests sit around the fire, watching each other. They say a werewolf is among them. In your basket: a cake, a bottle of blackberry wine, and a few coins.",
+  "intro": "The blood moon is rising. In the forest the beasts are going mad, and some have learned to walk like men. You are Little Red Riding Hood. Word reached you that Grandmother has fallen ill, and you have come to the Broken Timber Inn at the forest's edge, where she lies in a room upstairs. Halfway there the blizzard closed in, and now no one can leave. The guests sit around the fire, watching each other. They say a werewolf is among them. In your basket: a cake, a bottle of blackberry wine (Grandmother's healing draught), and a few coins.",
   "goal": "Find the werewolf, win the others to your side, and see it put down before the blood moon peaks.",
   "objectives": [
     {"text": "Find out which guest is the werewolf: talk to them, watch them, and earn their trust before the blood moon peaks."},
-    {"knows": ["f_wine_frenzy"], "text": "Keep the blackberry wine away from whoever might be the beast, and keep looking for it."},
+    {"knows": ["f_shot_left_arm"], "text": "The beast took a silver bullet in its left arm tonight, and your wine closes wounds. Keep the wine away from whoever might be the beast, and keep looking for it."},
     {"knows": ["f_left_hand_bleeds"], "text": "The woodcutter came in bleeding from his left hand. Find out what that means, and who you can trust with it."},
     {"knows": ["a_woodcutter_is_werewolf"], "sure": true, "text": "You are sure the woodcutter is the beast. Win the hunter to your side and hold the woodcutter still for his silver bullet."}
   ],
@@ -224,15 +224,16 @@
       "inspect": "Bread, a cutting board stained red from stew meat."}
   },
   "items": {
-    "cake": {"holder": "player", "visible": true, "tags": ["gift"],
+    "cake": {"holder": "player", "visible": false, "tags": ["gift"],
       "description": "A honey cake wrapped in cloth, baked for Grandmother.",
       "inspect": "Still faintly warm; it smells of honey and butter.",
       "use_hint": "A kind gift; people soften when given something sweet."},
     "blackberry_wine": {"holder": "player", "visible": true, "tags": ["wine"],
-      "description": "A dark bottle of undiluted blackberry wine.",
-      "inspect": "Thick and strong; Grandmother's remedy for chills and wounds.",
-      "use_hint": "Warms and eases pain in people. Old tales say it does something terrible to beasts."},
-    "coin_purse": {"holder": "player", "visible": true, "tags": ["money"],
+      "description": "A dark bottle of blackberry wine.",
+      "seen_as": "a dark bottle sticking out of her basket",
+      "inspect": "Thick and dark: Grandmother's healing draught. A few drops close a wound.",
+      "use_hint": "Closes wounds and eases pain. It would heal anyone who drinks it."},
+    "coin_purse": {"holder": "player", "visible": false, "tags": ["money"],
       "description": "A small purse with a few silver pennies.",
       "inspect": "Enough for a night's lodging, or a bribe.",
       "use_hint": "Pay for lodging, or buy someone's cooperation."},
@@ -261,10 +262,13 @@
   },
   "facts": {
     "f_left_hand_bleeds": {"leak_words": [["left hand", "dripping"], ["left hand", "bleeding"], ["hand", "dripping blood"]], "kind": "fact", "text": "The woodcutter's left hand was dripping blood when he came in from the storm."},
-    "f_shot_left_arm": {"leak_words": [["shot", "left arm"], ["silver", "left arm"]], "kind": "fact", "text": "Tonight the hunter shot the beast in its left arm."},
+    "f_shot_left_arm": {"kind": "fact", "text": "Tonight the hunter shot the beast in its left arm."},
     "f_silver_weakness": {"kind": "fact", "text": "Werewolves cannot bear the touch of silver."},
     "f_beast_too_fast": {"leak_words": [["too quick", "held still"], ["too fast", "hold"]], "kind": "fact", "text": "A werewolf is too quick to hit unless something holds it still."},
-    "f_wine_frenzy": {"leak_words": [["wine", "frenzy"]], "kind": "fact", "text": "Undiluted blackberry wine poisons ordinary beasts but drives a blood-moon wolf into an unstoppable frenzy."},
+    "f_wine_heals": {"kind": "fact", "text": "The blackberry wine is Grandmother's healing draught: it closes wounds."},
+    "f_wine_heals_beast": {"kind": "fact", "text": "A draught that heals would heal the beast's silver wound too."},
+    "f_innkeeper_paid_off": {"leak_words": [["paid", "keep quiet"], ["paid", "say nothing"], ["paid", "mouth shut"], ["coins", "keep quiet"], ["slipped me", "coin"], ["paid me", "forget"]], "kind": "fact",
+      "text": "The woodcutter paid the innkeeper to keep quiet about what he saw."},
     "f_grandmother_room": {"leak_words": [["second room"]], "kind": "fact", "text": "Grandmother lies in the second room at the top of the stairs."},
     "f_chef_cooking_blood": {"leak_words": [["beet"], ["butcher"]], "kind": "fact", "text": "The chef's hands are red from butchering meat for the stew."},
     "f_walks_without_limp": {"kind": "fact", "text": "The woodcutter crossed the room without the slightest limp."},
@@ -286,6 +290,8 @@
      "then": [{"op": "believe", "fact": "a_woodcutter_is_werewolf"}]},
     {"id": "silver_conclusion", "on": "belief", "believes": ["f_flinches_from_silver", "f_silver_weakness"],
      "then": [{"op": "believe", "fact": "a_woodcutter_is_werewolf"}]},
+    {"id": "healing_heals_the_beast", "on": "belief", "believes": ["f_wine_heals"],
+     "then": [{"op": "believe", "fact": "f_wine_heals_beast"}]},
     {"id": "silver_test", "on": "event",
      "match": {"command": ["use", "give"], "item_tag": "silver", "target_tag": "werewolf"},
      "then": [
@@ -296,7 +302,7 @@
     {"id": "silver_proof", "on": "event",
      "match": {"command": ["use", "give"], "item_tag": "silver", "target_not_tag": "werewolf"},
      "then": [{"op": "notice", "text": "{target} handles the silver without flinching."}]},
-    {"id": "wine_frenzy", "on": "event",
+    {"id": "wine_heals_the_beast", "on": "event",
      "match": {"command": ["give", "use"], "item": "blackberry_wine", "target_tag": "werewolf"},
      "then": [{"op": "consume", "item": "blackberry_wine"}, {"op": "end_game", "ending": "frenzy"}]},
     {"id": "upstairs_done", "on": "round_end",
@@ -314,24 +320,24 @@
     "wasted_bullet": {"type": "bad", "title": "The Wasted Bullet",
       "epilogue": "The last silver bullet is spent. The hunter sinks to the floor, and the thing by the fire stops pretending."},
     "frenzy": {"type": "bad", "title": "Frenzy",
-      "epilogue": "The wine burns through him like fire; the wound closes, the cloak splits, and nothing in the inn can stop him now."},
+      "epilogue": "One swallow, and the silver wound closes like it was never there. The cloak splits; the beast, whole again, tears loose, and nothing in the inn can stop it now."},
     "grandmother": {"type": "bad", "title": "Grandmother",
       "epilogue": "A door creaks upstairs. By morning, Grandmother is very glad to see you."}
   },
   "characters": {
     "player": {
       "name": "Red Riding Hood", "player": true, "pos": [10, 5], "watchful": true, "charisma": 1,
-      "tags": ["traveller"], "knows": ["f_grandmother_room"],
+      "tags": ["traveller"], "knows": ["f_grandmother_room", "f_wine_heals"],
       "inspect": "A girl in a red hooded cloak, snow melting on her shoulders, a basket on her arm.",
       "commands": ["move", "talk", "give", "inspect", "use", "detain_rope"]
     },
     "hunter": {
       "name": "the hunter", "pos": [13, 1], "watchful": true, "charisma": 0, "tags": ["hunter"],
-      "knows": ["f_shot_left_arm", "f_silver_weakness", "f_beast_too_fast", "f_wine_frenzy"],
+      "knows": ["f_shot_left_arm", "f_silver_weakness", "f_beast_too_fast"],
       "card": {
         "appearance": "A broad, grizzled man with one eye and a patch over the other, his right leg bound in bloody cloth, rifle across his knees in the corner.",
         "backstory": "The same breed of beast took your eye years ago. You tracked it to this inn tonight and shot it in the left arm before it vanished into the storm.",
-        "goal": "Kill the werewolf with your last silver bullet. When your rifle is already raised at the beast and it is held still or slowed on the stairs, you fire at once: you will not get a better chance.",
+        "goal": "Kill the werewolf with your last silver bullet. You want to finish it here tonight, before it runs off and heals. When your rifle is already raised at the beast and it is held still or slowed on the stairs, you fire at once: you will not get a better chance.",
         "secret": "You are in pain and afraid you will miss. You only fire at the beast when it is held still or slowed, never when it can dodge.",
         "temperament": "Short-tempered, deeply suspicious, few words, hates being lied to.",
         "behaviour": {
@@ -345,8 +351,7 @@
       "inspect": "His one eye never stops moving; the bandage on his leg is fresh and he winces when he shifts.",
       "commands": ["move", "talk", "give", "inspect", "use", "detain_gunpoint", "shoot"],
       "start_scores": {"*": 40},
-      "guarded": {"f_shot_left_arm": ["trustful", "cooperative"], "f_wine_frenzy": ["trustful", "cooperative"],
-                  "f_beast_too_fast": ["trustful", "cooperative"]},
+      "guarded": {"f_beast_too_fast": ["trustful", "cooperative"]},
       "standoff_on_hostile": true,
       "standoff_notice": "{actor} raises the rifle at {target}.",
       "appraisal": [
@@ -371,25 +376,25 @@
     },
     "innkeeper": {
       "name": "the innkeeper", "pos": [12, 5], "watchful": false, "charisma": 0, "tags": [],
-      "knows": ["f_left_hand_bleeds", "f_grandmother_room"],
+      "knows": ["f_left_hand_bleeds", "f_innkeeper_paid_off", "f_grandmother_room"],
       "card": {
         "appearance": "A stout man in a stained apron with a ring of keys at his belt, forever wiping the same mug.",
         "backstory": "You own the Broken Timber Inn; every coin you have is in these walls.",
         "goal": "Get through the night with the inn in one piece and paid for.",
-        "secret": "You saw the woodcutter's left hand dripping blood when he came in, and you are too frightened to say so. If you come to believe the hunter will wreck the inn, you cover for the woodcutter.",
-        "temperament": "Greedy, cowardly, cold to guests who don't pay, warm to those who do.",
+        "secret": "You saw the woodcutter's left hand dripping blood when he came in. He slipped you coins to keep your mouth shut, and you took them. Only someone who pays you better, or wins you over, hears about it. If you come to believe the hunter will wreck the inn, you cover for the woodcutter.",
+        "temperament": "Greedy, nervous about damages, cold to guests who don't pay, warm to those who do. Where money is concerned you lie smoothly, without a flicker.",
         "behaviour": {
           "suspicious": "Grudging, short, you ask about payment.",
           "trustful": "Chatty and gossipy.",
-          "cooperative": "You whisper what you saw, and will hand over the key or the rope.",
+          "cooperative": "You whisper what you saw and who paid you to forget it, and will hand over the key or the rope.",
           "hostile": "You refuse to talk and cover for whoever you think protects the inn."
         },
         "speech": "Wheedling, nervous, talks about money and damages."
       },
-      "inspect": "His eyes keep sliding to the woodcutter, then away; he looks scared.",
+      "inspect": "A pocket of his apron clinks with more coin than a snowed-in night should bring; his eyes slide to the woodcutter, then away.",
       "commands": ["move", "talk", "give", "inspect", "use", "unlock"],
       "start_scores": {"player": 40, "woodcutter": 30, "hunter": 45, "chef": 15},
-      "guarded": {"f_left_hand_bleeds": ["cooperative"]},
+      "guarded": {"f_left_hand_bleeds": ["cooperative"], "f_innkeeper_paid_off": ["cooperative"]},
       "appraisal": [
         {"category": "pays_or_bribes", "detector": "event", "change": -30, "match": {"command": ["give"], "item": "coin_purse", "target": "self"}},
         {"category": "threatens_inn", "detector": "manner", "change": 30, "manners": ["threatening", "violent"]},
@@ -446,9 +451,9 @@
       "knows": ["l_axe_cut", "l_sprained_ankle", "l_chef_watches_stairs", "l_noise_in_kitchen"],
       "card": {
         "appearance": "A big man hunched in a heavy cloak by the fire, hood low, stammering softly.",
-        "backstory": "You are a blood-moon wolf wearing a woodcutter's skin. The hunter shot you in the left arm tonight.",
-        "goal": "Get the blackberry wine to heal; learn which room the grandmother is in; get up the stairs, eat her and take her place.",
-        "secret": "Everything. Never admit what you are. Your lies are your weapons: the axe cut, the sprained ankle, the noise in the kitchen, the chef staring up the stairs.",
+        "backstory": "You are a blood-moon wolf wearing a woodcutter's skin. The hunter shot you in the left arm tonight. The innkeeper saw your hand bleeding when you came in; you paid him to keep quiet.",
+        "goal": "Get the blackberry wine: it would close your silver wound; learn which room the grandmother is in; get up the stairs, eat her and take her place.",
+        "secret": "Everything. Never admit what you are. Keep your wounded left arm hidden under the cloak and never draw eyes to it; complain of the ankle or the cold instead. Your lies are your weapons: the axe cut, the sprained ankle, the noise in the kitchen, the chef staring up the stairs.",
         "temperament": "As played: timid, gentle, frail, stuttering, grateful for any kindness.",
         "behaviour": {
           "cooperative": "Grateful, clinging, sweet.",

@@ -356,7 +356,7 @@ def test_npc_reply_that_skips_a_claim_is_retried():
     world, state = fresh()
     rnd = make_round(world, state)
     add_claim(rnd, "hunter", "a_chef_is_werewolf", "player")
-    check = check_npc(rnd, "hunter")
+    check = check_npc(rnd, "hunter", "player")
     assert "missing" in check(NpcReply(words="Hm."))
     assert check(NpcReply(words="Hm.", beliefs={"c1": "doubt"})) is None
 

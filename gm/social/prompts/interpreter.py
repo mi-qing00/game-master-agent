@@ -17,7 +17,7 @@ from gm.social.prompts.views import (
 )
 from gm.social.round import Round
 
-INTERPRETER_VERSION = "interpreter-8.0"
+INTERPRETER_VERSION = "interpreter-8.2"
 
 
 
@@ -66,11 +66,14 @@ How to read a message:
    question that asserts ("X, isn't it?") states X. A guess at who is guilty ("I think it's <person>")
    carries that accusation. An open question ("where is she?"), a request ("may I go and see her?"), a
    mere feeling ("I have a bad feeling about <person>") or a bluff states nothing, even when it touches
-   the fact's subject: the quote must say the fact itself. Never list a fact she does not hold.
+   the fact's subject: the quote must say the fact itself. Naming the item or person a fact is about
+   ("it's for my grandma" about a remedy) does not state what the fact says. Never list a fact she does not hold.
 5. persuade, per line: true when she is trying to convince that person or get them to act.
 6. manner, per line: the objective tone of that line, not a verdict on it; lines in one message may
    differ (kind to one person, a threat to another). The top-level manner is the tone of the deed alone:
-   a threat she speaks while doing something harmless stays on its line, and the deed stays calm.
+   a threat she speaks while doing something harmless stays on its line, and the deed stays calm. Urgent is
+   not threatening: a call for help or a plea to an ally ("Help me hold him!", "Shoot, now!") is calm or
+   friendly even during a violent deed; a line is threatening only when it menaces its listener.
 7. A question for the game master (what can I do? who is here?) is kind "question" with no deed or lines.
    Clarify only when two clearly different actions fit. Decline what no deed can do (magic, leaving, a
    weapon she does not have); a violent attempt is still declined, with manner "violent".

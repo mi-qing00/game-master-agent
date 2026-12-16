@@ -109,6 +109,13 @@ def check(rnd: Round, actor: str, verb: str, params: dict[str, Any]) -> Outcome:
     return Outcome(True, actor, verb, params, f"{verb} is possible.", command=cid)
 
 
+def aimed_at(rnd: Round, actor: str, verb: str | None, params: dict[str, Any]) -> str | None:
+    """The one person a command is aimed at (shoot, detain, give), or None."""
+    definition = menu(rnd, actor).get(verb) if verb else None
+    targets = _targets(params, definition) if definition else []
+    return targets[0] if targets else None
+
+
 def _targets(params: dict[str, Any], definition: CommandDef) -> list[str]:
     if definition.aimed is None:
         return []

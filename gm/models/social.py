@@ -84,7 +84,9 @@ class ItemDef(StrictModel):
     use_hint: str = ""
     tags: list[str] = Field(default_factory=list)
     holder: str = Field(description="The character holding it at the start (items are always held).")
-    visible: bool = True
+    visible: bool = Field(default=True, description="Others in the room can see the holder has it.")
+    seen_as: str = Field(default="", description="How it looks to others when visible, e.g. \"a bottle in her "
+                                                 "basket\". Says nothing of what it does.")
 
 
 class FixtureDef(StrictModel):

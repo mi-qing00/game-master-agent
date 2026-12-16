@@ -271,12 +271,20 @@ def test_objective_follows_what_she_knows():
     assert current_objective(world, state).startswith("You are sure the woodcutter is the beast")
 
 
+def test_wine_objective_waits_until_she_learns_the_beast_is_wounded():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    assert current_objective(world, state).startswith("Find out which guest")  # she knows the wine heals
+    believe(rnd, "player", "f_shot_left_arm", "hunter")
+    assert "your wine closes wounds" in current_objective(world, state)
+
+
 def test_state_card_shows_carry_stats_description_and_objective():
     world, state = fresh()
     card = player_card(world, state, 1)
     assert card.startswith("Red Riding Hood: A girl in a red hooded cloak")
     assert "Charisma +1" in card and "Round 1 of 10" in card
-    assert "  - blackberry wine: A dark bottle of undiluted blackberry wine." in card
+    assert "  - blackberry wine: A dark bottle of blackberry wine." in card
     assert "Objective: Find out which guest" in card
     assert "  - the hunter: suspicious" in card
 

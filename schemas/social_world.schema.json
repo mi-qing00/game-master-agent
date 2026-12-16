@@ -741,6 +741,12 @@
           "title": "Inspect",
           "type": "string"
         },
+        "seen_as": {
+          "default": "",
+          "description": "How it looks to others when visible, e.g. \"a bottle in her basket\". Says nothing of what it does.",
+          "title": "Seen As",
+          "type": "string"
+        },
         "tags": {
           "items": {
             "type": "string"
@@ -755,6 +761,7 @@
         },
         "visible": {
           "default": true,
+          "description": "Others in the room can see the holder has it.",
           "title": "Visible",
           "type": "boolean"
         }

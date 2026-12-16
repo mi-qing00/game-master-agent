@@ -5,9 +5,9 @@ from typing import Any
 from gm.models.social import FactKind, SocialState, SocialWorld
 from gm.social.commands import menu
 from gm.social.conversations import is_shout, may_tell
-from gm.social.engine import default_audience
+from gm.social.engine import reply_audience
 from gm.social.grid import area_of, people_in
-from gm.social.round import Round, label
+from gm.social.round import Round, believes, label
 
 MANNERS = ("calm: plain, neutral. friendly: warm, kind, polite, offering. evasive: dodging, vague, hiding something. "
            "threatening: menacing, intimidating, ordering with force. violent: hitting, grabbing, tying, attacking.")
@@ -36,8 +36,8 @@ def people(rnd: Round, viewer: str) -> list[dict[str, Any]]:
         if row["room"] == mine:
             card = world.characters[name].card
             row["looks"] = card.appearance if card else world.characters[name].inspect
-            visible = [i for i, h in state.holders.items() if h == name and world.items[i].visible]
-            row["holding"] = visible
+            row["holding"] = [seen_item(world, i) for i, h in state.holders.items()
+                              if h == name and world.items[i].visible]
             names = {s.name for s in me.statuses}
             shown = [STATUS_WORDS.get(s.name, s.name.replace("_", " ")) + (f" at {s.target}" if s.target else "")
                      for s in me.statuses if not (s.name == "detained" and "held_still" in names)]
@@ -45,6 +45,12 @@ def people(rnd: Round, viewer: str) -> list[dict[str, Any]]:
                 row["status"] = shown
         rows.append(row)
     return rows
+
+
+def seen_item(world, item: str) -> str | dict[str, str]:
+    """A visible item as others see it: its handle, with how it looks when the world says (never what it does)."""
+    looks = world.items[item].seen_as
+    return {"id": item, "looks": looks} if looks else item
 
 
 # How a status reads to a model: being made to stay put is not the same as being unable to dodge (D19).
@@ -97,12 +103,23 @@ def told_by_reply(rnd: Round, npc: str, reply, addressed_by: str | None) -> list
     speech = rnd.world.rules.speech_command
     if not (reply.words or reply.command == speech):
         return []
-    # With another command the words go to the default audience (D27), as apply_npc_turn says them.
-    to = (reply.params.get("to") if reply.command == speech else None) or default_audience(rnd, npc, addressed_by)
+    # With another command the words go to the default audience (D27, D32), as apply_npc_turn says them.
+    to = (reply.params.get("to") if reply.command == speech else None) or reply_audience(rnd, npc, reply, addressed_by)
+    if to is None:
+        return []
     if is_shout(to):
         return present
     named = [t for t in (to if isinstance(to, list) else [to]) if t in present]
     return named or present
+
+
+def audience_missing(rnd: Round, npc: str, reply, addressed_by: str | None) -> bool:
+    """Words with no one to hear them: no talk target, nobody addressed the NPC, no one walked up to and no
+    conversation (D32). The reply is sent back rather than turned into a shout."""
+    speech = rnd.world.rules.speech_command
+    if not reply.words or (reply.command == speech and reply.params.get("to")):
+        return False
+    return reply_audience(rnd, npc, reply, addressed_by) is None
 
 
 def accusations(world: SocialWorld) -> list[dict[str, str]]:
@@ -133,3 +150,23 @@ def attitude_words(world: SocialWorld, state: SocialState) -> dict[str, str]:
     player = world.player_id
     return {world.characters[n].name: label(world, state, n, player) for n in state.characters
             if n != player and state.characters[n].alive}
+
+
+def claim_row(rnd: Round, npc: str, claim) -> dict[str, Any]:
+    """A claim as the listener weighs it (D33). An accusation also shows what the speaker gave for it (the other
+    facts the same speaker told this listener this round) and what the listener already knows that backs it,
+    so a bare accusation reads as bare and a backed one as backed."""
+    world, state = rnd.world, rnd.state
+    row: dict[str, Any] = {"id": claim.id, "claim": world.facts[claim.fact].text, "from": rnd.name(claim.speaker)}
+    definition = world.facts[claim.fact]
+    if definition.kind != FactKind.ACCUSATION:
+        return row
+    given = [world.facts[c.fact].text for c in state.characters[npc].claims
+             if c.speaker == claim.speaker and c.round == claim.round and c.id != claim.id
+             and world.facts[c.fact].kind != FactKind.ACCUSATION]
+    row["evidence given"] = given or "none: just the accusation"
+    known = [world.facts[f].text for f in definition.supported_by if believes(state, npc, f)]
+    if known:
+        row["you already know"] = known
+    return row
+

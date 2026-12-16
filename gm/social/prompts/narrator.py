@@ -11,9 +11,7 @@ from gm.social.prompts.views import (
 )
 from gm.social.round import Round
 
-NARRATOR_VERSION = "narrator-7.0"
-
-
+NARRATOR_VERSION = "narrator-8.0"
 
 
 def narrator_system(world: SocialWorld) -> str:
@@ -23,13 +21,14 @@ World: {world.title}.
 {lore}
 
 Each message gives WHAT THE PLAYER DID, WHAT SHE PERCEIVED this round (engine facts), the LINES spoken
-(with who said them, to whom, and their gestures), the SCENE around her, and the moon's progress.
+(who said them and to whom), the SCENE around her, and the moon's progress.
 
-The game prints every LINE word for word right after your text. Your part is everything else.
+The game prints every LINE word for word right after your text, with the speaker's gesture beside it. Your
+part is everything else.
 
 Rules:
-1. One to three sentences: what people do (movements, gestures, glances), what changes in the room, the
-   mood. Keep the menace and the warmth.
+1. One to three sentences: who moves where, what changes in the room, the mood. Keep the menace and the
+   warmth. Leave the speakers' gestures and glances to the printed lines; do not add your own.
 2. Never quote, repeat, paraphrase or summarise what anyone said, the player included. You may show who
    turns to whom or how someone reacts ("Her eyes narrow."), never the content of their words.
 3. Never invent people, items, wounds or events. Never state a hidden truth: who the werewolf is, or anything
@@ -46,9 +45,11 @@ def narrator_user(rnd: Round, player_input: str, intent: str | None, lines: list
     world, state = rnd.world, rnd.state
     player = world.player_id
     clock = world.clock[rnd.number - 1] if 0 < rnd.number <= len(world.clock) else ""
-    heard = [{"speaker": rnd.name(line["speaker"]), "words": line["words"], "gesture": line.get("gesture"),
+    # D34: gestures are printed with their lines, so the narrator never sees them and cannot retell or enlarge
+    # one (the innkeeper's glance became "his gaze flicks to the woodcutter's corner").
+    heard = [{"speaker": rnd.name(line["speaker"]), "words": line["words"],
               "to": "everyone" if line["shout"] else [rnd.name(t) for t in line["to"]]}
-             for line in lines]
+             for line in lines if line["words"]]
     scene = {"room": area_of(world, state, player), "people": people(rnd, player),
              "fixtures": {f: world.fixtures[f].description for f in world.fixtures
                           if area_of(world, state, f) == area_of(world, state, player)}}
@@ -68,11 +69,14 @@ def dialogue_lines(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> list
     own lines are included, as "You" (design review 7B), so the player sees what the game understood she said."""
     out = []
     for line in lines:
-        if not line["words"]:
-            continue
         own = line["speaker"] == viewer
         name = "You" if own else rnd.name(line["speaker"])
         name = name[0].upper() + name[1:]
+        gesture = _gesture(line.get("gesture"))
+        if not line["words"]:
+            if gesture and not own:
+                out.append((name, gesture + "."))  # D34: a gesture alone is its own line
+            continue
         if line["words"] == WITHHELD:
             out.append((name, "starts to say something, then thinks better of it."))
             continue
@@ -82,8 +86,15 @@ def dialogue_lines(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> list
             to = " (to " + ", ".join("you" if t == viewer else rnd.name(t) for t in line["to"]) + ")"
         else:
             to = ""
-        out.append((f"{name}{to}:", f'"{line["words"]}"'))
+        said = f'"{line["words"]}"'
+        out.append((f"{name}{to}:", f"{said} [{gesture}]" if gesture and not own else said))
     return out
+
+
+def _gesture(text: str | None) -> str:
+    """A gesture as printed beside a line: trimmed, no closing stop, lower-case first letter ("wipes the mug")."""
+    text = (text or "").strip().rstrip(".")
+    return text[:1].lower() + text[1:] if text else ""
 
 
 def dialogue(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> str:

@@ -489,3 +489,94 @@ interpreter failing ("Sorry, I didn't catch that" blamed her), and a player comi
 - One style per role for both games in `gm/core/terminal.py` (table in README): text wraps at word
   boundaries to the terminal (at most 88 columns) and NO_COLOR turns color off. Every role also has a text
   marker, so nothing depends on color.
+
+## D32. Words go to someone; a shout is never a default; gestures keep secrets (2026-12-16)
+
+Seen in play (scenario 2, round 1): the woodcutter walked up to the girl and begged for her wine without
+naming anyone. Nobody had addressed him and he was in no conversation, so the engine's fallback made it a
+shout. Everyone heard it and was rolled for persuasion, the ankle lie became a claim for the hunter and the
+innkeeper, and the hunter's "alarming" list (a shout) gave him a turn he should never have had.
+- **Who hears unaddressed words:** whoever addressed the speaker (an answer), else the person its deed is
+  aimed at ("It's done running." as the hunter fires), else the person it just walked up to, else its
+  conversation. Otherwise no one. `engine.default_audience`, `reply_audience`.
+- **No one is not "everyone".** The NPC reply check sends a reply with no audience back once, naming the
+  people present. A second miss keeps the turn: the move and deed happen and only the words go unsaid
+  (logged `no_audience`). Simulated with the recording: when the chef walked into the hall saying "dearies",
+  refusing outright cost his whole turn. A shout happens only when the model writes "everyone".
+- **The player** keeps the old fallback: a line of hers with no one to address goes to the room, since the
+  interpreter chose to say it aloud.
+- **Gestures obey guarded facts.** A gesture is seen by the whole room, so the reply check refuses one that
+  carries a guarded fact's leak words unless everyone present may hear it, and the leak check reads gestures.
+  Leak words only catch explicit tells ("dripping blood"); glances and hints are the reaction judge's job
+  (D35), and the NPC prompt now says kept things stay hidden "in your words AND your gesture".
+- **Judgments rest on knowledge.** NPC and witness prompts: judge only when a category clearly applies, from
+  what the NPC knows or perceived, never from a guess about what someone secretly is. (Scenario 2: the hunter
+  filed `obstructs_investigation` against the woodcutter on the strength of a shouted plea for wine.)
+
+## D33. What backs an accusation (2026-12-16)
+
+The interpreter can list only facts she holds plus the five accusations (anyone may voice a guess, C3), and
+the engine keeps a fact only when its quote is in her words. But a listener saw every accusation the same
+way, bare or backed. Simulated:
+
+| She says | Before | Now |
+| --- | --- | --- |
+| "The chef is the wolf!" (nothing behind it) | judged on tone and trust | "evidence given: none"; the prompt says such a claim deserves doubt unless the listener trusts her |
+| "The innkeeper saw his hand bleeding. It's the woodcutter." (she holds the fact) | two separate claims | the accusation lists the bleeding hand as evidence given |
+| "I saw him eat raw meat. It's the woodcutter." (made up) | the invented detail swayed the model through the words | no fact is listed, so "evidence given: none": a bluff that works only on someone who trusts her |
+| Repeating the woodcutter's line about the chef | her claim | hers, with no evidence unless she states one |
+
+- `views.claim_row`: an accusation shows `evidence given` (the other facts the same speaker told this listener
+  this round) and `you already know` (its `supported_by` facts the listener believes). Scores are unchanged.
+- A claim from someone the listener is cooperative toward carries "You trust the one who said it.", and the
+  prompt says to believe such a claim unless it contradicts what the NPC knows. (Reactions eval: a cooperative
+  hunter kept doubting her healing wine.)
+
+## D34. Gestures print with their lines (2026-12-16)
+
+- A gesture prints after its line in brackets: `The innkeeper (to you): "..." [wipes the mug slowly]`. A
+  gesture with no words is its own line. The player's own gesture is not echoed.
+- The NPC prompt asks for gestures in the third person, starting with a verb (models wrote orders to
+  themselves: "Keep the rifle across my knees").
+- The narrator no longer receives gestures and is told to leave gestures and glances to the printed lines.
+  In scenario 2 it turned the innkeeper's glance into "his gaze flicks to the woodcutter's corner".
+
+## D35. The reaction judge, a first judicator (2026-12-16)
+
+The user checks every NPC reaction in play: did it make sense, did it move the story or add suspense, or did
+it leak something for no reason? That check is now a tool.
+- `gm/core/judge.py` is world-agnostic. It reads the exact messages an actor got and its reply, and answers
+  four closed questions with labels: `follows` (yes/partly/no), `leak` (none/hint/stated),
+  `outside_knowledge` (none/some) and `story` (advances/suspense/neutral/stalls). Faults are does-not-follow,
+  any leak, and outside knowledge; a stalled turn is reported but is not a fault. It runs on its own role
+  ("judge", high reasoning, 90 s, never on the game's path).
+- `scripts/review_session.py <session>` replays each logged round to rebuild every NPC prompt and writes
+  `review.md`. A round played on another world version is skipped, not misjudged.
+- The `reactions` eval suite: six NPC moments from scenario 2, checked by the engine and by the judge.
+- Calibrated against real verdicts: the judge must check a card's "only when / never when" conditions
+  against the statuses (it first passed the hunter firing at a woodcutter free to dodge), and must not call
+  what everyone can see a leak (it flagged the hunter's visibly bloody leg).
+
+## D36. World changes from scenario 2 (2026-12-16)
+
+- **The innkeeper was paid to keep quiet**, instead of being too frightened. His silence has a motive, and the
+  player has a lever: outbid the woodcutter with the coin purse (`pays_or_bribes` was already there). A new
+  guarded fact, `f_innkeeper_paid_off`, opens with the bleeding hand once he is cooperative. The woodcutter's
+  card remembers paying him. His temperament says he lies smoothly about money (the judge caught nervous
+  tells).
+- **The wine heals.** The player starts knowing `f_wine_heals`. The hunter no longer knows a frenzy fact, and
+  his card has no line about wine. User's rule: a card line like "once you believe the wine heals..." hands him
+  knowledge he can leak. His goal now says only "finish it here tonight, before it runs off and heals". A
+  belief rule, `healing_heals_the_beast`, gives anyone who comes to believe the wine heals the conclusion "a
+  draught that heals would heal the beast's silver wound too". The Frenzy ending stays: the wine closes the
+  wolf's wound and it breaks loose. The wine objective now waits until she learns the beast was shot.
+- **Only the wine shows.** The cake and the coin purse are hidden. A new item field, `seen_as`, shows the wine
+  to NPCs as "a dark bottle sticking out of her basket", never what it does.
+- **The hunter may tell anyone where he shot the beast.** `f_shot_left_arm` is no longer guarded. The
+  innkeeper's two guarded facts still gate the solution.
+- **The wolf keeps his shot arm hidden** (card), and complains of the ankle or the cold instead.
+- **An urgent plea is not a threat** (interpreter). Seen while re-recording the sample: "Hunter, help me!"
+  during the tie-down was read as threatening. It cost her the hunter's and the innkeeper's cooperation just
+  before the tie-down, which needs a cooperative helper, so the tie failed twice and the night ended on a
+  wasted bullet.
+- World version 2: saves from version 1 are refused on resume, as before.

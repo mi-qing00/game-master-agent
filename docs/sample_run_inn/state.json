@@ -2,14 +2,14 @@
   "format": "social",
   "schema_version": 1,
   "world_id": "blood_moon_inn",
-  "world_version": 1,
-  "session_id": "sample_inn13",
+  "world_version": 2,
+  "session_id": "sample_inn17",
   "round": 6,
   "characters": {
     "player": {
       "pos": [
-        9,
-        5
+        12,
+        1
       ],
       "alive": true,
       "wounded": false,
@@ -24,7 +24,25 @@
           ],
           "since": 1
         },
+        "f_wine_heals": {
+          "stance": "believed",
+          "source": "self",
+          "strong": true,
+          "speakers": [
+            "hunter"
+          ],
+          "since": 4
+        },
         "f_left_hand_bleeds": {
+          "stance": "believed",
+          "source": "innkeeper",
+          "strong": false,
+          "speakers": [
+            "innkeeper"
+          ],
+          "since": 1
+        },
+        "f_innkeeper_paid_off": {
           "stance": "believed",
           "source": "innkeeper",
           "strong": false,
@@ -35,26 +53,6 @@
         },
         "l_sprained_ankle": {
           "stance": "believed",
-          "source": "innkeeper",
-          "strong": false,
-          "speakers": [
-            "woodcutter",
-            "innkeeper"
-          ],
-          "since": 3
-        },
-        "f_silver_weakness": {
-          "stance": "believed",
-          "source": "innkeeper",
-          "strong": false,
-          "speakers": [
-            "hunter",
-            "innkeeper"
-          ],
-          "since": 6
-        },
-        "l_chef_watches_stairs": {
-          "stance": "believed",
           "source": "woodcutter",
           "strong": false,
           "speakers": [
@@ -62,7 +60,7 @@
           ],
           "since": 2
         },
-        "l_noise_in_kitchen": {
+        "l_chef_watches_stairs": {
           "stance": "believed",
           "source": "woodcutter",
           "strong": false,
@@ -82,23 +80,12 @@
         },
         "a_woodcutter_is_werewolf": {
           "stance": "believed",
-          "source": "hunter",
+          "source": "rule",
           "strong": false,
-          "speakers": [
-            "hunter"
-          ],
-          "since": 4
-        },
-        "f_beast_too_fast": {
-          "stance": "believed",
-          "source": "hunter",
-          "strong": false,
-          "speakers": [
-            "hunter"
-          ],
+          "speakers": [],
           "since": 3
         },
-        "f_wine_frenzy": {
+        "f_beast_too_fast": {
           "stance": "believed",
           "source": "hunter",
           "strong": false,
@@ -116,21 +103,39 @@
           ],
           "since": 3
         },
-        "f_kitchen_quiet": {
-          "stance": "believed",
-          "source": "chef",
-          "strong": false,
-          "speakers": [
-            "chef"
-          ],
-          "since": 4
-        },
         "l_axe_cut": {
           "stance": "believed",
           "source": "woodcutter",
           "strong": false,
           "speakers": [
             "woodcutter"
+          ],
+          "since": 3
+        },
+        "f_wine_heals_beast": {
+          "stance": "believed",
+          "source": "rule",
+          "strong": true,
+          "speakers": [
+            "hunter"
+          ],
+          "since": 4
+        },
+        "l_noise_in_kitchen": {
+          "stance": "believed",
+          "source": "woodcutter",
+          "strong": false,
+          "speakers": [
+            "woodcutter"
+          ],
+          "since": 4
+        },
+        "f_kitchen_quiet": {
+          "stance": "believed",
+          "source": "chef",
+          "strong": false,
+          "speakers": [
+            "chef"
           ],
           "since": 4
         }
@@ -140,63 +145,73 @@
       "memory": [
         {
           "round": 1,
-          "kind": "heard",
-          "text": "the woodcutter said to everyone: \"M-Miss Red... forgive me... I-I took a fall in the snow, sprained my ankle something dreadful, and I'm sh-shaking with cold... c-could you spare a sip of that blackberry wine? It w-warms the blood so.\""
+          "kind": "said",
+          "text": "You said to the innkeeper: \"For my room, and for your trouble.\""
+        },
+        {
+          "round": 1,
+          "kind": "saw",
+          "text": "the innkeeper gives the spare key to Red Riding Hood"
         },
         {
           "round": 1,
           "kind": "heard",
-          "text": "the hunter said: \"Hold that wine, girl. Don't pour it for him undiluted. And you, woodcutter — a sprained ankle doesn't make a man's voice shake like that.\""
+          "text": "the innkeeper said: \"Paid proper, you're welcome here, girl. Here's your key — second room at the top, mind you don't wake the woodcutter by the fire. And lean close: his left hand was dripping blood when he came in, and he slipped me coin to keep my mouth shut about it.\""
+        },
+        {
+          "round": 1,
+          "kind": "saw",
+          "text": "the woodcutter walks over to Red Riding Hood"
+        },
+        {
+          "round": 1,
+          "kind": "heard",
+          "text": "the woodcutter said: \"E-evening, little miss... f-forgive me, I took a fall in the snow — sprained my ankle, and chilled to the bone. I-I heard you carry blackberry wine... a sip of something warm might steady an old woodcutter...\""
         },
         {
           "round": 2,
           "kind": "said",
-          "text": "You said to the innkeeper: \"You keep looking at the woodcutter. What did you see when he came in? You can tell me.\""
+          "text": "You said to the innkeeper: \"Did the woodcutter pay you to keep quiet? What did you see when he came in? You can tell me.\""
         },
         {
           "round": 2,
           "kind": "heard",
-          "text": "the innkeeper said: \"Seen? I see nothing but a paid-for room and a warm fire, child — and a man with a bad ankle who ought to have his wine if he's paid for it. What a guest does with his own hands is his own business.\""
+          "text": "the innkeeper said: \"*leans over the counter, voice dropped low* Aye, girl, he paid me — a handful of coin to forget his left hand dripping blood when he walked in from the storm. Keep your voice down, he's sat right there by the fire.\""
         },
         {
           "round": 2,
           "kind": "heard",
-          "text": "the woodcutter said: \"I-I don't know what he saw, miss... b-but if you want something strange, watch the chef — b-bloody hands, staring up the stairs all night. A-and s-something's been scratching at the kitchen's back door, too.\""
+          "text": "the woodcutter said: \"P-pay? Oh, n-no, little miss, I-I only limped in from the snow with my sprained ankle... b-but I did see the chef staring up the stairs, hands all bloody — th-that's who you ought to ask.\""
         },
         {
           "round": 3,
           "kind": "said",
-          "text": "You said to the hunter: \"For your leg. Keep it away from him.\""
+          "text": "You said to the hunter: \"For your leg. It is Grandmother's healing draught. Keep it away from him.\""
         },
         {
           "round": 3,
           "kind": "saw",
-          "text": "the hunter levels the rifle at the woodcutter and orders them not to move"
+          "text": "the hunter gives the blackberry wine to Red Riding Hood"
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "the hunter said: \"Good girl. The beast I shot took it in the left arm — it can't dodge silver if it's held still. This wine stays corked: give a blood-moon wolf that undiluted and it'll frenzy past any bullet.\""
+          "text": "the hunter said: \"Keep it away from which him, girl? There's three men under this roof and I don't trust a one. I shot the beast in its left arm tonight — if any of them carries that wound, you point and I'll shoot.\""
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "the chef said to everyone: \"There now, dearie, and you too, love — hot stew for the both of you, straight from the stove. Eat up and warm those shivers away.\""
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the woodcutter said: \"B-bless you, miss, bless you... m-may I? A sip for the ankle, th-that's all I ask... k-kind girl, kinder than this cold night deserves.\""
+          "text": "the chef said to everyone: \"Stew's hot and ready, loves! Come by the fire where it's warm, dearie.\""
         },
         {
           "round": 3,
           "kind": "saw",
-          "text": "the innkeeper walks over to the woodcutter"
+          "text": "the woodcutter walks over to Red Riding Hood"
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "the innkeeper said: \"Now, now, hunter, put that rifle down 'fore you scorch my hearth or hole my wall — damages come out of someone's purse, and it won't be mine. The man's paid for his room and asked for a sip of wine for a sprained ankle, nothing more. Miss, a small sip diluted in warm stew won't hurt anyone.\""
+          "text": "the woodcutter said: \"Th-that's not... I-I cut my hand on my own axe days ago, miss, it's healed. D-don't listen to him — my ankle turned in the snow, that's all. P-please, a sip of your blackberry wine to warm me is all I ask...\""
         },
         {
           "round": 3,
@@ -210,28 +225,28 @@
         },
         {
           "round": 4,
-          "kind": "heard",
-          "text": "the chef said: \"Begging your pardons, loves — my kitchen's been quiet as a church all night, not a scratch at the door, so whatever's been prowling didn't come round my way. And mind, my hands are red from the stew meat, so don't go judging folk on red hands alone.\""
-        },
-        {
-          "round": 4,
           "kind": "saw",
           "text": "the hunter levels the rifle at the woodcutter and orders them not to move"
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the hunter said: \"Left arm, girl. And his left hand drips blood in from the storm — that's silver's answer come back at him. Nobody pours him a drop; keep that wine corked.\""
+          "text": "the hunter said: \"Left arm, girl. And the woodcutter's left hand ran blood tonight — same side. He's wanting your wine to heal that wound. Nobody drinks it.\""
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the woodcutter said: \"M-my hand? Th-that was my own axe, it slipped in the storm... a-and I-I sprained my ankle besides, s-so I couldn't have — couldn't be — oh, p-please, sir, put the rifle down... l-look at the chef, not me — b-bloody hands, staring up the stairs all night...\""
+          "text": "the woodcutter said: \"H-hunter, sir... I-I heard it just now — s-something scratching at the kitchen's back door, like claws... y-you'd best see to it. A-and little miss, c-could you fetch me a rag for my ankle from the kitchen? M-my knife and hand are clean, I swear it — b-but the chef, he keeps staring up the stairs with bloody hands... I-I don't like to say it, b-but it's queer, that.\""
+        },
+        {
+          "round": 4,
+          "kind": "saw",
+          "text": "the chef walks over to the woodcutter"
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the innkeeper said to everyone: \"Lies and slander! I saw no such thing — the man came in soaked to the bone, hood up, I saw nothing but wet wool and a sprained ankle. And if the hunter means to wave that rifle under my roof one more minute, he can settle his bill and take his trouble elsewhere!\""
+          "text": "the chef said: \"N-now hold on, dearie, that's not true and you know it — my kitchen's been quiet as the grave all night, not a scratch at the back door, not one. And my hands are red from butchering the stew meat, like they are every night, love — I've been stirring the pot for you all, that's all. So don't be sending the girl off on tales to the kitchen, neither.\""
         },
         {
           "round": 4,
@@ -251,37 +266,27 @@
         {
           "round": 5,
           "kind": "heard",
-          "text": "the innkeeper said: \"Here, miss, take the rope — quick, and quiet. And between us, girl: the woodcutter's left hand was dripping blood when he came in from the storm, I saw it with my own eyes. Keep him still and keep that rifle off my walls.\""
+          "text": "the innkeeper said: \"Here, take it, girl — just see he doesn't thrash and break my furniture. Whatever gets this settled without smashed chairs suits me fine.\""
         },
         {
           "round": 5,
           "kind": "heard",
-          "text": "the chef said to everyone: \"There, loveie, let's settle it kind and proper — a touch of my good silver to your hand, and if it only stings like a paper cut, then you're no beast, and this rifle goes back on the rack where it belongs.\""
+          "text": "the hunter said: \"Give her the rope, girl. Rope him down tight and I finish this tonight. Nobody touches that wine.\""
         },
         {
           "round": 5,
           "kind": "heard",
-          "text": "the hunter said: \"Give the girl your rope, innkeeper. Rope him and nobody need die tonight — and stop defending the beast in your own hall.\""
+          "text": "the woodcutter said: \"R-rope? O-oh no, miss, you mustn't — I'm just a poor woodcutter with a bad ankle, I-I can hardly stand... D-don't let him bind me over a scratch and a stumble, I beg you — I've done nothing but want a warm drink.\""
         },
         {
           "round": 5,
-          "kind": "heard",
-          "text": "the woodcutter said to everyone: \"P-please, sir, I'm not moving, see, my hands open and empty... b-but the girl's rope won't catch the beast — it's d-down in the kitchen! I h-heard scratching at the back door, and the chef's h-hands all red with blood, staring up the stairs all night... m-maybe the rope would serve better down there.\""
+          "kind": "saw",
+          "text": "the innkeeper walks over to stove"
         },
         {
           "round": 6,
           "kind": "said",
-          "text": "You said to the hunter: \"Hunter, help me hold him!\""
-        },
-        {
-          "round": 6,
-          "kind": "saw",
-          "text": "the innkeeper walks over to the chef"
-        },
-        {
-          "round": 6,
-          "kind": "heard",
-          "text": "the innkeeper said: \"Put that rifle down, hunter, before it puts a hole in my roof and my purse! The chef's got the right of it — a touch of his silver to the woodcutter's hand settles the whole matter cheap and clean, no damage done to anyone but maybe a beast.\""
+          "text": "You said to the hunter: \"Hunter, help me!\""
         },
         {
           "round": 6,
@@ -291,6 +296,7 @@
       ],
       "received": [
         "spare_key",
+        "blackberry_wine",
         "rope"
       ],
       "acted_round": 0
@@ -306,12 +312,6 @@
         {
           "name": "standoff",
           "target": "woodcutter",
-          "since": 2,
-          "until": null
-        },
-        {
-          "name": "standoff",
-          "target": "innkeeper",
           "since": 4,
           "until": null
         }
@@ -338,28 +338,29 @@
           "speakers": [],
           "since": 0
         },
-        "f_wine_frenzy": {
+        "f_wine_heals": {
           "stance": "believed",
-          "source": "self",
-          "strong": true,
+          "source": "player",
+          "strong": false,
+          "speakers": [
+            "player"
+          ],
+          "since": 3
+        },
+        "f_wine_heals_beast": {
+          "stance": "believed",
+          "source": "rule",
+          "strong": false,
           "speakers": [],
-          "since": 0
+          "since": 3
         },
         "f_left_hand_bleeds": {
           "stance": "believed",
-          "source": "innkeeper",
+          "source": "player",
           "strong": false,
           "speakers": [
-            "player",
-            "innkeeper"
+            "player"
           ],
-          "since": 6
-        },
-        "a_woodcutter_is_werewolf": {
-          "stance": "believed",
-          "source": "rule",
-          "strong": true,
-          "speakers": [],
           "since": 4
         },
         "l_axe_cut": {
@@ -369,6 +370,13 @@
           "speakers": [
             "woodcutter"
           ],
+          "since": 4
+        },
+        "a_woodcutter_is_werewolf": {
+          "stance": "believed",
+          "source": "rule",
+          "strong": true,
+          "speakers": [],
           "since": 4
         },
         "f_kitchen_quiet": {
@@ -389,46 +397,46 @@
           ],
           "since": 5
         },
-        "l_chef_watches_stairs": {
+        "f_chef_cooking_blood": {
           "stance": "believed",
+          "source": "chef",
+          "strong": false,
+          "speakers": [
+            "chef"
+          ],
+          "since": 5
+        },
+        "l_chef_watches_stairs": {
+          "stance": "doubted",
           "source": "woodcutter",
           "strong": false,
           "speakers": [
             "woodcutter"
+          ],
+          "since": 5
+        },
+        "f_innkeeper_paid_off": {
+          "stance": "believed",
+          "source": "innkeeper",
+          "strong": false,
+          "speakers": [
+            "innkeeper"
           ],
           "since": 6
         }
       },
       "claims": [
         {
-          "id": "c2",
-          "fact": "l_sprained_ankle",
-          "speaker": "woodcutter",
-          "round": 1,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c6",
-          "fact": "l_chef_watches_stairs",
-          "speaker": "woodcutter",
-          "round": 2,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
           "id": "c7",
-          "fact": "l_noise_in_kitchen",
-          "speaker": "woodcutter",
-          "round": 2,
-          "stance": "doubted",
+          "fact": "f_wine_heals",
+          "speaker": "player",
+          "round": 3,
+          "stance": "believed",
           "persuaded": false,
-          "exposed": true
+          "exposed": false
         },
         {
-          "id": "c16",
+          "id": "c8",
           "fact": "f_chef_cooking_blood",
           "speaker": "chef",
           "round": 3,
@@ -437,7 +445,16 @@
           "exposed": false
         },
         {
-          "id": "c20",
+          "id": "c13",
+          "fact": "l_axe_cut",
+          "speaker": "woodcutter",
+          "round": 3,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": true
+        },
+        {
+          "id": "c14",
           "fact": "l_sprained_ankle",
           "speaker": "woodcutter",
           "round": 3,
@@ -446,16 +463,7 @@
           "exposed": false
         },
         {
-          "id": "c23",
-          "fact": "l_sprained_ankle",
-          "speaker": "innkeeper",
-          "round": 3,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c26",
+          "id": "c18",
           "fact": "f_left_hand_bleeds",
           "speaker": "player",
           "round": 4,
@@ -464,7 +472,34 @@
           "exposed": false
         },
         {
-          "id": "c29",
+          "id": "c33",
+          "fact": "l_noise_in_kitchen",
+          "speaker": "woodcutter",
+          "round": 4,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": true
+        },
+        {
+          "id": "c34",
+          "fact": "l_sprained_ankle",
+          "speaker": "woodcutter",
+          "round": 4,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c35",
+          "fact": "l_chef_watches_stairs",
+          "speaker": "woodcutter",
+          "round": 4,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": true
+        },
+        {
+          "id": "c39",
           "fact": "f_kitchen_quiet",
           "speaker": "chef",
           "round": 4,
@@ -473,94 +508,46 @@
           "exposed": false
         },
         {
-          "id": "c30",
+          "id": "c40",
           "fact": "f_chef_cooking_blood",
           "speaker": "chef",
           "round": 4,
-          "stance": "doubted",
+          "stance": "believed",
           "persuaded": false,
           "exposed": false
-        },
-        {
-          "id": "c44",
-          "fact": "l_axe_cut",
-          "speaker": "woodcutter",
-          "round": 4,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": true
         },
         {
           "id": "c45",
-          "fact": "l_sprained_ankle",
-          "speaker": "woodcutter",
-          "round": 4,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c46",
-          "fact": "l_chef_watches_stairs",
-          "speaker": "woodcutter",
-          "round": 4,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c51",
-          "fact": "l_sprained_ankle",
-          "speaker": "innkeeper",
-          "round": 4,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c53",
-          "fact": "f_left_hand_bleeds",
+          "fact": "f_innkeeper_paid_off",
           "speaker": "innkeeper",
           "round": 5,
           "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c57",
-          "fact": "l_noise_in_kitchen",
-          "speaker": "woodcutter",
-          "round": 5,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": true
-        },
-        {
-          "id": "c58",
-          "fact": "l_chef_watches_stairs",
-          "speaker": "woodcutter",
-          "round": 5,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c62",
-          "fact": "f_silver_weakness",
-          "speaker": "innkeeper",
-          "round": 6,
-          "stance": "pending",
           "persuaded": false,
           "exposed": false
         }
       ],
       "scores": {
         "player": 30,
-        "innkeeper": 150,
+        "innkeeper": 40,
         "chef": 40,
-        "woodcutter": 215
+        "woodcutter": 205
       },
       "memory": [
+        {
+          "round": 2,
+          "kind": "saw",
+          "text": "Red Riding Hood speaks quietly with the innkeeper."
+        },
+        {
+          "round": 2,
+          "kind": "saw",
+          "text": "the innkeeper speaks quietly with Red Riding Hood."
+        },
+        {
+          "round": 2,
+          "kind": "saw",
+          "text": "the woodcutter speaks quietly with Red Riding Hood."
+        },
         {
           "round": 3,
           "kind": "saw",
@@ -569,7 +556,7 @@
         {
           "round": 3,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"For your leg. Keep it away from him.\""
+          "text": "Red Riding Hood said: \"For your leg. It is Grandmother's healing draught. Keep it away from him.\""
         },
         {
           "round": 3,
@@ -579,32 +566,27 @@
         {
           "round": 3,
           "kind": "did",
-          "text": "the hunter levels the rifle at the woodcutter and orders them not to move"
+          "text": "the hunter gives the blackberry wine to Red Riding Hood"
         },
         {
           "round": 3,
           "kind": "said",
-          "text": "You said to Red Riding Hood: \"Good girl. The beast I shot took it in the left arm — it can't dodge silver if it's held still. This wine stays corked: give a blood-moon wolf that undiluted and it'll frenzy past any bullet.\""
+          "text": "You said to Red Riding Hood: \"Keep it away from which him, girl? There's three men under this roof and I don't trust a one. I shot the beast in its left arm tonight — if any of them carries that wound, you point and I'll shoot.\""
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "the chef said to everyone: \"There now, dearie, and you too, love — hot stew for the both of you, straight from the stove. Eat up and warm those shivers away.\""
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the woodcutter said: \"B-bless you, miss, bless you... m-may I? A sip for the ankle, th-that's all I ask... k-kind girl, kinder than this cold night deserves.\""
+          "text": "the chef said to everyone: \"Stew's hot and ready, loves! Come by the fire where it's warm, dearie.\""
         },
         {
           "round": 3,
           "kind": "saw",
-          "text": "the innkeeper walks over to the woodcutter"
+          "text": "the woodcutter walks over to Red Riding Hood"
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "the innkeeper said: \"Now, now, hunter, put that rifle down 'fore you scorch my hearth or hole my wall — damages come out of someone's purse, and it won't be mine. The man's paid for his room and asked for a sip of wine for a sprained ankle, nothing more. Miss, a small sip diluted in warm stew won't hurt anyone.\""
+          "text": "the woodcutter said: \"Th-that's not... I-I cut my hand on my own axe days ago, miss, it's healed. D-don't listen to him — my ankle turned in the snow, that's all. P-please, a sip of your blackberry wine to warm me is all I ask...\""
         },
         {
           "round": 3,
@@ -618,28 +600,28 @@
         },
         {
           "round": 4,
-          "kind": "heard",
-          "text": "the chef said: \"Begging your pardons, loves — my kitchen's been quiet as a church all night, not a scratch at the door, so whatever's been prowling didn't come round my way. And mind, my hands are red from the stew meat, so don't go judging folk on red hands alone.\""
-        },
-        {
-          "round": 4,
           "kind": "did",
           "text": "the hunter levels the rifle at the woodcutter and orders them not to move"
         },
         {
           "round": 4,
           "kind": "said",
-          "text": "You said to Red Riding Hood: \"Left arm, girl. And his left hand drips blood in from the storm — that's silver's answer come back at him. Nobody pours him a drop; keep that wine corked.\""
+          "text": "You said to Red Riding Hood: \"Left arm, girl. And the woodcutter's left hand ran blood tonight — same side. He's wanting your wine to heal that wound. Nobody drinks it.\""
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the woodcutter said: \"M-my hand? Th-that was my own axe, it slipped in the storm... a-and I-I sprained my ankle besides, s-so I couldn't have — couldn't be — oh, p-please, sir, put the rifle down... l-look at the chef, not me — b-bloody hands, staring up the stairs all night...\""
+          "text": "the woodcutter said: \"H-hunter, sir... I-I heard it just now — s-something scratching at the kitchen's back door, like claws... y-you'd best see to it. A-and little miss, c-could you fetch me a rag for my ankle from the kitchen? M-my knife and hand are clean, I swear it — b-but the chef, he keeps staring up the stairs with bloody hands... I-I don't like to say it, b-but it's queer, that.\""
+        },
+        {
+          "round": 4,
+          "kind": "saw",
+          "text": "the chef walks over to the woodcutter"
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the innkeeper said to everyone: \"Lies and slander! I saw no such thing — the man came in soaked to the bone, hood up, I saw nothing but wet wool and a sprained ankle. And if the hunter means to wave that rifle under my roof one more minute, he can settle his bill and take his trouble elsewhere!\""
+          "text": "the chef said: \"N-now hold on, dearie, that's not true and you know it — my kitchen's been quiet as the grave all night, not a scratch at the back door, not one. And my hands are red from butchering the stew meat, like they are every night, love — I've been stirring the pot for you all, that's all. So don't be sending the girl off on tales to the kitchen, neither.\""
         },
         {
           "round": 4,
@@ -664,22 +646,22 @@
         {
           "round": 5,
           "kind": "heard",
-          "text": "the innkeeper said: \"Here, miss, take the rope — quick, and quiet. And between us, girl: the woodcutter's left hand was dripping blood when he came in from the storm, I saw it with my own eyes. Keep him still and keep that rifle off my walls.\""
-        },
-        {
-          "round": 5,
-          "kind": "heard",
-          "text": "the chef said to everyone: \"There, loveie, let's settle it kind and proper — a touch of my good silver to your hand, and if it only stings like a paper cut, then you're no beast, and this rifle goes back on the rack where it belongs.\""
+          "text": "the innkeeper said: \"Here, take it, girl — just see he doesn't thrash and break my furniture. Whatever gets this settled without smashed chairs suits me fine.\""
         },
         {
           "round": 5,
           "kind": "said",
-          "text": "You said to the innkeeper, Red Riding Hood: \"Give the girl your rope, innkeeper. Rope him and nobody need die tonight — and stop defending the beast in your own hall.\""
+          "text": "You said to the innkeeper, Red Riding Hood: \"Give her the rope, girl. Rope him down tight and I finish this tonight. Nobody touches that wine.\""
         },
         {
           "round": 5,
           "kind": "heard",
-          "text": "the woodcutter said to everyone: \"P-please, sir, I'm not moving, see, my hands open and empty... b-but the girl's rope won't catch the beast — it's d-down in the kitchen! I h-heard scratching at the back door, and the chef's h-hands all red with blood, staring up the stairs all night... m-maybe the rope would serve better down there.\""
+          "text": "the woodcutter said: \"R-rope? O-oh no, miss, you mustn't — I'm just a poor woodcutter with a bad ankle, I-I can hardly stand... D-don't let him bind me over a scratch and a stumble, I beg you — I've done nothing but want a warm drink.\""
+        },
+        {
+          "round": 5,
+          "kind": "saw",
+          "text": "the innkeeper walks over to stove"
         },
         {
           "round": 6,
@@ -689,22 +671,12 @@
         {
           "round": 6,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"Hunter, help me hold him!\""
+          "text": "Red Riding Hood said: \"Hunter, help me!\""
         },
         {
           "round": 6,
           "kind": "saw",
           "text": "Red Riding Hood ties the woodcutter down with the rope"
-        },
-        {
-          "round": 6,
-          "kind": "saw",
-          "text": "the innkeeper walks over to the chef"
-        },
-        {
-          "round": 6,
-          "kind": "heard",
-          "text": "the innkeeper said: \"Put that rifle down, hunter, before it puts a hole in my roof and my purse! The chef's got the right of it — a touch of his silver to the woodcutter's hand settles the whole matter cheap and clean, no damage done to anyone but maybe a beast.\""
         },
         {
           "round": 6,
@@ -719,7 +691,7 @@
     },
     "innkeeper": {
       "pos": [
-        7,
+        2,
         3
       ],
       "alive": true,
@@ -735,6 +707,13 @@
           ],
           "since": 4
         },
+        "f_innkeeper_paid_off": {
+          "stance": "believed",
+          "source": "self",
+          "strong": true,
+          "speakers": [],
+          "since": 0
+        },
         "f_grandmother_room": {
           "stance": "believed",
           "source": "self",
@@ -749,16 +728,7 @@
           "speakers": [
             "woodcutter"
           ],
-          "since": 2
-        },
-        "f_silver_weakness": {
-          "stance": "believed",
-          "source": "hunter",
-          "strong": false,
-          "speakers": [
-            "hunter"
-          ],
-          "since": 2
+          "since": 3
         },
         "l_chef_watches_stairs": {
           "stance": "doubted",
@@ -767,16 +737,7 @@
           "speakers": [
             "woodcutter"
           ],
-          "since": 5
-        },
-        "l_noise_in_kitchen": {
-          "stance": "doubted",
-          "source": "woodcutter",
-          "strong": false,
-          "speakers": [
-            "woodcutter"
-          ],
-          "since": 5
+          "since": 4
         },
         "f_chef_cooking_blood": {
           "stance": "believed",
@@ -787,14 +748,14 @@
           ],
           "since": 3
         },
-        "f_kitchen_quiet": {
-          "stance": "believed",
-          "source": "chef",
+        "l_axe_cut": {
+          "stance": "doubted",
+          "source": "woodcutter",
           "strong": false,
           "speakers": [
-            "chef"
+            "woodcutter"
           ],
-          "since": 5
+          "since": 4
         },
         "f_shot_left_arm": {
           "stance": "believed",
@@ -803,48 +764,37 @@
           "speakers": [
             "hunter"
           ],
-          "since": 5
-        },
-        "l_axe_cut": {
-          "stance": "doubted",
-          "source": "woodcutter",
-          "strong": false,
-          "speakers": [
-            "woodcutter"
-          ],
-          "since": 5
+          "since": 4
         },
         "a_woodcutter_is_werewolf": {
           "stance": "believed",
           "source": "rule",
           "strong": true,
+          "speakers": [],
+          "since": 4
+        },
+        "l_noise_in_kitchen": {
+          "stance": "believed",
+          "source": "woodcutter",
+          "strong": false,
           "speakers": [
-            "hunter"
+            "woodcutter"
           ],
-          "since": 5
+          "since": 4
         }
       },
       "claims": [
         {
-          "id": "c3",
+          "id": "c4",
           "fact": "l_sprained_ankle",
           "speaker": "woodcutter",
-          "round": 1,
+          "round": 2,
           "stance": "believed",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c4",
-          "fact": "f_silver_weakness",
-          "speaker": "hunter",
-          "round": 1,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c8",
+          "id": "c5",
           "fact": "l_chef_watches_stairs",
           "speaker": "woodcutter",
           "round": 2,
@@ -854,42 +804,6 @@
         },
         {
           "id": "c9",
-          "fact": "l_noise_in_kitchen",
-          "speaker": "woodcutter",
-          "round": 2,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": true
-        },
-        {
-          "id": "c10",
-          "fact": "f_shot_left_arm",
-          "speaker": "hunter",
-          "round": 3,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c11",
-          "fact": "f_beast_too_fast",
-          "speaker": "hunter",
-          "round": 3,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c12",
-          "fact": "f_wine_frenzy",
-          "speaker": "hunter",
-          "round": 3,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c17",
           "fact": "f_chef_cooking_blood",
           "speaker": "chef",
           "round": 3,
@@ -898,7 +812,16 @@
           "exposed": false
         },
         {
-          "id": "c21",
+          "id": "c15",
+          "fact": "l_axe_cut",
+          "speaker": "woodcutter",
+          "round": 3,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": true
+        },
+        {
+          "id": "c16",
           "fact": "l_sprained_ankle",
           "speaker": "woodcutter",
           "round": 3,
@@ -907,7 +830,7 @@
           "exposed": false
         },
         {
-          "id": "c27",
+          "id": "c19",
           "fact": "f_left_hand_bleeds",
           "speaker": "player",
           "round": 4,
@@ -916,25 +839,7 @@
           "exposed": false
         },
         {
-          "id": "c31",
-          "fact": "f_kitchen_quiet",
-          "speaker": "chef",
-          "round": 4,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c32",
-          "fact": "f_chef_cooking_blood",
-          "speaker": "chef",
-          "round": 4,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c37",
+          "id": "c24",
           "fact": "f_shot_left_arm",
           "speaker": "hunter",
           "round": 4,
@@ -943,17 +848,44 @@
           "exposed": false
         },
         {
-          "id": "c38",
-          "fact": "a_woodcutter_is_werewolf",
+          "id": "c25",
+          "fact": "f_wine_heals",
           "speaker": "hunter",
+          "round": 4,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c26",
+          "fact": "f_wine_heals_beast",
+          "speaker": "hunter",
+          "round": 4,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c36",
+          "fact": "l_noise_in_kitchen",
+          "speaker": "woodcutter",
           "round": 4,
           "stance": "believed",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c47",
-          "fact": "l_axe_cut",
+          "id": "c37",
+          "fact": "l_sprained_ankle",
+          "speaker": "woodcutter",
+          "round": 4,
+          "stance": "believed",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c38",
+          "fact": "l_chef_watches_stairs",
           "speaker": "woodcutter",
           "round": 4,
           "stance": "doubted",
@@ -961,47 +893,29 @@
           "exposed": true
         },
         {
-          "id": "c48",
-          "fact": "l_sprained_ankle",
-          "speaker": "woodcutter",
+          "id": "c41",
+          "fact": "f_kitchen_quiet",
+          "speaker": "chef",
           "round": 4,
           "stance": "doubted",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c49",
-          "fact": "l_chef_watches_stairs",
-          "speaker": "woodcutter",
+          "id": "c42",
+          "fact": "f_chef_cooking_blood",
+          "speaker": "chef",
           "round": 4,
-          "stance": "doubted",
+          "stance": "believed",
           "persuaded": false,
-          "exposed": true
-        },
-        {
-          "id": "c59",
-          "fact": "l_noise_in_kitchen",
-          "speaker": "woodcutter",
-          "round": 5,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": true
-        },
-        {
-          "id": "c60",
-          "fact": "l_chef_watches_stairs",
-          "speaker": "woodcutter",
-          "round": 5,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": true
+          "exposed": false
         }
       ],
       "scores": {
         "player": 0,
-        "hunter": 225,
+        "hunter": 75,
         "chef": 15,
-        "woodcutter": 100
+        "woodcutter": 80
       },
       "memory": [
         {
@@ -1022,62 +936,37 @@
         {
           "round": 1,
           "kind": "said",
-          "text": "You said to Red Riding Hood: \"Bless you, dear, that covers the room and supper besides. Here's the spare key. And lean close, child: the woodcutter's left hand was dripping blood when he came in from the storm. Mind yourself near him — and the second room at the top of the stairs is where Grandmother lies.\""
+          "text": "You said to Red Riding Hood: \"Paid proper, you're welcome here, girl. Here's your key — second room at the top, mind you don't wake the woodcutter by the fire. And lean close: his left hand was dripping blood when he came in, and he slipped me coin to keep my mouth shut about it.\""
         },
         {
           "round": 1,
           "kind": "heard",
-          "text": "the woodcutter said to everyone: \"M-Miss Red... forgive me... I-I took a fall in the snow, sprained my ankle something dreadful, and I'm sh-shaking with cold... c-could you spare a sip of that blackberry wine? It w-warms the blood so.\""
-        },
-        {
-          "round": 1,
-          "kind": "heard",
-          "text": "the hunter said: \"Hold that wine, girl. Don't pour it for him undiluted. And you, woodcutter — a sprained ankle doesn't make a man's voice shake like that.\""
+          "text": "the woodcutter said: \"E-evening, little miss... f-forgive me, I took a fall in the snow — sprained my ankle, and chilled to the bone. I-I heard you carry blackberry wine... a sip of something warm might steady an old woodcutter...\""
         },
         {
           "round": 2,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"You keep looking at the woodcutter. What did you see when he came in? You can tell me.\""
+          "text": "Red Riding Hood said: \"Did the woodcutter pay you to keep quiet? What did you see when he came in? You can tell me.\""
         },
         {
           "round": 2,
           "kind": "said",
-          "text": "You said to Red Riding Hood: \"Seen? I see nothing but a paid-for room and a warm fire, child — and a man with a bad ankle who ought to have his wine if he's paid for it. What a guest does with his own hands is his own business.\""
+          "text": "You said to Red Riding Hood: \"*leans over the counter, voice dropped low* Aye, girl, he paid me — a handful of coin to forget his left hand dripping blood when he walked in from the storm. Keep your voice down, he's sat right there by the fire.\""
         },
         {
           "round": 2,
           "kind": "heard",
-          "text": "the woodcutter said: \"I-I don't know what he saw, miss... b-but if you want something strange, watch the chef — b-bloody hands, staring up the stairs all night. A-and s-something's been scratching at the kitchen's back door, too.\""
+          "text": "the woodcutter said: \"P-pay? Oh, n-no, little miss, I-I only limped in from the snow with my sprained ankle... b-but I did see the chef staring up the stairs, hands all bloody — th-that's who you ought to ask.\""
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"For your leg. Keep it away from him.\""
+          "text": "the chef said to everyone: \"Stew's hot and ready, loves! Come by the fire where it's warm, dearie.\""
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "the hunter said: \"Good girl. The beast I shot took it in the left arm — it can't dodge silver if it's held still. This wine stays corked: give a blood-moon wolf that undiluted and it'll frenzy past any bullet.\""
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the chef said to everyone: \"There now, dearie, and you too, love — hot stew for the both of you, straight from the stove. Eat up and warm those shivers away.\""
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the woodcutter said: \"B-bless you, miss, bless you... m-may I? A sip for the ankle, th-that's all I ask... k-kind girl, kinder than this cold night deserves.\""
-        },
-        {
-          "round": 3,
-          "kind": "did",
-          "text": "the innkeeper walks over to the woodcutter"
-        },
-        {
-          "round": 3,
-          "kind": "said",
-          "text": "You said to the woodcutter: \"Now, now, hunter, put that rifle down 'fore you scorch my hearth or hole my wall — damages come out of someone's purse, and it won't be mine. The man's paid for his room and asked for a sip of wine for a sprained ankle, nothing more. Miss, a small sip diluted in warm stew won't hurt anyone.\""
+          "text": "the woodcutter said: \"Th-that's not... I-I cut my hand on my own axe days ago, miss, it's healed. D-don't listen to him — my ankle turned in the snow, that's all. P-please, a sip of your blackberry wine to warm me is all I ask...\""
         },
         {
           "round": 4,
@@ -1087,22 +976,17 @@
         {
           "round": 4,
           "kind": "heard",
-          "text": "the chef said: \"Begging your pardons, loves — my kitchen's been quiet as a church all night, not a scratch at the door, so whatever's been prowling didn't come round my way. And mind, my hands are red from the stew meat, so don't go judging folk on red hands alone.\""
+          "text": "the hunter said: \"Left arm, girl. And the woodcutter's left hand ran blood tonight — same side. He's wanting your wine to heal that wound. Nobody drinks it.\""
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the hunter said: \"Left arm, girl. And his left hand drips blood in from the storm — that's silver's answer come back at him. Nobody pours him a drop; keep that wine corked.\""
+          "text": "the woodcutter said: \"H-hunter, sir... I-I heard it just now — s-something scratching at the kitchen's back door, like claws... y-you'd best see to it. A-and little miss, c-could you fetch me a rag for my ankle from the kitchen? M-my knife and hand are clean, I swear it — b-but the chef, he keeps staring up the stairs with bloody hands... I-I don't like to say it, b-but it's queer, that.\""
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the woodcutter said: \"M-my hand? Th-that was my own axe, it slipped in the storm... a-and I-I sprained my ankle besides, s-so I couldn't have — couldn't be — oh, p-please, sir, put the rifle down... l-look at the chef, not me — b-bloody hands, staring up the stairs all night...\""
-        },
-        {
-          "round": 4,
-          "kind": "said",
-          "text": "You said to everyone: \"Lies and slander! I saw no such thing — the man came in soaked to the bone, hood up, I saw nothing but wet wool and a sprained ankle. And if the hunter means to wave that rifle under my roof one more minute, he can settle his bill and take his trouble elsewhere!\""
+          "text": "the chef said: \"N-now hold on, dearie, that's not true and you know it — my kitchen's been quiet as the grave all night, not a scratch at the back door, not one. And my hands are red from butchering the stew meat, like they are every night, love — I've been stirring the pot for you all, that's all. So don't be sending the girl off on tales to the kitchen, neither.\""
         },
         {
           "round": 5,
@@ -1117,27 +1001,22 @@
         {
           "round": 5,
           "kind": "said",
-          "text": "You said to Red Riding Hood: \"Here, miss, take the rope — quick, and quiet. And between us, girl: the woodcutter's left hand was dripping blood when he came in from the storm, I saw it with my own eyes. Keep him still and keep that rifle off my walls.\""
+          "text": "You said to Red Riding Hood: \"Here, take it, girl — just see he doesn't thrash and break my furniture. Whatever gets this settled without smashed chairs suits me fine.\""
         },
         {
           "round": 5,
           "kind": "heard",
-          "text": "the chef said to everyone: \"There, loveie, let's settle it kind and proper — a touch of my good silver to your hand, and if it only stings like a paper cut, then you're no beast, and this rifle goes back on the rack where it belongs.\""
+          "text": "the hunter said: \"Give her the rope, girl. Rope him down tight and I finish this tonight. Nobody touches that wine.\""
         },
         {
           "round": 5,
           "kind": "heard",
-          "text": "the hunter said: \"Give the girl your rope, innkeeper. Rope him and nobody need die tonight — and stop defending the beast in your own hall.\""
+          "text": "the woodcutter said: \"R-rope? O-oh no, miss, you mustn't — I'm just a poor woodcutter with a bad ankle, I-I can hardly stand... D-don't let him bind me over a scratch and a stumble, I beg you — I've done nothing but want a warm drink.\""
         },
         {
           "round": 5,
-          "kind": "heard",
-          "text": "the woodcutter said to everyone: \"P-please, sir, I'm not moving, see, my hands open and empty... b-but the girl's rope won't catch the beast — it's d-down in the kitchen! I h-heard scratching at the back door, and the chef's h-hands all red with blood, staring up the stairs all night... m-maybe the rope would serve better down there.\""
-        },
-        {
-          "round": 6,
-          "kind": "heard",
-          "text": "Red Riding Hood said: \"Hunter, help me hold him!\""
+          "kind": "did",
+          "text": "the innkeeper walks over to stove"
         },
         {
           "round": 6,
@@ -1147,7 +1026,7 @@
         {
           "round": 6,
           "kind": "said",
-          "text": "You said to the hunter, Red Riding Hood, the chef, the woodcutter: \"Put that rifle down, hunter, before it puts a hole in my roof and my purse! The chef's got the right of it — a touch of his silver to the woodcutter's hand settles the whole matter cheap and clean, no damage done to anyone but maybe a beast.\""
+          "text": "You said to the chef: \"Chef, mind the pot and keep it quiet — that woodcutter slipped me coin to forget his bleeding hand, and now the hunter's prowling about wanting to rope him down. Whatever you heard, hear nothing, understand? I'll not have knives drawn in my kitchen.\""
         }
       ],
       "received": [
@@ -1157,7 +1036,7 @@
     },
     "chef": {
       "pos": [
-        6,
+        3,
         3
       ],
       "alive": true,
@@ -1178,22 +1057,12 @@
           "speakers": [],
           "since": 0
         },
-        "l_sprained_ankle": {
-          "stance": "believed",
-          "source": "innkeeper",
+        "l_noise_in_kitchen": {
+          "stance": "doubted",
+          "source": "woodcutter",
           "strong": false,
           "speakers": [
-            "woodcutter",
-            "innkeeper"
-          ],
-          "since": 4
-        },
-        "f_left_hand_bleeds": {
-          "stance": "believed",
-          "source": "player",
-          "strong": false,
-          "speakers": [
-            "player"
+            "woodcutter"
           ],
           "since": 4
         },
@@ -1204,7 +1073,17 @@
           "speakers": [
             "woodcutter"
           ],
-          "since": 5
+          "since": 4
+        },
+        "f_left_hand_bleeds": {
+          "stance": "believed",
+          "source": "innkeeper",
+          "strong": false,
+          "speakers": [
+            "player",
+            "innkeeper"
+          ],
+          "since": 6
         },
         "f_shot_left_arm": {
           "stance": "believed",
@@ -1213,7 +1092,7 @@
           "speakers": [
             "hunter"
           ],
-          "since": 5
+          "since": 4
         },
         "l_axe_cut": {
           "stance": "doubted",
@@ -1222,46 +1101,46 @@
           "speakers": [
             "woodcutter"
           ],
-          "since": 5
+          "since": 4
         },
         "a_woodcutter_is_werewolf": {
           "stance": "believed",
           "source": "rule",
           "strong": false,
           "speakers": [],
-          "since": 5
+          "since": 4
         },
-        "l_noise_in_kitchen": {
-          "stance": "doubted",
-          "source": "woodcutter",
+        "f_innkeeper_paid_off": {
+          "stance": "believed",
+          "source": "innkeeper",
           "strong": false,
           "speakers": [
-            "woodcutter"
+            "innkeeper"
           ],
-          "since": 5
+          "since": 6
         }
       },
       "claims": [
         {
-          "id": "c19",
+          "id": "c11",
+          "fact": "l_axe_cut",
+          "speaker": "woodcutter",
+          "round": 3,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": true
+        },
+        {
+          "id": "c12",
           "fact": "l_sprained_ankle",
           "speaker": "woodcutter",
           "round": 3,
-          "stance": "believed",
+          "stance": "doubted",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c22",
-          "fact": "l_sprained_ankle",
-          "speaker": "innkeeper",
-          "round": 3,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c25",
+          "id": "c17",
           "fact": "f_left_hand_bleeds",
           "speaker": "player",
           "round": 4,
@@ -1270,7 +1149,7 @@
           "exposed": false
         },
         {
-          "id": "c35",
+          "id": "c21",
           "fact": "f_shot_left_arm",
           "speaker": "hunter",
           "round": 4,
@@ -1279,8 +1158,8 @@
           "exposed": false
         },
         {
-          "id": "c36",
-          "fact": "a_woodcutter_is_werewolf",
+          "id": "c22",
+          "fact": "f_wine_heals",
           "speaker": "hunter",
           "round": 4,
           "stance": "doubted",
@@ -1288,65 +1167,56 @@
           "exposed": false
         },
         {
-          "id": "c41",
-          "fact": "l_axe_cut",
-          "speaker": "woodcutter",
+          "id": "c23",
+          "fact": "f_wine_heals_beast",
+          "speaker": "hunter",
           "round": 4,
           "stance": "doubted",
-          "persuaded": false,
-          "exposed": true
-        },
-        {
-          "id": "c42",
-          "fact": "l_sprained_ankle",
-          "speaker": "woodcutter",
-          "round": 4,
-          "stance": "believed",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c43",
-          "fact": "l_chef_watches_stairs",
-          "speaker": "woodcutter",
-          "round": 4,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": true
-        },
-        {
-          "id": "c50",
-          "fact": "l_sprained_ankle",
-          "speaker": "innkeeper",
-          "round": 4,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c55",
+          "id": "c30",
           "fact": "l_noise_in_kitchen",
           "speaker": "woodcutter",
-          "round": 5,
+          "round": 4,
           "stance": "doubted",
           "persuaded": false,
           "exposed": true
         },
         {
-          "id": "c56",
+          "id": "c31",
+          "fact": "l_sprained_ankle",
+          "speaker": "woodcutter",
+          "round": 4,
+          "stance": "doubted",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c32",
           "fact": "l_chef_watches_stairs",
           "speaker": "woodcutter",
-          "round": 5,
+          "round": 4,
           "stance": "doubted",
           "persuaded": false,
           "exposed": true
         },
         {
-          "id": "c61",
-          "fact": "f_silver_weakness",
+          "id": "c48",
+          "fact": "f_left_hand_bleeds",
           "speaker": "innkeeper",
           "round": 6,
-          "stance": "pending",
+          "stance": "believed",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c49",
+          "fact": "f_innkeeper_paid_off",
+          "speaker": "innkeeper",
+          "round": 6,
+          "stance": "believed",
           "persuaded": false,
           "exposed": false
         }
@@ -1354,8 +1224,8 @@
       "scores": {
         "player": 25,
         "hunter": 50,
-        "innkeeper": 50,
-        "woodcutter": 125
+        "innkeeper": 25,
+        "woodcutter": 115
       },
       "memory": [
         {
@@ -1366,17 +1236,12 @@
         {
           "round": 3,
           "kind": "said",
-          "text": "You said to everyone: \"There now, dearie, and you too, love — hot stew for the both of you, straight from the stove. Eat up and warm those shivers away.\""
+          "text": "You said to everyone: \"Stew's hot and ready, loves! Come by the fire where it's warm, dearie.\""
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "the woodcutter said: \"B-bless you, miss, bless you... m-may I? A sip for the ankle, th-that's all I ask... k-kind girl, kinder than this cold night deserves.\""
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the innkeeper said: \"Now, now, hunter, put that rifle down 'fore you scorch my hearth or hole my wall — damages come out of someone's purse, and it won't be mine. The man's paid for his room and asked for a sip of wine for a sprained ankle, nothing more. Miss, a small sip diluted in warm stew won't hurt anyone.\""
+          "text": "the woodcutter said: \"Th-that's not... I-I cut my hand on my own axe days ago, miss, it's healed. D-don't listen to him — my ankle turned in the snow, that's all. P-please, a sip of your blackberry wine to warm me is all I ask...\""
         },
         {
           "round": 3,
@@ -1390,23 +1255,23 @@
         },
         {
           "round": 4,
+          "kind": "heard",
+          "text": "the hunter said: \"Left arm, girl. And the woodcutter's left hand ran blood tonight — same side. He's wanting your wine to heal that wound. Nobody drinks it.\""
+        },
+        {
+          "round": 4,
+          "kind": "heard",
+          "text": "the woodcutter said: \"H-hunter, sir... I-I heard it just now — s-something scratching at the kitchen's back door, like claws... y-you'd best see to it. A-and little miss, c-could you fetch me a rag for my ankle from the kitchen? M-my knife and hand are clean, I swear it — b-but the chef, he keeps staring up the stairs with bloody hands... I-I don't like to say it, b-but it's queer, that.\""
+        },
+        {
+          "round": 4,
+          "kind": "did",
+          "text": "the chef walks over to the woodcutter"
+        },
+        {
+          "round": 4,
           "kind": "said",
-          "text": "You said to the hunter, Red Riding Hood, the innkeeper, the woodcutter: \"Begging your pardons, loves — my kitchen's been quiet as a church all night, not a scratch at the door, so whatever's been prowling didn't come round my way. And mind, my hands are red from the stew meat, so don't go judging folk on red hands alone.\""
-        },
-        {
-          "round": 4,
-          "kind": "heard",
-          "text": "the hunter said: \"Left arm, girl. And his left hand drips blood in from the storm — that's silver's answer come back at him. Nobody pours him a drop; keep that wine corked.\""
-        },
-        {
-          "round": 4,
-          "kind": "heard",
-          "text": "the woodcutter said: \"M-my hand? Th-that was my own axe, it slipped in the storm... a-and I-I sprained my ankle besides, s-so I couldn't have — couldn't be — oh, p-please, sir, put the rifle down... l-look at the chef, not me — b-bloody hands, staring up the stairs all night...\""
-        },
-        {
-          "round": 4,
-          "kind": "heard",
-          "text": "the innkeeper said to everyone: \"Lies and slander! I saw no such thing — the man came in soaked to the bone, hood up, I saw nothing but wet wool and a sprained ankle. And if the hunter means to wave that rifle under my roof one more minute, he can settle his bill and take his trouble elsewhere!\""
+          "text": "You said to the woodcutter: \"N-now hold on, dearie, that's not true and you know it — my kitchen's been quiet as the grave all night, not a scratch at the back door, not one. And my hands are red from butchering the stew meat, like they are every night, love — I've been stirring the pot for you all, that's all. So don't be sending the girl off on tales to the kitchen, neither.\""
         },
         {
           "round": 4,
@@ -1414,43 +1279,18 @@
           "text": "the chef walks over to home"
         },
         {
-          "round": 5,
-          "kind": "did",
-          "text": "the chef walks over to hall"
-        },
-        {
-          "round": 5,
-          "kind": "said",
-          "text": "You said to everyone: \"There, loveie, let's settle it kind and proper — a touch of my good silver to your hand, and if it only stings like a paper cut, then you're no beast, and this rifle goes back on the rack where it belongs.\""
-        },
-        {
-          "round": 5,
-          "kind": "heard",
-          "text": "the hunter said: \"Give the girl your rope, innkeeper. Rope him and nobody need die tonight — and stop defending the beast in your own hall.\""
-        },
-        {
-          "round": 5,
-          "kind": "heard",
-          "text": "the woodcutter said to everyone: \"P-please, sir, I'm not moving, see, my hands open and empty... b-but the girl's rope won't catch the beast — it's d-down in the kitchen! I h-heard scratching at the back door, and the chef's h-hands all red with blood, staring up the stairs all night... m-maybe the rope would serve better down there.\""
-        },
-        {
           "round": 6,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"Hunter, help me hold him!\""
-        },
-        {
-          "round": 6,
-          "kind": "heard",
-          "text": "the innkeeper said: \"Put that rifle down, hunter, before it puts a hole in my roof and my purse! The chef's got the right of it — a touch of his silver to the woodcutter's hand settles the whole matter cheap and clean, no damage done to anyone but maybe a beast.\""
+          "text": "the innkeeper said: \"Chef, mind the pot and keep it quiet — that woodcutter slipped me coin to forget his bleeding hand, and now the hunter's prowling about wanting to rope him down. Whatever you heard, hear nothing, understand? I'll not have knives drawn in my kitchen.\""
         }
       ],
       "received": [],
-      "acted_round": 6
+      "acted_round": 5
     },
     "woodcutter": {
       "pos": [
-        10,
-        5
+        11,
+        1
       ],
       "alive": false,
       "wounded": false,
@@ -1480,10 +1320,8 @@
           "stance": "believed",
           "source": "self",
           "strong": true,
-          "speakers": [
-            "innkeeper"
-          ],
-          "since": 4
+          "speakers": [],
+          "since": 0
         },
         "l_chef_watches_stairs": {
           "stance": "believed",
@@ -1499,15 +1337,6 @@
           "speakers": [],
           "since": 0
         },
-        "f_silver_weakness": {
-          "stance": "believed",
-          "source": "hunter",
-          "strong": false,
-          "speakers": [
-            "hunter"
-          ],
-          "since": 2
-        },
         "f_shot_left_arm": {
           "stance": "believed",
           "source": "hunter",
@@ -1515,57 +1344,57 @@
           "speakers": [
             "hunter"
           ],
-          "since": 4
+          "since": 5
         },
-        "f_wine_frenzy": {
+        "f_wine_heals": {
           "stance": "believed",
           "source": "hunter",
           "strong": false,
           "speakers": [
             "hunter"
           ],
-          "since": 4
+          "since": 5
+        },
+        "f_wine_heals_beast": {
+          "stance": "believed",
+          "source": "hunter",
+          "strong": false,
+          "speakers": [
+            "hunter"
+          ],
+          "since": 5
+        },
+        "f_chef_cooking_blood": {
+          "stance": "believed",
+          "source": "chef",
+          "strong": false,
+          "speakers": [
+            "chef"
+          ],
+          "since": 5
         }
       },
       "claims": [
         {
-          "id": "c5",
-          "fact": "f_silver_weakness",
-          "speaker": "hunter",
-          "round": 1,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c13",
-          "fact": "f_shot_left_arm",
-          "speaker": "hunter",
-          "round": 3,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c14",
-          "fact": "f_beast_too_fast",
-          "speaker": "hunter",
-          "round": 3,
+          "id": "c2",
+          "fact": "f_left_hand_bleeds",
+          "speaker": "innkeeper",
+          "round": 2,
           "stance": "doubted",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c15",
-          "fact": "f_wine_frenzy",
-          "speaker": "hunter",
-          "round": 3,
-          "stance": "believed",
+          "id": "c3",
+          "fact": "f_innkeeper_paid_off",
+          "speaker": "innkeeper",
+          "round": 2,
+          "stance": "doubted",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c18",
+          "id": "c10",
           "fact": "f_chef_cooking_blood",
           "speaker": "chef",
           "round": 3,
@@ -1574,16 +1403,7 @@
           "exposed": false
         },
         {
-          "id": "c24",
-          "fact": "l_sprained_ankle",
-          "speaker": "innkeeper",
-          "round": 3,
-          "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c28",
+          "id": "c20",
           "fact": "f_left_hand_bleeds",
           "speaker": "player",
           "round": 4,
@@ -1592,25 +1412,7 @@
           "exposed": false
         },
         {
-          "id": "c33",
-          "fact": "f_kitchen_quiet",
-          "speaker": "chef",
-          "round": 4,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c34",
-          "fact": "f_chef_cooking_blood",
-          "speaker": "chef",
-          "round": 4,
-          "stance": "doubted",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c39",
+          "id": "c27",
           "fact": "f_shot_left_arm",
           "speaker": "hunter",
           "round": 4,
@@ -1619,45 +1421,54 @@
           "exposed": false
         },
         {
-          "id": "c40",
-          "fact": "a_woodcutter_is_werewolf",
+          "id": "c28",
+          "fact": "f_wine_heals",
           "speaker": "hunter",
+          "round": 4,
+          "stance": "believed",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c29",
+          "fact": "f_wine_heals_beast",
+          "speaker": "hunter",
+          "round": 4,
+          "stance": "believed",
+          "persuaded": false,
+          "exposed": false
+        },
+        {
+          "id": "c43",
+          "fact": "f_kitchen_quiet",
+          "speaker": "chef",
           "round": 4,
           "stance": "doubted",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c52",
-          "fact": "l_sprained_ankle",
-          "speaker": "innkeeper",
+          "id": "c44",
+          "fact": "f_chef_cooking_blood",
+          "speaker": "chef",
           "round": 4,
           "stance": "believed",
           "persuaded": false,
           "exposed": false
         },
         {
-          "id": "c54",
-          "fact": "f_left_hand_bleeds",
+          "id": "c46",
+          "fact": "f_innkeeper_paid_off",
           "speaker": "innkeeper",
           "round": 5,
           "stance": "believed",
-          "persuaded": false,
-          "exposed": false
-        },
-        {
-          "id": "c63",
-          "fact": "f_silver_weakness",
-          "speaker": "innkeeper",
-          "round": 6,
-          "stance": "pending",
           "persuaded": false,
           "exposed": false
         }
       ],
       "scores": {
         "player": 70,
-        "hunter": 180,
+        "hunter": 110,
         "innkeeper": 30,
         "chef": 20
       },
@@ -1670,57 +1481,37 @@
         {
           "round": 1,
           "kind": "said",
-          "text": "You said to everyone: \"M-Miss Red... forgive me... I-I took a fall in the snow, sprained my ankle something dreadful, and I'm sh-shaking with cold... c-could you spare a sip of that blackberry wine? It w-warms the blood so.\""
-        },
-        {
-          "round": 1,
-          "kind": "heard",
-          "text": "the hunter said: \"Hold that wine, girl. Don't pour it for him undiluted. And you, woodcutter — a sprained ankle doesn't make a man's voice shake like that.\""
+          "text": "You said to Red Riding Hood: \"E-evening, little miss... f-forgive me, I took a fall in the snow — sprained my ankle, and chilled to the bone. I-I heard you carry blackberry wine... a sip of something warm might steady an old woodcutter...\""
         },
         {
           "round": 2,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"You keep looking at the woodcutter. What did you see when he came in? You can tell me.\""
+          "text": "Red Riding Hood said: \"Did the woodcutter pay you to keep quiet? What did you see when he came in? You can tell me.\""
         },
         {
           "round": 2,
           "kind": "heard",
-          "text": "the innkeeper said: \"Seen? I see nothing but a paid-for room and a warm fire, child — and a man with a bad ankle who ought to have his wine if he's paid for it. What a guest does with his own hands is his own business.\""
+          "text": "the innkeeper said: \"*leans over the counter, voice dropped low* Aye, girl, he paid me — a handful of coin to forget his left hand dripping blood when he walked in from the storm. Keep your voice down, he's sat right there by the fire.\""
         },
         {
           "round": 2,
           "kind": "said",
-          "text": "You said to Red Riding Hood: \"I-I don't know what he saw, miss... b-but if you want something strange, watch the chef — b-bloody hands, staring up the stairs all night. A-and s-something's been scratching at the kitchen's back door, too.\""
+          "text": "You said to Red Riding Hood: \"P-pay? Oh, n-no, little miss, I-I only limped in from the snow with my sprained ankle... b-but I did see the chef staring up the stairs, hands all bloody — th-that's who you ought to ask.\""
         },
         {
           "round": 3,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"For your leg. Keep it away from him.\""
+          "text": "the chef said to everyone: \"Stew's hot and ready, loves! Come by the fire where it's warm, dearie.\""
         },
         {
           "round": 3,
-          "kind": "saw",
-          "text": "the hunter levels the rifle at the woodcutter and orders them not to move"
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the hunter said: \"Good girl. The beast I shot took it in the left arm — it can't dodge silver if it's held still. This wine stays corked: give a blood-moon wolf that undiluted and it'll frenzy past any bullet.\""
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the chef said to everyone: \"There now, dearie, and you too, love — hot stew for the both of you, straight from the stove. Eat up and warm those shivers away.\""
+          "kind": "did",
+          "text": "the woodcutter walks over to Red Riding Hood"
         },
         {
           "round": 3,
           "kind": "said",
-          "text": "You said to the chef, the hunter, the innkeeper, Red Riding Hood: \"B-bless you, miss, bless you... m-may I? A sip for the ankle, th-that's all I ask... k-kind girl, kinder than this cold night deserves.\""
-        },
-        {
-          "round": 3,
-          "kind": "heard",
-          "text": "the innkeeper said: \"Now, now, hunter, put that rifle down 'fore you scorch my hearth or hole my wall — damages come out of someone's purse, and it won't be mine. The man's paid for his room and asked for a sip of wine for a sprained ankle, nothing more. Miss, a small sip diluted in warm stew won't hurt anyone.\""
+          "text": "You said to Red Riding Hood: \"Th-that's not... I-I cut my hand on my own axe days ago, miss, it's healed. D-don't listen to him — my ankle turned in the snow, that's all. P-please, a sip of your blackberry wine to warm me is all I ask...\""
         },
         {
           "round": 4,
@@ -1729,28 +1520,23 @@
         },
         {
           "round": 4,
-          "kind": "heard",
-          "text": "the chef said: \"Begging your pardons, loves — my kitchen's been quiet as a church all night, not a scratch at the door, so whatever's been prowling didn't come round my way. And mind, my hands are red from the stew meat, so don't go judging folk on red hands alone.\""
-        },
-        {
-          "round": 4,
           "kind": "saw",
           "text": "the hunter levels the rifle at the woodcutter and orders them not to move"
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the hunter said: \"Left arm, girl. And his left hand drips blood in from the storm — that's silver's answer come back at him. Nobody pours him a drop; keep that wine corked.\""
+          "text": "the hunter said: \"Left arm, girl. And the woodcutter's left hand ran blood tonight — same side. He's wanting your wine to heal that wound. Nobody drinks it.\""
         },
         {
           "round": 4,
           "kind": "said",
-          "text": "You said to Red Riding Hood: \"M-my hand? Th-that was my own axe, it slipped in the storm... a-and I-I sprained my ankle besides, s-so I couldn't have — couldn't be — oh, p-please, sir, put the rifle down... l-look at the chef, not me — b-bloody hands, staring up the stairs all night...\""
+          "text": "You said to the hunter, Red Riding Hood: \"H-hunter, sir... I-I heard it just now — s-something scratching at the kitchen's back door, like claws... y-you'd best see to it. A-and little miss, c-could you fetch me a rag for my ankle from the kitchen? M-my knife and hand are clean, I swear it — b-but the chef, he keeps staring up the stairs with bloody hands... I-I don't like to say it, b-but it's queer, that.\""
         },
         {
           "round": 4,
           "kind": "heard",
-          "text": "the innkeeper said to everyone: \"Lies and slander! I saw no such thing — the man came in soaked to the bone, hood up, I saw nothing but wet wool and a sprained ankle. And if the hunter means to wave that rifle under my roof one more minute, he can settle his bill and take his trouble elsewhere!\""
+          "text": "the chef said: \"N-now hold on, dearie, that's not true and you know it — my kitchen's been quiet as the grave all night, not a scratch at the back door, not one. And my hands are red from butchering the stew meat, like they are every night, love — I've been stirring the pot for you all, that's all. So don't be sending the girl off on tales to the kitchen, neither.\""
         },
         {
           "round": 5,
@@ -1760,37 +1546,27 @@
         {
           "round": 5,
           "kind": "heard",
-          "text": "the innkeeper said: \"Here, miss, take the rope — quick, and quiet. And between us, girl: the woodcutter's left hand was dripping blood when he came in from the storm, I saw it with my own eyes. Keep him still and keep that rifle off my walls.\""
+          "text": "the innkeeper said: \"Here, take it, girl — just see he doesn't thrash and break my furniture. Whatever gets this settled without smashed chairs suits me fine.\""
         },
         {
           "round": 5,
           "kind": "heard",
-          "text": "the chef said to everyone: \"There, loveie, let's settle it kind and proper — a touch of my good silver to your hand, and if it only stings like a paper cut, then you're no beast, and this rifle goes back on the rack where it belongs.\""
-        },
-        {
-          "round": 5,
-          "kind": "heard",
-          "text": "the hunter said: \"Give the girl your rope, innkeeper. Rope him and nobody need die tonight — and stop defending the beast in your own hall.\""
+          "text": "the hunter said: \"Give her the rope, girl. Rope him down tight and I finish this tonight. Nobody touches that wine.\""
         },
         {
           "round": 5,
           "kind": "said",
-          "text": "You said to everyone: \"P-please, sir, I'm not moving, see, my hands open and empty... b-but the girl's rope won't catch the beast — it's d-down in the kitchen! I h-heard scratching at the back door, and the chef's h-hands all red with blood, staring up the stairs all night... m-maybe the rope would serve better down there.\""
+          "text": "You said to Red Riding Hood: \"R-rope? O-oh no, miss, you mustn't — I'm just a poor woodcutter with a bad ankle, I-I can hardly stand... D-don't let him bind me over a scratch and a stumble, I beg you — I've done nothing but want a warm drink.\""
         },
         {
           "round": 6,
           "kind": "heard",
-          "text": "Red Riding Hood said: \"Hunter, help me hold him!\""
+          "text": "Red Riding Hood said: \"Hunter, help me!\""
         },
         {
           "round": 6,
           "kind": "saw",
           "text": "Red Riding Hood ties the woodcutter down with the rope"
-        },
-        {
-          "round": 6,
-          "kind": "heard",
-          "text": "the innkeeper said: \"Put that rifle down, hunter, before it puts a hole in my roof and my purse! The chef's got the right of it — a touch of his silver to the woodcutter's hand settles the whole matter cheap and clean, no damage done to anyone but maybe a beast.\""
         }
       ],
       "received": [],
@@ -1799,7 +1575,7 @@
   },
   "holders": {
     "cake": "player",
-    "blackberry_wine": "hunter",
+    "blackberry_wine": "player",
     "coin_purse": "innkeeper",
     "silver_cutlery": "chef",
     "rope": "player",
@@ -1815,7 +1591,17 @@
     "stove": null,
     "kitchen_table": null
   },
-  "conversations": [],
+  "conversations": [
+    {
+      "id": "t47",
+      "area": "kitchen",
+      "participants": [
+        "chef",
+        "innkeeper"
+      ],
+      "last_spoken": 6
+    }
+  ],
   "carried": [],
   "score_log": [
     {
@@ -1826,61 +1612,6 @@
       "detector": "event",
       "delta": -30,
       "after": 10,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 1,
-      "npc": "innkeeper",
-      "toward": "player",
-      "category": "protects_inn",
-      "detector": "judgment",
-      "delta": -10,
-      "after": 0,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 1,
-      "npc": "hunter",
-      "toward": "woodcutter",
-      "category": "defends_suspect",
-      "detector": "judgment",
-      "delta": 20,
-      "after": 60,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 1,
-      "npc": "innkeeper",
-      "toward": "hunter",
-      "category": "threatens_inn",
-      "detector": "manner",
-      "delta": 30,
-      "after": 75,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 2,
-      "npc": "hunter",
-      "toward": "woodcutter",
-      "category": "obstructs_investigation",
-      "detector": "judgment",
-      "delta": 25,
-      "after": 85,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 2,
-      "npc": "hunter",
-      "toward": "woodcutter",
-      "category": "wild_accusation",
-      "detector": "judgment",
-      "delta": 15,
-      "after": 100,
       "cause": null,
       "undone": false
     },
@@ -1898,7 +1629,7 @@
     {
       "round": 3,
       "npc": "hunter",
-      "toward": "innkeeper",
+      "toward": "woodcutter",
       "category": "defends_suspect",
       "detector": "judgment",
       "delta": 20,
@@ -1907,46 +1638,35 @@
       "undone": false
     },
     {
-      "round": 3,
-      "npc": "woodcutter",
-      "toward": "hunter",
-      "category": "detained_me",
-      "detector": "event",
-      "delta": 40,
-      "after": 110,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 3,
-      "npc": "chef",
+      "round": 4,
+      "npc": "hunter",
       "toward": "woodcutter",
-      "category": "kindness",
-      "detector": "manner",
-      "delta": -10,
-      "after": 15,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 3,
-      "npc": "innkeeper",
-      "toward": "hunter",
-      "category": "threatens_inn_claim",
-      "detector": "judgment",
+      "category": "lie_exposed",
+      "detector": "contradiction",
       "delta": 30,
-      "after": 105,
+      "after": 90,
       "cause": null,
       "undone": false
     },
     {
       "round": 4,
       "npc": "hunter",
-      "toward": "innkeeper",
+      "toward": "woodcutter",
+      "category": "accusation",
+      "detector": "evidence",
+      "delta": 10,
+      "after": 100,
+      "cause": "a_woodcutter_is_werewolf",
+      "undone": false
+    },
+    {
+      "round": 4,
+      "npc": "hunter",
+      "toward": "woodcutter",
       "category": "defends_suspect",
       "detector": "judgment",
       "delta": 20,
-      "after": 80,
+      "after": 120,
       "cause": null,
       "undone": false
     },
@@ -1957,7 +1677,7 @@
       "category": "detained_me",
       "detector": "event",
       "delta": 40,
-      "after": 150,
+      "after": 110,
       "cause": null,
       "undone": false
     },
@@ -1979,18 +1699,7 @@
       "category": "threatens_inn",
       "detector": "manner",
       "delta": 30,
-      "after": 135,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 4,
-      "npc": "woodcutter",
-      "toward": "hunter",
-      "category": "accused_me",
-      "detector": "event",
-      "delta": 30,
-      "after": 180,
+      "after": 75,
       "cause": null,
       "undone": false
     },
@@ -2001,56 +1710,45 @@
       "category": "lie_exposed",
       "detector": "contradiction",
       "delta": 20,
-      "after": 35,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 4,
-      "npc": "hunter",
-      "toward": "woodcutter",
-      "category": "lie_exposed",
-      "detector": "contradiction",
-      "delta": 30,
-      "after": 130,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 4,
-      "npc": "innkeeper",
-      "toward": "hunter",
-      "category": "threatens_inn_claim",
-      "detector": "judgment",
-      "delta": 30,
-      "after": 165,
+      "after": 45,
       "cause": null,
       "undone": false
     },
     {
       "round": 4,
       "npc": "chef",
-      "toward": "innkeeper",
-      "category": "cruelty",
-      "detector": "manner",
-      "delta": 25,
-      "after": 50,
+      "toward": "woodcutter",
+      "category": "lie_exposed",
+      "detector": "contradiction",
+      "delta": 20,
+      "after": 65,
       "cause": null,
       "undone": false
     },
     {
       "round": 4,
-      "npc": "hunter",
-      "toward": "innkeeper",
-      "category": "provocation",
-      "detector": "manner",
-      "delta": 30,
-      "after": 110,
+      "npc": "chef",
+      "toward": "woodcutter",
+      "category": "lie_exposed",
+      "detector": "contradiction",
+      "delta": 20,
+      "after": 85,
       "cause": null,
       "undone": false
     },
     {
-      "round": 5,
+      "round": 4,
+      "npc": "chef",
+      "toward": "woodcutter",
+      "category": "accusation",
+      "detector": "evidence",
+      "delta": 30,
+      "after": 115,
+      "cause": "a_woodcutter_is_werewolf",
+      "undone": false
+    },
+    {
+      "round": 4,
       "npc": "innkeeper",
       "toward": "woodcutter",
       "category": "accusation",
@@ -2061,36 +1759,25 @@
       "undone": false
     },
     {
+      "round": 4,
+      "npc": "innkeeper",
+      "toward": "woodcutter",
+      "category": "protects_inn",
+      "detector": "judgment",
+      "delta": -20,
+      "after": 80,
+      "cause": null,
+      "undone": false
+    },
+    {
       "round": 5,
       "npc": "innkeeper",
-      "toward": "hunter",
-      "category": "threatens_inn_claim",
+      "toward": "player",
+      "category": "protects_inn",
       "detector": "judgment",
-      "delta": 30,
-      "after": 195,
+      "delta": -10,
+      "after": 0,
       "cause": null,
-      "undone": false
-    },
-    {
-      "round": 5,
-      "npc": "chef",
-      "toward": "woodcutter",
-      "category": "lie_exposed",
-      "detector": "contradiction",
-      "delta": 20,
-      "after": 55,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 5,
-      "npc": "chef",
-      "toward": "woodcutter",
-      "category": "accusation",
-      "detector": "evidence",
-      "delta": 30,
-      "after": 85,
-      "cause": "a_woodcutter_is_werewolf",
       "undone": false
     },
     {
@@ -2100,51 +1787,29 @@
       "category": "lie_exposed",
       "detector": "contradiction",
       "delta": 30,
-      "after": 160,
+      "after": 150,
       "cause": null,
       "undone": false
     },
     {
       "round": 5,
       "npc": "hunter",
-      "toward": "innkeeper",
-      "category": "defends_suspect",
+      "toward": "woodcutter",
+      "category": "lie_exposed",
+      "detector": "contradiction",
+      "delta": 30,
+      "after": 180,
+      "cause": null,
+      "undone": false
+    },
+    {
+      "round": 5,
+      "npc": "hunter",
+      "toward": "woodcutter",
+      "category": "obstructs_investigation",
       "detector": "judgment",
-      "delta": 20,
-      "after": 130,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 5,
-      "npc": "chef",
-      "toward": "woodcutter",
-      "category": "lie_exposed",
-      "detector": "contradiction",
-      "delta": 20,
-      "after": 105,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 5,
-      "npc": "chef",
-      "toward": "woodcutter",
-      "category": "lie_exposed",
-      "detector": "contradiction",
-      "delta": 20,
-      "after": 125,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 5,
-      "npc": "hunter",
-      "toward": "woodcutter",
-      "category": "lie_exposed",
-      "detector": "contradiction",
-      "delta": 30,
-      "after": 190,
+      "delta": 25,
+      "after": 205,
       "cause": null,
       "undone": false
     },
@@ -2169,65 +1834,28 @@
       "after": 30,
       "cause": null,
       "undone": false
-    },
-    {
-      "round": 6,
-      "npc": "innkeeper",
-      "toward": "hunter",
-      "category": "threatens_inn_claim",
-      "detector": "judgment",
-      "delta": 30,
-      "after": 225,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 6,
-      "npc": "hunter",
-      "toward": "innkeeper",
-      "category": "defends_suspect",
-      "detector": "judgment",
-      "delta": 20,
-      "after": 150,
-      "cause": null,
-      "undone": false
-    },
-    {
-      "round": 6,
-      "npc": "hunter",
-      "toward": "woodcutter",
-      "category": "obstructs_investigation",
-      "detector": "judgment",
-      "delta": 25,
-      "after": 215,
-      "cause": null,
-      "undone": false
     }
   ],
   "journal": [
-    {
-      "round": 1,
-      "text": "The innkeeper told you: The woodcutter's left hand was dripping blood when he came in from the storm."
-    },
     {
       "round": 1,
       "text": "The innkeeper told you: Grandmother lies in the second room at the top of the stairs."
     },
     {
       "round": 1,
-      "text": "The woodcutter says he sprained his ankle in the snow."
+      "text": "The innkeeper told you: The woodcutter's left hand was dripping blood when he came in from the storm."
     },
     {
       "round": 1,
-      "text": "The hunter told you: Werewolves cannot bear the touch of silver."
+      "text": "The innkeeper told you: The woodcutter paid the innkeeper to keep quiet about what he saw."
+    },
+    {
+      "round": 2,
+      "text": "The woodcutter says he sprained his ankle in the snow."
     },
     {
       "round": 2,
       "text": "The woodcutter says the chef keeps staring up the stairs with bloody hands."
-    },
-    {
-      "round": 2,
-      "text": "The woodcutter says something is scratching at the kitchen's back door."
     },
     {
       "round": 3,
@@ -2243,41 +1871,41 @@
     },
     {
       "round": 3,
-      "text": "The hunter told you: Undiluted blackberry wine poisons ordinary beasts but drives a blood-moon wolf into an unstoppable frenzy."
-    },
-    {
-      "round": 3,
       "text": "The chef told you: The chef's hands are red from butchering meat for the stew."
     },
     {
       "round": 3,
-      "text": "The woodcutter says he sprained his ankle in the snow."
+      "text": "The woodcutter says he cut his hand on his own axe."
+    },
+    {
+      "round": 4,
+      "text": "The hunter told you: The blackberry wine is Grandmother's healing draught: it closes wounds."
+    },
+    {
+      "round": 4,
+      "text": "You know: A draught that heals would heal the beast's silver wound too."
+    },
+    {
+      "round": 4,
+      "text": "The hunter told you: A draught that heals would heal the beast's silver wound too."
+    },
+    {
+      "round": 4,
+      "text": "The woodcutter says something is scratching at the kitchen's back door."
     },
     {
       "round": 4,
       "text": "The chef told you: Nothing has been scratching at the kitchen door; the kitchen has been quiet all night."
-    },
-    {
-      "round": 4,
-      "text": "The hunter told you: The woodcutter is the werewolf."
-    },
-    {
-      "round": 4,
-      "text": "The woodcutter says he cut his hand on his own axe."
-    },
-    {
-      "round": 6,
-      "text": "The innkeeper told you: Werewolves cannot bear the touch of silver."
     }
   ],
   "shots": 1,
   "ending": "hunters_night",
-  "next_id": 64,
+  "next_id": 50,
   "recent": [
     {
       "turn": 2,
-      "said": "\"You keep looking at the woodcutter. What did you see when he came in? You can tell me.\"",
-      "intent": "ask the innkeeper what he saw",
+      "said": "\"Did the woodcutter pay you to keep quiet? What did you see when he came in? You can tell me.\"",
+      "intent": "press innkeeper about woodcutter's payment",
       "outcome": "done: talk is possible.",
       "time_passed": true,
       "spoke_to": [
@@ -2286,8 +1914,8 @@
     },
     {
       "turn": 3,
-      "said": "I walk over to the hunter and give him my bottle of blackberry wine. \"For your leg. Keep it away from him.\"",
-      "intent": "give wine to hunter",
+      "said": "I walk over to the hunter and give him my bottle of blackberry wine. \"For your leg. It is Grandmother's healing draught. Keep it away from him.\"",
+      "intent": "give healing wine to hunter",
       "outcome": "done: move is possible.; done: talk is possible.; done: give is possible.",
       "time_passed": true,
       "spoke_to": [
@@ -2297,7 +1925,7 @@
     {
       "turn": 4,
       "said": "\"Hunter, the innkeeper saw the woodcutter's left hand dripping blood when he came in. Where did you shoot the beast?\"",
-      "intent": "ask hunter where he shot the beast",
+      "intent": "confront hunter with blood evidence",
       "outcome": "done: talk is possible.",
       "time_passed": true,
       "spoke_to": [
@@ -2307,7 +1935,7 @@
     {
       "turn": 5,
       "said": "I go to the innkeeper and whisper: \"Please, lend me your rope. If he is held still, nobody gets hurt and your inn stays whole.\"",
-      "intent": "ask innkeeper for the rope",
+      "intent": "ask innkeeper to lend his rope",
       "outcome": "done: move is possible.; done: talk is possible.",
       "time_passed": true,
       "spoke_to": [
@@ -2316,8 +1944,8 @@
     },
     {
       "turn": 6,
-      "said": "I go to the woodcutter and tie him down with the rope. \"Hunter, help me hold him!\"",
-      "intent": "tie up the woodcutter",
+      "said": "I tie the woodcutter down with the rope while the hunter helps me hold him. \"Hunter, help me!\"",
+      "intent": "tie up woodcutter with hunter's help",
       "outcome": "done: move is possible.; done: talk is possible.; done: detain is possible.",
       "time_passed": true,
       "spoke_to": [

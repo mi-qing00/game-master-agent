@@ -143,7 +143,7 @@ def test_npc_command_move_with_words_moves_then_speaks():
     world, state = fresh()
     rnd = make_round(world, state)
     reply = NpcReply(command="move", params={"to": "kitchen"}, words="I'll fetch the silver.")
-    apply_npc_turn(rnd, "innkeeper", reply, None)
+    apply_npc_turn(rnd, "innkeeper", reply, "player")
     assert [r["command"] for r in _verdicts(rnd, "innkeeper")] == ["move", "talk"]
     assert area_of(world, rnd.state, "innkeeper") == "kitchen"
 

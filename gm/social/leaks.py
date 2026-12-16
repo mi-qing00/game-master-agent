@@ -5,7 +5,7 @@ Two kinds of leak:
   (the narrator: the player's knowledge; an NPC: its own beliefs) has no grounds for it;
 - unknown fact: a sentence carries a fact's `leak_words` when the voice does not hold that fact;
 - guarded fact: an NPC's words carry the leak words of a fact it guards, but the engine did not accept the
-  fact as shared with those listeners (so the words should have been withheld).
+  fact as shared with those listeners (so the words should have been withheld); a gesture never may (D34).
 
 The narrator may repeat what was said aloud, so quoted words are removed before checking it. An NPC
 line is checked whole. Rounds that end the game are exempt from the identity check (the epilogue
@@ -76,8 +76,15 @@ def check_round(world: SocialWorld, event: Any) -> list[str]:
             problems += [f"narrator identity: {s}" for s in identity_leaks(world, prose)]
         problems += [f"narrator fact {s}" for s in fact_leaks(world, state, player, prose)]
     for line in event.lines:
-        speaker, words = line["speaker"], line.get("words") or ""
-        if not words or speaker == player:
+        speaker, words, gesture = line["speaker"], line.get("words") or "", line.get("gesture") or ""
+        if speaker == player:
+            continue
+        # D34: a gesture is printed to the player, so it may not carry a fact the speaker lacks or guards.
+        if gesture:
+            problems += [f"{speaker} gesture fact {s}" for s in fact_leaks(world, event.state_after, speaker, gesture)]
+            problems += [f"{speaker} gesture guarded {f}: {gesture}" for f in world.characters[speaker].guarded
+                         if world.facts[f].leak_words and mentions(world, f, gesture)]
+        if not words:
             continue
         if "werewolf" in world.characters[speaker].tags:
             problems += [f"{speaker} betrays itself: {s}" for s in identity_leaks(world, words)]

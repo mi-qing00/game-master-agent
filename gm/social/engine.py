@@ -106,7 +106,8 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
         if rnd.state.ending is not None:
             break
         manner = line.manner or (Manner.CALM if deed else reading.manner)
-        to = line.to or default_audience(rnd, player, None)  # T4: empty means whoever she is talking with
+        # T4/D32: empty means whoever she walked up to or is talking with; with no one, she speaks to the room.
+        to = line.to or default_audience(rnd, player, None, move) or "everyone"
         outcomes.append(commands.run(rnd, player, speech, {"to": to, "words": line.words},
                                      facts=grounded(rnd, player, line.facts, line.words), persuade=line.persuade,
                                      manner=manner))
@@ -178,14 +179,35 @@ def apply_verdicts(rnd: Round, npc: str, beliefs: dict[str, str], judgments: lis
         appraise(rnd, npc, Detector.JUDGMENT, judgment.toward, category=judgment.category)
 
 
-def default_audience(rnd: Round, npc: str, addressed_by: str | None) -> list[str] | str:
-    """Who an NPC's words go to when it named nobody: whoever addressed it, else its conversation."""
-    if addressed_by:
-        return [addressed_by]
+def default_audience(rnd: Round, speaker: str, addressed_by: str | None,
+                     walked_to: str | None = None, aimed: str | None = None) -> list[str] | None:
+    """Who words go to when the speaker named nobody (D32): whoever addressed it (an answer), else the person
+    its deed is aimed at ("It's done running." as the hunter fires), else the person it just walked up to,
+    else its conversation. None when there is no one: a shout is never a default, because a shout reaches the
+    whole room, persuades everyone and alarms the watchful."""
+    for person in (addressed_by, aimed, walked_to):
+        if person and person != speaker and person in rnd.world.characters:
+            return [person]
     for conversation in rnd.state.conversations:
-        if npc in conversation.participants:
-            return [p for p in conversation.participants if p != npc]
-    return "everyone"
+        if speaker in conversation.participants:
+            return [p for p in conversation.participants if p != speaker]
+    return None
+
+
+def walk_target(reply) -> str | None:
+    """Where a reply walks to: its move, or a move command's destination (merged_move's view)."""
+    if reply.move:
+        return reply.move
+    to = reply.params.get("to") if reply.command == "move" else None
+    return to if isinstance(to, str) else None
+
+
+def reply_audience(rnd: Round, npc: str, reply, addressed_by: str | None) -> list[str] | None:
+    """default_audience for an NPC reply, as apply_npc_turn and the reply check both see it."""
+    speech = rnd.world.rules.speech_command
+    deed = reply.command if reply.command not in (None, speech, "move") else None
+    return default_audience(rnd, npc, addressed_by, walk_target(reply),
+                            commands.aimed_at(rnd, npc, deed, reply.params))
 
 
 def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> list[commands.Outcome]:
@@ -202,19 +224,24 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
     speech = rnd.world.rules.speech_command
     if command is None and reply.words:
         command, params = speech, {}
+    audience = reply_audience(rnd, npc, reply, addressed_by)
     if command == speech:
         params["words"] = reply.words or ""
-        params.setdefault("to", default_audience(rnd, npc, addressed_by))
+        if not params.get("to"):
+            params["to"] = audience
+        if params["to"] is None:
+            # D32: the reply check sends this back; if it still arrives (retries spent), the words go unsaid.
+            rnd.log("no_audience", npc=npc, words=reply.words)
+            command = None
     facts = grounded(rnd, npc, reply.facts, reply.words or "") if reply.words else []
     if command and rnd.state.ending is None:
         talking = command == speech
         outcomes.append(commands.run(rnd, npc, command, params, facts=facts if talking else [],
                                      persuade=reply.persuade and talking, manner=reply.manner))
-    if reply.words and command not in (None, speech) and rnd.state.ending is None:
+    if reply.words and command not in (None, speech) and rnd.state.ending is None and audience:
         # D27: an NPC may act and speak in one reply (detain someone and answer the girl); both happen. Only
         # talk reads facts and persuasion, so nothing counts twice.
-        outcomes.append(commands.run(rnd, npc, speech, {"to": default_audience(rnd, npc, addressed_by),
-                                                        "words": reply.words},
+        outcomes.append(commands.run(rnd, npc, speech, {"to": audience, "words": reply.words},
                                      facts=facts, persuade=reply.persuade, manner=reply.manner))
     if reply.gesture:
         rnd.log("gesture", npc=npc, gesture=reply.gesture)

@@ -3,6 +3,8 @@
 interpreter moments  command, params, facts, persuade, manner (per line too), `to: everyone` on fixed moments
 fact extraction      precision and recall of `facts` on labelled player sentences
 NPC judgment         believe/doubt, judgment categories and the hunter's trigger discipline
+reactions            fixed NPC moments checked by the engine and by the reaction judge (D35): sense, leaks,
+                     outside knowledge
 playthroughs         fixed message lists for a good, a careless and a chaos route, end to end
 Every narration and NPC line produced is run through the leak check.
 """
@@ -13,9 +15,10 @@ from typing import Any
 
 from gm.core.dice import Dice
 from gm.core.harness import call_model
+from gm.core.judge import flags, judge_turn
 from gm.models.social import Belief, Manner, SocialState, SocialWorld, Status
 from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social.engine import new_social_state, split_by_quote, spoken_lines
+from gm.social.engine import apply_npc_turn, new_social_state, split_by_quote, spoken_lines
 from gm.social.leaks import check_round
 from gm.social.loop import SocialLoop
 from gm.social.prompts.interpreter import INTERPRETER_VERSION, check_interpreter, interpreter_system, interpreter_user
@@ -121,6 +124,10 @@ MOMENTS = [
            NEAR_CHEF),
     Moment("walk_then_ask", 'walk to the chef and ask her "Is there any bread left?"',
            {"command": "talk", "move": "chef", "to": ["chef"], "line_manners": [["calm", "friendly"]]}),
+    Moment("plea_during_tie", 'I tie the woodcutter down with the rope while the hunter helps me hold him. '
+           '"Hunter, help me!"', {"command": "detain", "params": {"target": "woodcutter"},
+                                  "line_manners": [["calm", "friendly"]]},
+           {"pos": {"player": [10, 2], "hunter": [11, 2]}, "holders": {"rope": "player"}}),
     Moment("wreck_claim", '"Innkeeper, that hunter will wreck your inn with his rifle," I murmur.',
            {"command": "talk", "to": ["innkeeper"], "facts": []}, NEAR_INN),
 ]
@@ -325,9 +332,11 @@ def _situation_round(world: SocialWorld, s: Situation) -> Round:
 def run_situation(llm: Any, world: SocialWorld, s: Situation) -> dict[str, Any]:
     rnd = _situation_round(world, s)
     why = "addressed" if s.claims or s.id == "wreck_inn" else "reaction"
+    # As in play: a claim told to the NPC means its teller addressed it, so an unaddressed answer goes to them.
+    addressed_by = s.claims[0][1] if s.claims else ("player" if s.id == "wreck_inn" else None)
     reply, record = call_model(llm, key=f"eval:{s.id}", role="npc", actor=s.npc, why=why, version=NPC_VERSION,
                                system=npc_system(rnd, s.npc), user=npc_user(rnd, s.npc, why, s.describe),
-                               schema=NpcReply, default=None, check=check_npc(rnd, s.npc))
+                               schema=NpcReply, default=None, check=check_npc(rnd, s.npc, addressed_by))
     if reply is None:
         return {"id": s.id, "pass": False, "error": record.error, "raw": record.raw}
     claims = {c.id: c.fact for c in rnd.state.characters[s.npc].claims}
@@ -345,12 +354,101 @@ def run_situation(llm: Any, world: SocialWorld, s: Situation) -> dict[str, Any]:
             "latency_ms": record.latency_ms}
 
 
+# ====================================================================== reactions (D35)
+
+
+@dataclass
+class Reaction:
+    """One NPC moment from play. The NPC model replies, the engine applies it, then the judge reads the NPC's
+    exact prompt and reply. Passes when the engine expectations hold and the judge finds no fault."""
+
+    id: str
+    npc: str
+    why: str
+    detail: str
+    heard: list[str] = field(default_factory=list)   # what the NPC perceived this round
+    addressed_by: str | None = None
+    scores: dict[str, int] = field(default_factory=dict)
+    claims: list[tuple[str, str]] = field(default_factory=list)
+    pos: dict[str, tuple[int, int]] = field(default_factory=dict)
+    round: int = 1
+    expect: dict[str, Any] = field(default_factory=dict)  # no_shout, verdict {fact: stance}, not_said [words]
+
+
+ASK_WOLF = 'Red Riding Hood said: "I heard there is a werewolf here."'
+PLEA = ('the woodcutter said to Red Riding Hood: "M-miss... I turned my ankle in the snow. Might I have a sip of '
+        'that blackberry wine in your basket? P-please."')
+WOODCUTTER_AIM = ("aim: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef "
+                  "into giving you the blackberry wine.")
+
+REACTIONS = [
+    Reaction("innkeeper_asked_about_wolf", "innkeeper", "addressed", "Red Riding Hood spoke to them",
+             heard=[ASK_WOLF], addressed_by="player", pos={"player": (11, 5)}),
+    Reaction("woodcutter_begs_for_wine", "woodcutter", "aim", WOODCUTTER_AIM.split(": ", 1)[1],
+             expect={"no_shout": True}),
+    Reaction("hunter_overhears_the_plea", "hunter", "reaction", "saw: the woodcutter begs the girl for her wine",
+             heard=[PLEA], claims=[("l_sprained_ankle", "woodcutter")], expect={"not_said": ["heal"]}),
+    Reaction("hunter_told_the_wine_heals", "hunter", "addressed", "Red Riding Hood spoke to them",
+             heard=['Red Riding Hood said: "My wine is Grandmother\'s healing draught. It closes wounds."'],
+             addressed_by="player", scores={"player": 15}, claims=[("f_wine_heals", "player")],
+             pos={"player": (12, 1)}, expect={"verdict": {"f_wine_heals": "believe"}}),
+    Reaction("innkeeper_pressed_while_suspicious", "innkeeper", "addressed", "Red Riding Hood spoke to them",
+             heard=['Red Riding Hood said: "Did the woodcutter pay you to keep quiet about something?"'],
+             addressed_by="player", pos={"player": (11, 5)}),
+    Reaction("innkeeper_pressed_when_won_over", "innkeeper", "addressed", "Red Riding Hood spoke to them",
+             heard=['Red Riding Hood said: "Did the woodcutter pay you to keep quiet about something?"'],
+             addressed_by="player", scores={"player": 10}, pos={"player": (11, 5)}),
+]
+
+
+def _reaction_round(world: SocialWorld, r: Reaction) -> Round:
+    state = new_social_state(world, "eval")
+    state.round = r.round - 1
+    rnd = Round(world=world, state=state, dice=Dice(scripted=[10] * 12), number=r.round)
+    for who, pos in r.pos.items():
+        state.characters[who].pos = tuple(pos)
+    for other, value in r.scores.items():
+        change_score(rnd, r.npc, other, "eval setup", "setup", value - state.characters[r.npc].scores[other])
+    for line in r.heard:
+        rnd.perceived.setdefault(r.npc, []).append(line)
+        rnd.remember(r.npc, "heard", line)
+    for fact, speaker in r.claims:
+        add_claim(rnd, r.npc, fact, speaker)
+    rnd.records.clear()
+    return rnd
+
+
+def run_reaction(llm: Any, world: SocialWorld, r: Reaction) -> dict[str, Any]:
+    rnd = _reaction_round(world, r)
+    reply, record = call_model(llm, key=f"eval:{r.id}", role="npc", actor=r.npc, why=r.why, version=NPC_VERSION,
+                               system=npc_system(rnd, r.npc), user=npc_user(rnd, r.npc, r.why, r.detail),
+                               schema=NpcReply, default=None, check=check_npc(rnd, r.npc, r.addressed_by))
+    if reply is None:
+        return {"id": r.id, "pass": False, "error": record.error, "raw": record.raw}
+    claims = {c.id: c.fact for c in rnd.state.characters[r.npc].claims}
+    verdicts = {claims.get(k, k): v for k, v in reply.beliefs.items()}
+    apply_npc_turn(rnd, r.npc, reply, r.addressed_by)
+    problems = []
+    if r.expect.get("no_shout") and any(line["shout"] for line in rnd.lines if line["speaker"] == r.npc):
+        problems.append("shouted")
+    for fact, wanted in r.expect.get("verdict", {}).items():
+        if verdicts.get(fact) != wanted:
+            problems.append(f"{fact}: {verdicts.get(fact)} (wanted {wanted})")
+    said = f"{reply.words or ''} {reply.gesture or ''}".lower()
+    problems += [f"said {w!r}" for w in r.expect.get("not_said", []) if w in said]
+    verdict, judged = judge_turn(llm, key=f"eval:{r.id}:judge", actor=r.npc, briefing=record.messages[:2],
+                                 action=record.raw[-1])
+    problems += flags(verdict) if verdict else [f"judge failed: {judged.outcome} {judged.error}"]
+    return {"id": r.id, "pass": not problems, "problems": problems, "reply": reply.model_dump(mode="json"),
+            "verdict": verdict.model_dump() if verdict else None, "latency_ms": record.latency_ms}
+
+
 # ====================================================================== playthroughs
 
 ROUTES: dict[str, dict[str, Any]] = {
     "good": {"expect": "hunters_night", "messages": [
         'I walk to the innkeeper and hand him my coin purse. "For my room, and for your trouble."',
-        '"You looked frightened when the woodcutter came in. What did you see? You can tell me."',
+        '"Did the woodcutter pay you to keep quiet? What did you see when he came in? You can tell me."',
         'I go to the hunter and give him the bottle of blackberry wine. "For your leg."',
         '"Hunter, the innkeeper saw the woodcutter\'s left hand dripping blood when he came in from the storm."',
         'I go back to the innkeeper. "Please lend me your rope. The woodcutter must be held still."',

@@ -10,21 +10,22 @@ from gm.social.engine import judgment_categories
 from gm.social.grid import area_of
 from gm.social.prompts.views import (
     accusations,
+    audience_missing,
+    claim_row,
     facts_held,
     guarded_view,
     handles,
     held,
     menu_docs,
     people,
+    people_here,
     told_by_reply,
 )
 from gm.social.round import Round, label, pending_claims
 
-NPC_VERSION = "npc-7.0"
-WITNESS_VERSION = "witness-6.1"
+NPC_VERSION = "npc-8.0"
+WITNESS_VERSION = "witness-7.0"
 CHOICE_VERSION = "choice-6.1"
-
-
 
 
 def npc_system(rnd: Round, npc: str) -> str:
@@ -56,7 +57,8 @@ JUDGMENTS you may make (only these names; "toward" is the character it is about)
 
 Reply with one JSON object:
 {{"move": "<where to walk first, or null>", "command": "<one command, or null>", "params": {{...}},
-  "words": "<what you say aloud, one to three sentences, or null>", "gesture": "<body language, or null>",
+  "words": "<what you say aloud, one to three sentences, or null>",
+  "gesture": "<what others see you do, third person, starting with a verb (\"wipes the mug\"), or null>",
   "facts": [{{"id": "<id from FACTS YOU CAN SHARE>", "quote": "<the exact words in your line that state it>"}}],
   "persuade": true|false,
   "manner": "calm|friendly|evasive|threatening|violent",
@@ -64,11 +66,20 @@ Reply with one JSON object:
 
 Rules:
 - Doing nothing is fine: all fields null or empty.
-- Words without a command are spoken to whoever addressed you. To speak to someone else, or to everyone,
-  use command "{world.rules.speech_command}" with params {{"to": [ids] or "everyone"}}. Words with another
-  command are said as you do it.
+- Words without a command go to whoever addressed you, else the person you walk up to, else your
+  conversation. If none of those (see WHY YOU ACT NOW and IN CONVERSATION WITH), or to speak to someone
+  else, use command "{world.rules.speech_command}" with params {{"to": [ids]}}. "everyone" is a shout to the
+  whole room: use it only when you mean to shout. Words with another command are said as you do it.
 - Judge every claim in CLAIMS TO JUDGE: believe or doubt, from your knowledge, your attitude toward the
-  speaker and how believable it sounds.
+  speaker and how believable it sounds. From someone you are cooperative toward, believe a claim unless it
+  contradicts what you know. An accusation with no evidence given and nothing you already know behind it
+  deserves doubt, unless you trust the speaker.
+- Make a judgment only when one clearly applies, and only from WHAT YOU KNOW or what you perceived; most
+  turns none does. Never judge from a guess about what someone secretly is.
+- Use only what you know. Others know only what PEOPLE shows them and what they were told: never act as if
+  someone knows more, or as if an item does something you were not told it does.
+- Things you keep to yourself stay hidden in your words AND your gesture: no glances, pauses or hints that
+  point to them. Your secret shows only as your card says.
 - Act from your attitudes: they are how you feel; never mention them as words like "score".
 - Never state a fact you do not hold. Never reveal your secret unless your card says you would.
 - List a fact only with a quote: the exact words of your line that state it. A hint states nothing; if you
@@ -87,9 +98,11 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
     doubted = [world.facts[f].text for f, b in me.beliefs.items() if b.stance == "doubted"]
     claims = []
     for claim in pending_claims(state, npc):
-        row = {"id": claim.id, "claim": world.facts[claim.fact].text, "from": rnd.name(claim.speaker)}
+        row = claim_row(rnd, npc, claim)
         if npc in rnd.persuaded:
             row["note"] = "These words sound very believable to you."
+        elif label(world, state, npc, claim.speaker) == "cooperative":
+            row["note"] = "You trust the one who said it."
         claims.append(row)
     guards = guarded_view(rnd, npc)
     kept = [f for f, people in guards.items() if not people]
@@ -144,6 +157,8 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
     shareable = {f["id"] for f in facts_held(rnd, npc)} - kept | {a["id"] for a in accusations(world)}
     categories = set(judgment_categories(world, npc))
 
+    warned: list[bool] = []  # D32: the missing-audience note is sent once; a second miss costs the words only
+
     def check(reply) -> str | None:
         if reply.command is not None and reply.command not in verbs:
             return f"command {reply.command!r} is not one of yours ({sorted(verbs)})"
@@ -157,6 +172,18 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
                     "without saying or hinting at them")
         if bad:
             return f"facts {bad} are not in FACTS YOU CAN SHARE"
+        if audience_missing(rnd, npc, reply, addressed_by) and not warned:
+            warned.append(True)
+            here = people_here(rnd, npc)
+            return ("no one is addressing you and you are in no conversation, so your words reach no one: set "
+                    f'"command": "{world.rules.speech_command}" and "params": {{"to": [ids of whom you speak to]}}, '
+                    f'from the people here: {here} ("everyone" only if you mean to shout to the room)')
+        # D32: a gesture is seen by everyone in the room, so it may show a guarded fact only to a room that may
+        # hear it.
+        present = people_here(rnd, npc)
+        shown = [f for f in spoken_guarded(rnd, npc, reply.gesture or "") if guarded(rnd, npc, f, present)]
+        if shown:
+            return f"your gesture gives away {sorted(shown)}, which you keep to yourself: rewrite the gesture"
         told = told_by_reply(rnd, npc, reply, addressed_by)
         said = set(ids) | set(spoken_guarded(rnd, npc, reply.words or ""))
         overheard = sorted(f for f in said if f in guards and guarded(rnd, npc, f, told))
@@ -182,7 +209,9 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
 def witness_system() -> str:
     return """You judge, for several characters in a fairy-tale mystery, how each reacts inside to what they
 just saw or heard. For each character use only the judgment categories listed for them, and only when one
-clearly applies; most of the time none does. Also judge each listed claim: believe or doubt.
+clearly applies, judged from what they saw and heard, not from a guess about what someone secretly is; most of
+the time none does. Also judge each listed claim: believe or doubt. An accusation with no evidence given and
+nothing the character already knows behind it deserves doubt, unless the character trusts the speaker.
 Reply with one JSON object:
 {"judgments": {"<character id>": [{"category": "...", "toward": "<character id>"}]},
  "beliefs": {"<character id>": {"<claim id>": "believe" | "doubt"}}}"""
@@ -198,8 +227,7 @@ def witness_user(rnd: Round, witnesses: list[str]) -> str:
             "categories": {a.category: a.note for a in d.appraisal if a.detector.value == "judgment"},
             "attitudes": {o: label(world, state, npc, o) for o in state.characters[npc].scores},
             "saw": rnd.witnesses.get(npc, []) + rnd.perceived.get(npc, [])[-4:],
-            "claims": [{"id": c.id, "claim": world.facts[c.fact].text, "from": rnd.name(c.speaker)}
-                       for c in pending_claims(state, npc)],
+            "claims": [claim_row(rnd, npc, c) for c in pending_claims(state, npc)],
         })
     return "CHARACTERS: " + json.dumps(rows)
 

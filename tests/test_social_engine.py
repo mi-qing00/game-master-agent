@@ -165,7 +165,7 @@ def test_inspect_item_shows_use_hint():
     world, state = fresh()
     rnd = make_round(world, state)
     outcome = commands.run(rnd, "player", "inspect", {"target": "blackberry_wine"})
-    assert "terrible to beasts" in outcome.out["inspect"]
+    assert "heal anyone who drinks it" in outcome.out["inspect"]
 
 
 # ====================================================================== scores and labels
@@ -622,10 +622,10 @@ def test_guarded_fact_is_kept_when_someone_in_the_conversation_is_not_trusted():
 
     world, state = _hunter_with_innkeeper()
     rnd = make_round(world, state)
-    assert "f_wine_frenzy" in kept_facts(rnd, "hunter")
+    assert "f_beast_too_fast" in kept_facts(rnd, "hunter")
     briefing = npc_user(rnd, "hunter", "addressed", "test")
     shareable = briefing.split("FACTS YOU CAN SHARE: ")[1].split("\n")[0]
-    assert "f_wine_frenzy" not in shareable and "KEEP TO YOURSELF" in briefing
+    assert "f_beast_too_fast" not in shareable and "KEEP TO YOURSELF" in briefing
 
 
 def test_npc_reply_saying_a_kept_fact_is_sent_back_to_rewrite():
@@ -634,7 +634,7 @@ def test_npc_reply_saying_a_kept_fact_is_sent_back_to_rewrite():
 
     world, state = _hunter_with_innkeeper()
     rnd = make_round(world, state)
-    problem = check_npc(rnd, "hunter")(NpcReply(words="Wine drives it into a frenzy.", facts=["f_wine_frenzy"]))
+    problem = check_npc(rnd, "hunter")(NpcReply(words="It is too quick to hit unless it is held still.", facts=["f_beast_too_fast"]))
     assert problem and "keep to yourself" in problem
 
 
@@ -645,9 +645,9 @@ def test_persuasion_opens_a_guarded_fact_only_to_the_persuader():
     world, state = fresh()
     rnd = make_round(world, state)
     rnd.persuaded_by["hunter"] = {"woodcutter"}
-    assert guarded(rnd, "hunter", "f_wine_frenzy", ["player"])
-    assert not guarded(rnd, "hunter", "f_wine_frenzy", ["woodcutter"])
-    assert "player" not in guarded_view(rnd, "hunter")["f_wine_frenzy"]
+    assert guarded(rnd, "hunter", "f_beast_too_fast", ["player"])
+    assert not guarded(rnd, "hunter", "f_beast_too_fast", ["woodcutter"])
+    assert "player" not in guarded_view(rnd, "hunter")["f_beast_too_fast"]
 
 
 def test_guarded_fact_said_to_a_trusted_person_reaches_the_facts_even_with_others_listening():
@@ -657,8 +657,8 @@ def test_guarded_fact_said_to_a_trusted_person_reaches_the_facts_even_with_other
     world, state = _hunter_with_innkeeper()
     state.characters["hunter"].scores["player"] = 25  # cooperative
     rnd = make_round(world, state)
-    assert not guarded(rnd, "hunter", "f_wine_frenzy", ["player"])
-    assert guarded(rnd, "hunter", "f_wine_frenzy", ["player", "innkeeper"])
+    assert not guarded(rnd, "hunter", "f_beast_too_fast", ["player"])
+    assert guarded(rnd, "hunter", "f_beast_too_fast", ["player", "innkeeper"])
 
 
 def test_people_view_tells_detained_from_held_still():
@@ -731,18 +731,18 @@ def _hunter_says(words, facts=(), to=("player",), trusted=False):
 def test_unlisted_guarded_words_are_withheld_from_an_untrusted_listener():
     from gm.social.conversations import WITHHELD
 
-    rnd = _hunter_says("Undiluted wine drives it into a frenzy.")
+    rnd = _hunter_says("It is too quick to hit unless it is held still.")
     line = rnd.lines[-1]
     assert line["words"] == WITHHELD and line["facts"] == []
     assert any(r["kind"] == "words_withheld" for r in rnd.records)
     assert not rnd.persuaded  # nothing was heard, so nothing persuades
-    assert all("frenzy" not in m.text for m in rnd.state.characters["player"].memory)
+    assert all("too quick" not in m.text for m in rnd.state.characters["player"].memory)
 
 
 def test_guarded_words_to_a_trusted_listener_count_as_sharing_the_fact():
-    rnd = _hunter_says("Undiluted wine drives it into a frenzy.", trusted=True)
+    rnd = _hunter_says("It is too quick to hit unless it is held still.", trusted=True)
     line = rnd.lines[-1]
-    assert "frenzy" in line["words"] and line["facts"] == ["f_wine_frenzy"]
+    assert "too quick" in line["words"] and line["facts"] == ["f_beast_too_fast"]
 
 
 def test_reply_check_sends_back_unlisted_guarded_words():
@@ -752,7 +752,7 @@ def test_reply_check_sends_back_unlisted_guarded_words():
     world, state = _hunter_with_innkeeper()
     rnd = make_round(world, state)
     problem = check_npc(rnd, "hunter", "player")(NpcReply(command="talk", params={"to": ["player"]},
-                                                        words="Wine sends it into a frenzy."))
+                                                        words="Too fast to hit unless you hold it."))
     assert problem and "guarded" in problem
 
 
@@ -762,8 +762,8 @@ def test_leak_check_flags_guarded_words_the_engine_did_not_accept():
     from gm.social.leaks import check_round
 
     world, state = fresh()
-    line = {"speaker": "hunter", "words": "Wine sends it into a frenzy.", "facts": []}
+    line = {"speaker": "hunter", "words": "Too fast to hit unless you hold it.", "facts": []}
     event = SimpleNamespace(state_after=state, narration_source="fallback", narration="", lines=[line])
-    assert any("guarded f_wine_frenzy" in p for p in check_round(world, event))
-    line["facts"] = ["f_wine_frenzy"]
+    assert any("guarded f_beast_too_fast" in p for p in check_round(world, event))
+    line["facts"] = ["f_beast_too_fast"]
     assert not any("guarded" in p for p in check_round(world, event))

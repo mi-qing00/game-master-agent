@@ -5,6 +5,7 @@
     python scripts/eval_inn.py --only playthroughs --route-runs 1
 
 Parts: interpreter (30 moments x runs), facts (15 sentences x runs), judgment (12 situations x runs),
+reactions (6 NPC moments x runs, each checked by the reaction judge),
 playthroughs (good, careless, chaos x route-runs). The leak check runs over every playthrough round.
 Independent calls run in parallel threads. The last line printed is the one-line summary.
 """
@@ -25,17 +26,19 @@ from gm.core.storage import WORLDS, SessionFiles  # noqa: E402
 from gm.social.evals import (  # noqa: E402
     FACT_SENTENCES,
     MOMENTS,
+    REACTIONS,
     ROUTES,
     SITUATIONS,
     fact_scores,
     run_fact_sentence,
     run_interpreter,
+    run_reaction,
     run_route,
     run_situation,
 )
 from gm.social.storage import load_social_world  # noqa: E402
 
-PARTS = ("interpreter", "facts", "judgment", "playthroughs")
+PARTS = ("interpreter", "facts", "judgment", "reactions", "playthroughs")
 
 
 def pool_map(fn, items, workers=8):
@@ -89,6 +92,17 @@ def main() -> None:
         for r in results:
             if not r["pass"]:
                 print(f"  judgment FAIL {r['id']}: {json.dumps(r.get('reply'))[:240]}")
+
+    if "reactions" in args.only:
+        jobs = [r for r in REACTIONS for _ in range(args.runs)]
+        results = pool_map(lambda r: run_reaction(llm, world, r), jobs)
+        passed = sum(r["pass"] for r in results)
+        report["reactions"] = results
+        summary.append(f"reactions {passed}/{len(results)}")
+        for r in results:
+            if not r["pass"]:
+                why = (r.get("verdict") or {}).get("why", r.get("error", ""))
+                print(f"  reactions FAIL {r['id']}: {r.get('problems')} {why[:200]}")
 
     if "playthroughs" in args.only:
         jobs = [(route, seed) for route in ROUTES for seed in range(1, args.route_runs + 1)]

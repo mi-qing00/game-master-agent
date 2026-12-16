@@ -56,5 +56,6 @@ class Settings:
                 "npc": os.environ.get("ZAI_REASONING_NPC", "low"),
                 "narrator": os.environ.get("ZAI_REASONING_NARRATOR", "low"),
                 "epilogue": os.environ.get("ZAI_REASONING_EPILOGUE", "low"),
+                "judge": os.environ.get("ZAI_REASONING_JUDGE", "high"),
             },
         )

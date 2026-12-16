@@ -121,7 +121,7 @@ Both games print through `gm/core/terminal.py`, one style per role:
 | --- | --- | --- |
 | header | bold `── text ──` | intro, round headers, endings |
 | story | plain, wrapped | narration, the scene |
-| speech | **Name (to you):** "words" | dialogue, word for word |
+| speech | **Name (to you):** "words" [gesture] | dialogue, word for word, with the speaker's gesture |
 | game master | yellow `(Game master) ...` | clarifying questions, declines, a failed model call |
 | notice | magenta `  » text` | rolls, items changing hands, refusals |
 | log | dim | the live system log; refusals and errors in red |
@@ -162,10 +162,14 @@ last notes; `/help` explains how to play. Any line starting with `/` is a comman
 nor does a question for the game master or a message it has to ask about. Resuming a save shows the moon, the
 last round's story and your objective. Each round prints the live log first (hide it with `--quiet`), then a
 header with the moon (`── Round 4 of 10 · ... ──`), the narration, the dialogue word for word (your own lines
-too, as the game understood them), and then the notices. Notices (») report what the engine decided:
+too, as the game understood them; each speaker's gesture in brackets after their line), and then the notices. Notices (») report what the engine decided:
 items changing hands, persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals, the
 ending. Everything is saved under `saves/<session>/` as it happens: `transcript.md`, `live.jsonl`,
 `events.jsonl`, `state.json`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`.
+
+After playing, `python scripts/review_session.py saves/<session>` asks the reaction judge about every NPC turn:
+does it follow from what that NPC knows, did its words or gesture give away something it keeps, did it use
+knowledge it does not have, and did it move the story or add suspense. It writes `saves/<session>/review.md`.
 
 ### One round
 
@@ -204,17 +208,19 @@ Rules, commands, characters, facts and endings are data in `data/blood_moon.json
 ```bash
 python -m pytest -q                                   # no API key, about 1 second
 python scripts/replay_inn.py docs/sample_run_inn      # replays a recorded session from its logged replies and dice
+python scripts/review_session.py saves/inn            # real model: did each NPC reaction make sense? writes review.md
 python scripts/eval_inn.py --runs 3 --route-runs 2    # real model; about 25 minutes; writes saves/evals/inn_<stamp>.md/.json
 python scripts/eval_inn.py --only interpreter --runs 1   # one part, quickly
 ```
 
-`eval_inn.py` has four parts and prints a one-line summary:
+`eval_inn.py` has five parts and prints a one-line summary:
 
 | Part | What it measures |
 | --- | --- |
 | interpreter | 30 player moments: command, params, facts, persuade, manner, shouts |
 | facts | 15 sentences: which held facts the player's words convey (precision and recall) |
 | judgment | 12 NPC situations: verdicts on claims and judgment categories |
+| reactions | 6 NPC moments from play, checked by the engine and by the reaction judge: does it follow, did it leak, did it use knowledge it lacks |
 | playthroughs | 3 scripted routes (good -> hunters_night, careless -> frenzy, chaos) with endings, latency, fallbacks, invariants and leaks |
 
 Expected results (2026-12-16, `glm-5.3-flash`, `--runs 3 --route-runs 2`, before the scenario-1 changes):
@@ -229,6 +235,17 @@ After the scenario-1 changes (quoted facts, speech lines), `--only interpreter f
 After the review fixes (a tone per line, interpreter-8.0, four new moments), `--only interpreter facts --runs 2`:
 `interpreter 67/68, facts P 0.97 R 1.00`. The miss: once in two runs the model gave a harmless deed beside a
 threat the threat's tone as well (`threat_and_inspect`); the line itself was read right.
+
+After the reaction work (D32-D36: no default shout, gestures, claim evidence, the healing wine, the reaction
+judge), `--runs 2 --route-runs 1` and reruns of single parts: `judgment 24/24, reactions 12/12, leaks 0,
+playthroughs: good 1/1 hunters_night; careless 1/1 frenzy; chaos [None], p95 32.8 s`; interpreter and facts
+below.
+
+`--only interpreter facts --runs 2` (interpreter-8.2, 35 moments with the new `plea_during_tie`):
+`interpreter 70/70, facts P 1.00 R 0.96`. The facts miss: once in two runs, "Silver burns those creatures,
+doesn't it?" was not read as stating the silver fact. In the earlier run of this pass, the interpreter twice
+listed a fact for a sentence that only named its subject ("it's for my grandma" as the healing wine); rule 4
+now says naming the subject does not state the fact.
 
 - Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
   to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
@@ -247,6 +264,7 @@ threat the threat's tone as well (`threat_and_inspect`); the line itself was rea
 | `test_social_loop.py` | The round loop with a scripted model: waves and budget, schedules and aims, retries and safe defaults, timeouts, every ending reached by a scripted run, replay and tamper detection |
 | `test_goblin_commands.py` | The goblin world through its data-declared commands |
 | `test_review_fixes.py` | The eng and design reviews of 48f0f1f: one persuasion roll per listener per round, a tone per spoken line, walking with command move, addressing, `people_in`, saves, slash commands, wrapping and NO_COLOR, round header, resume recap |
+| `test_reactions.py` | Scenario 2 from play: who hears unaddressed words (never a default shout), gestures that keep secrets and print beside their line, the evidence behind an accusation, the healing wine and the bribe, what NPCs can see, the reaction judge and session review |
 | `test_layers.py` | Package boundaries: `core` imports neither engine, and the engines never import each other |
 
 
@@ -333,7 +351,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `458 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `497 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |
@@ -391,6 +409,7 @@ gm/core/               shared by both engines
   config.py            settings from .env (API key, endpoint, model)
   llm.py               the model client (one call in, one timed reply out); no prompts
   harness.py           a model call with timeout, one retry with the problem, then a safe default
+  judge.py             the reaction judge: reviews one character turn against the briefing it got (D35)
   terminal.py          how both games print: one style per role, wrapping, NO_COLOR, slash commands
   dice.py              seeded dice
   grid.py              walkable tiles, shortest paths, adjacency
@@ -434,15 +453,16 @@ gm/social/             the Blood Moon Inn: commands as data, scores and beliefs,
   screens.py           the scene, /state card, /help, round header and resume recap (no model call)
   storage.py           load a social world, open or create a save, read its events
   grid.py              rooms, sight and distance on the inn map
-  leaks.py             the leak check: did a reply give away a secret
+  leaks.py             the leak check: did a reply (words or gesture) give away a secret
+  review.py            rebuild each NPC prompt from a logged round and judge it (scripts/review_session.py)
   log.py               the readable engine log and transcript lines
-  evals.py             interpreter, facts and judgment evaluation cases
+  evals.py             interpreter, facts, judgment and reactions evaluation cases
 
 cli.py                 terminal game showing model decisions and engine results
 schemas/               exported JSON Schema files (regenerate with scripts/export_schemas.py)
 scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer,
                        consistency checker, reasoning benchmark, planner and inn evals, replay,
-                       live log follower
+                       session review, live log follower
 tests/                 pytest suite
 docs/                  project document (PDF), the briefs and decisions log, recorded sample runs
 presentation/          slides (PPTX) and the script that builds them
