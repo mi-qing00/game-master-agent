@@ -257,14 +257,19 @@ now says naming the subject does not state the fact.
 
 ### Inn tests
 
+Engine tests run on a small world built in code (`tests/rules_world.py`: a guard, a keeper, a cook and
+a wolf in two rooms), not on the shipped story, so rewriting the story cannot break them. Only
+`test_inn_world.py` reads `data/blood_moon.json`.
+
 | Test file | What it proves |
 | --- | --- |
-| `test_social_engine.py` | Every requirement and effect primitive, scores and labels, detectors, accusations, evidence strength, the one-werewolf choice, standoff, persuasion, conversations, guarded facts, queue order, invariants |
-| `test_social_scene1.py` | Scenario 1 from play and the review after it: speech lines to several people and beside a deed, only the addressed persuaded, quoted facts, dialogue printed verbatim, quieter logs, the opening scene, /state and objectives |
-| `test_social_loop.py` | The round loop with a scripted model: waves and budget, schedules and aims, retries and safe defaults, timeouts, every ending reached by a scripted run, replay and tamper detection |
+| `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception and conversations, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, the standoff and every shoot case, world rules, invariants |
+| `test_inn_views.py` | What each prompt includes and leaves out (visible items, kept facts, evidence behind an accusation, no gestures for the narrator) and what each reply check sends back. Not prompt wording |
+| `test_inn_loop.py` | The round loop with a scripted model: waves, queue order and budget, schedules and aims, retries, timeouts and fallbacks, one scripted run per ending, replay and tamper detection |
+| `test_inn_screens.py` | The terminal (slash commands, wrapping, NO_COLOR), the scene, /state and objective, dialogue and gesture lines, resume recap, saves |
+| `test_judge.py` | The reaction judge (feedback only) and the session review that rebuilds each NPC prompt from the log |
+| `test_inn_world.py` | The shipped Blood Moon Inn: it loads, story facts and cards keep their secrets, and each ending is reached by its intended route |
 | `test_goblin_commands.py` | The goblin world through its data-declared commands |
-| `test_review_fixes.py` | The eng and design reviews of 48f0f1f: one persuasion roll per listener per round, a tone per spoken line, walking with command move, addressing, `people_in`, saves, slash commands, wrapping and NO_COLOR, round header, resume recap |
-| `test_reactions.py` | Scenario 2 from play: who hears unaddressed words (never a default shout), gestures that keep secrets and print beside their line, the evidence behind an accusation, the healing wine and the bribe, what NPCs can see, the reaction judge and session review |
 | `test_layers.py` | Package boundaries: `core` imports neither engine, and the engines never import each other |
 
 
@@ -351,7 +356,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `497 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `482 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |
