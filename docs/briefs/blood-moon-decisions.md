@@ -580,3 +580,52 @@ it leak something for no reason? That check is now a tool.
   before the tie-down, which needs a cooperative helper, so the tie failed twice and the night ended on a
   wasted bullet.
 - World version 2: saves from version 1 are refused on resume, as before.
+
+## D37. Failures are reported, never silent (2026-12-16)
+
+Scenario 3 (the user's run in `saves/inn`, 7 rounds, ended on a wasted bullet) had four things go wrong with
+no trace a player or the logs could read. Each had one root: the engine did nothing and called it done.
+- **A walk that cannot get there is refused.** The innkeeper's "move home" did 0 tiles because the girl stood
+  on his start tile, and the log said "ok". A new requirement, `reachable`, is on the move command in the world
+  file: a walk with no free path is refused with `no_path`, like any other refusal (the player sees "Not done";
+  an NPC's reply is sent back). `"moved": 0` now only ever means the walker was already there.
+- **Home is a place.** It is the start tile, or beside it while someone else stands there.
+- **The NPC reply check dry-runs the plan.** The innkeeper, scheduled into the kitchen, tried to talk to the
+  hunter in the hall; the engine refused it after the reply was accepted, and his turn was lost. The check now
+  runs the walk and then the deed on a scratch copy of the state (`engine.dry_run`) and sends a refused plan
+  back once with the engine's own reason: "as things stand you cannot talk: the hunter is not in the kitchen
+  with the innkeeper." The deed is checked from where the walk ends. A second refusal costs the turn, as any
+  second invalid reply does.
+- **Words said with the deed that ends the night are heard.** The hunter fired with "Nothing dodges my silver
+  tonight, beast." and the line was dropped because the night had ended a moment before. Now `last_words`
+  says it to the same audience; with nothing left to persuade or judge, it carries no facts and rolls nothing.
+  A reply whose call was built before the ending is not applied but logged as `after_ending`.
+- **A gunshot is heard in the other room.** The girl was in the kitchen when the shot ended the night and saw
+  only the epilogue. A command may now say what the other rooms hear (`heard_afar`); the shoot command says
+  "A gunshot cracks from the {area}." Everyone elsewhere remembers it and the player gets a notice.
+
+Simulated before choosing:
+1. Boxed in (found by the new test world, not in play): the girl stands where the cook, the keeper, the hearth
+   and the cellar door block every way to the wolf. Before: her move said ok, then "the wolf is not next to
+   the hero". After: "cannot get to the wolf right now: people or furniture are in the way", and the tie-down
+   reports the same.
+2. The innkeeper case above. Before: REFUSED not_same_area, no line, turn lost. After: sent back once with the
+   reason; a model that walks back to the hall or talks to the chef keeps its turn.
+3. A partial walk instead of a refusal (rejected): walking as far as possible looks like progress, but it moves
+   the character to an arbitrary tile the model never chose, and the deed still fails.
+
+The sample run (`docs/sample_run_inn`) was recorded before these checks: rounds 1-4 still replay identically;
+round 5 differs (the chef's refused talk is now sent back) and round 6 differs (the hunter's last words are
+now heard). It is re-recorded with world v3.
+
+## D38. Only the cook keeps a fixed routine (2026-12-16)
+
+The brief gave the innkeeper (round 5 to the stove, round 6 home), the hunter (round 7 to the chef, round 8
+home) and the chef (round 3 stew to the fireplace, round 4 home) fixed routines. They were there to open
+windows, mainly the stairs left unwatched for the woodcutter. A routine fires on its round whatever is going on:
+in scenario 3 it pulled the innkeeper out of a conversation into the kitchen, his next line was refused, and
+his walk home went nowhere. The stairs window is gone with the story rewrite.
+- User's decision: remove the innkeeper's and the hunter's routines; keep the cook's stew round, which fits
+  him as the one who serves food.
+- Where a character should tend to do something (keep the fire fed, check on the stores), it goes on the card
+  as a trait for the model to act on when it fits (step 4), not as a round number.

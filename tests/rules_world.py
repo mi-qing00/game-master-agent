@@ -35,7 +35,7 @@ def _command(name: str, description: str, params: dict[str, str], requires: list
 
 COMMANDS: dict[str, dict] = {
     "move": _command("move", "Walk to a person, a fixture, a room, or home.", {"to": "place"},
-                     [{"op": "not_status", "who": "actor", "name": "detained"}],
+                     [{"op": "not_status", "who": "actor", "name": "detained"}, {"op": "reachable", "to": "$to"}],
                      [{"op": "move", "to": "$to"}], describe="{actor} walks over to {to}"),
     "talk": _command("talk", "Say something to people in the room, or to everyone (a shout).",
                      {"to": "audience", "words": "text"}, [{"op": "same_area", "who": "$to"}], [{"op": "speak"}],
@@ -85,7 +85,8 @@ COMMANDS: dict[str, dict] = {
                             "then": [{"op": "kill", "who": "target"}, {"op": "end_game", "ending": "ghost"}]},
                            {"when": [], "then": [{"op": "wound", "who": "target"},
                                                  {"op": "end_game", "ending": "wrong"}]}]}],
-                      manner="violent", aimed="target", describe="{actor} fires at {target}"),
+                      manner="violent", aimed="target", describe="{actor} fires at {target}",
+                      heard_afar="A gunshot cracks from the {area}."),
     "unlock": _command("unlock", "Unlock a locked fixture.", {"fixture": "fixture"},
                        [{"op": "at_fixture", "fixture": "$fixture"},
                         {"op": "fixture_state", "fixture": "$fixture", "state": "locked"}],

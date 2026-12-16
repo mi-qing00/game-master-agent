@@ -156,6 +156,8 @@ def run(rnd: Round, actor: str, verb: str, params: dict[str, Any], *, facts: lis
                     private=verb == rnd.world.rules.speech_command)
     if verb != "move" or ctx.out.get("moved"):
         perceive(rnd, action, definition)
+    if definition.heard_afar:
+        heard_afar(rnd, action, definition.heard_afar)
     if definition.reply:
         for target in action.targets:
             rnd.request(target, "addressed", describe(rnd, definition, actor, params))
@@ -196,6 +198,19 @@ def perceive(rnd: Round, action: Action, definition: CommandDef) -> None:
                 break
     if action.actor != world.player_id and not action.private:
         rnd.remember(action.actor, "did", text)
+
+
+def heard_afar(rnd: Round, action: Action, template: str) -> None:
+    """A loud happening reaches every other room as a sound: remembered by all, a notice for the player."""
+    world, state = rnd.world, rnd.state
+    text = template.format(area=action.area or "somewhere", actor=rnd.name(action.actor))
+    for name, me in state.characters.items():
+        if not me.alive or area_of(world, state, name) == action.area:
+            continue
+        rnd.remember(name, "heard", text)
+        if name == world.player_id:
+            rnd.notice("world", text)
+    rnd.log("heard_afar", actor=action.actor, area=action.area, text=text)
 
 
 def _event_rules(rnd: Round, action: Action) -> None:

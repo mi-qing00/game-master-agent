@@ -124,6 +124,8 @@ class CommandDef(StrictModel):
     broadcast: bool = Field(default=True, description="Watchful characters in the area see it happen.")
     describe: str = Field(default="", description="How it looks, e.g. '{actor} gives the {item} to {target}'.")
     reply: bool = Field(default=False, description="The aimed-at NPC gets an addressed reply turn (give, detain).")
+    heard_afar: str = Field(default="", description="What everyone in the other rooms hears when it happens, "
+                            "e.g. 'A gunshot cracks from the {area}.' Empty: it is not heard beyond the room.")
 
 
 class EventMatch(StrictModel):

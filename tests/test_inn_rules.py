@@ -865,3 +865,58 @@ def test_status_view_tells_detained_from_held_still():
     state.characters["wolf"].statuses.append(Status(name="held_still", since=1, until=2))
     row = next(r for r in people(make_round(world, state), "guard") if r["id"] == "wolf")
     assert row["status"] == ["held still (tied down: cannot dodge)"]
+
+
+# ====================================================================== failures are reported, never silent (D37)
+
+
+def test_a_walk_with_no_way_through_is_refused_not_logged_as_done():
+    _, state, rnd = rules_round()
+    place(state, "player", (5, 1))  # wall to the west, the wolf to the east
+    place(state, "cook", (5, 2))    # and the cook below
+    before = state.model_dump()
+    outcome = commands.run(rnd, "player", "move", {"to": "keeper"})
+    assert not outcome.ok and outcome.reason == "no_path"
+    assert state.model_dump() == before and rnd.notices[0]["kind"] == "refusal"
+
+
+def test_a_walk_to_where_one_already_is_moves_nothing_and_is_fine():
+    _, state, rnd = rules_round()
+    place(state, "player", BY_GUARD)
+    outcome = commands.run(rnd, "player", "move", {"to": "guard"})
+    assert outcome.ok and outcome.out["moved"] == 0 and state.characters["player"].pos == BY_GUARD
+
+
+def test_home_is_beside_the_start_tile_while_someone_stands_on_it():
+    _, state, rnd = rules_round()
+    assert commands.run(rnd, "player", "move", {"to": "cook"}).ok
+    place(state, "guard", (5, 3))  # her start tile
+    assert commands.run(rnd, "player", "move", {"to": "home"}).ok
+    x, y = state.characters["player"].pos
+    assert abs(x - 5) + abs(y - 3) == 1
+
+
+def test_words_said_with_the_deed_that_ends_the_night_are_still_heard():
+    world, state = fresh_rules()
+    change_score(make_round(world, state, number=1), "guard", "wolf", "test", "test", 0, set_at_least=100)
+    rnd = make_round(world, state, number=2)
+    run_effects(Ctx(rnd=rnd, actor="player"), [{"op": "set_status", "who": "wolf", "name": "held_still", "rounds": 2}])
+    apply_npc_turn(rnd, "guard", NpcReply(command="shoot", params={"target": "wolf"}, words="It's done running."),
+                   "player")
+    assert state.ending == "good"
+    assert rnd.lines[-1]["speaker"] == "guard" and rnd.lines[-1]["words"] == "It's done running."
+    assert any(r["kind"] == "last_words" for r in rnd.records)
+    apply_npc_turn(rnd, "keeper", NpcReply(command="talk", params={"to": ["player"]}, words="Hm."), "player")
+    assert rnd.lines[-1]["speaker"] == "guard"  # a reply built before the ending is not applied...
+    assert any(r["kind"] == "after_ending" and r["npc"] == "keeper" for r in rnd.records)  # ...but logged
+
+
+def test_a_gunshot_is_heard_in_the_other_room():
+    world, state = fresh_rules()
+    change_score(make_round(world, state, number=1), "guard", "keeper", "test", "test", 0, set_at_least=100)
+    place(state, "player", BY_COOK)
+    rnd = make_round(world, state, number=2)
+    commands.run(rnd, "guard", "shoot", {"target": "keeper"})
+    assert any(n["text"] == "A gunshot cracks from the front." for n in rnd.notices)
+    assert any("gunshot" in m.text for m in state.characters["cook"].memory)
+    assert not any("gunshot" in t for t in rnd.perceived.get("wolf", []))  # in the room: sees it, no echo

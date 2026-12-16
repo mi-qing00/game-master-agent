@@ -6,7 +6,7 @@ import json
 from gm.models.social import FactKind, HandleType
 from gm.social.commands import check, menu
 from gm.social.conversations import guarded, spoken_guarded
-from gm.social.engine import judgment_categories
+from gm.social.engine import dry_run, judgment_categories
 from gm.social.grid import area_of
 from gm.social.prompts.views import (
     accusations,
@@ -199,6 +199,10 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
         if reply.move and world.handle_type(reply.move) not in (HandleType.CHARACTER, HandleType.FIXTURE,
                                                                  HandleType.AREA):
             return f"move target {reply.move!r} is not a person, fixture or room"
+        refused = dry_run(rnd, npc, reply)
+        if refused is not None:
+            what = "walk there" if refused.verb == "move" else refused.verb
+            return f"as things stand you cannot {what}: {refused.message}"
         return None
     return check
 

@@ -61,7 +61,11 @@ def path_to(world: SocialWorld, state: SocialState, mover: str, goals: set[Pos])
 def goals_for(world: SocialWorld, state: SocialState, mover: str, place: str) -> set[Pos]:
     """Tiles that count as having reached a place: next to a character or fixture, inside an area."""
     if place == HOME:
-        return {world.characters[mover].pos}
+        # Home is a place, not one tile: the start tile, or beside it while someone else stands there.
+        start = world.characters[mover].pos
+        if start == state.characters[mover].pos or start not in blocked(world, state, mover):
+            return {start}
+        return {n for n in neighbours(start) if world.is_floor(n)}
     if place in world.areas:
         area = world.areas[place]
         return {(x, y) for x in range(area.x[0], area.x[1] + 1) for y in range(area.y[0], area.y[1] + 1)

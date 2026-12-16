@@ -356,7 +356,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `482 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `490 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |

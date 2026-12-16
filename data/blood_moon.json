@@ -60,7 +60,7 @@
       "name": "move",
       "description": "Walk to a person, a fixture, a room, or home (your own usual spot).",
       "params": {"to": "place"},
-      "requires": [{"op": "not_status", "who": "actor", "name": "detained"}],
+      "requires": [{"op": "not_status", "who": "actor", "name": "detained"}, {"op": "reachable", "to": "$to"}],
       "effects": [{"op": "move", "to": "$to"}],
       "describe": "{actor} walks over to {to}"
     },
@@ -180,7 +180,8 @@
       ],
       "manner": "violent",
       "aimed": "target",
-      "describe": "{actor} fires the silver bullet at {target}"
+      "describe": "{actor} fires the silver bullet at {target}",
+      "heard_afar": "A gunshot cracks from the {area}."
     },
     "unlock": {
       "name": "unlock",
@@ -365,10 +366,6 @@
         {"category": "wild_accusation", "detector": "judgment", "change": 15, "note": "they accuse someone with no evidence behind it"}
       ],
       "alarming": [{"command": ["go_upstairs"]}, {"command": ["detain"]}, {"command": ["talk"], "shout": true}],
-      "schedule": [
-        {"turn": 7, "do": {"command": "move", "params": {"to": "chef"}}, "unless": [{"op": "received", "item": "blackberry_wine"}]},
-        {"turn": 8, "do": {"command": "move", "params": {"to": "home"}}}
-      ],
       "aims": [
         {"from_turn": 5, "to_turn": 6, "goal": "Interrogate the girl in red: who is she, and why is she really here?", "prefer_commands": ["move", "talk"],
          "when": [{"op": "attitude", "toward": "player", "is": ["suspicious"]}]}
@@ -401,10 +398,6 @@
         {"category": "protects_inn", "detector": "judgment", "change": -20, "note": "they look after the inn or warn you about a danger to it"},
         {"category": "refuses_to_pay", "detector": "judgment", "change": 10, "note": "they will not pay what they owe"},
         {"category": "threatens_inn_claim", "detector": "judgment", "change": 30, "note": "you hear that they will wreck the inn (use toward the one said to threaten it)"}
-      ],
-      "schedule": [
-        {"turn": 5, "do": {"command": "move", "params": {"to": "stove"}}},
-        {"turn": 6, "do": {"command": "move", "params": {"to": "home"}}}
       ],
       "aims": [
         {"from_turn": 2, "to_turn": 2, "goal": "Ask the girl in red to pay for her lodging.", "prefer_commands": ["talk"]}

@@ -37,4 +37,4 @@ judge now flags that shot as "does not follow" (D35).
 | `state.json` | The final state |
 | `review.md` | The reaction judge's verdict on every NPC turn |
 
-Replay it: `python scripts/replay_inn.py docs/sample_run_inn` (expect `6/6 rounds replay identically`).
+Replay it: `python scripts/replay_inn.py docs/sample_run_inn` (recorded before D37: expect `4/6 rounds replay identically`; rounds 5 and 6 differ by design, see D37).

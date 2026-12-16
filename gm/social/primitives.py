@@ -307,6 +307,20 @@ def _helper(ctx: Ctx, node: Node) -> Failure | None:
     return "no_helper", f"nobody here is willing to help {_name(ctx, ctx.actor)} hold them down."
 
 
+@requirement("reachable", "to")
+def _reachable(ctx: Ctx, node: Node) -> Failure | None:
+    """A walk that cannot get there is refused, not logged as done with no step taken."""
+    world, state = ctx.rnd.world, ctx.rnd.state
+    place = ctx.get(node["to"])
+    goals = goals_for(world, state, ctx.actor, place)
+    if not goals:
+        return "no_place", f"there is no way to stand at {_name(ctx, place)}."
+    if path_to(world, state, ctx.actor, goals) is None:
+        return "no_path", (f"{_name(ctx, ctx.actor)} cannot get to {_name(ctx, place)} right now: "
+                           "people or furniture are in the way.")
+    return None
+
+
 @requirement("any", "any")
 def _any(ctx: Ctx, node: Node) -> Failure | None:
     failures = [first_failure(ctx, [child]) for child in node["any"]]
@@ -320,7 +334,12 @@ def _any(ctx: Ctx, node: Node) -> Failure | None:
 def _move(ctx: Ctx, node: Node) -> None:
     world, state = ctx.rnd.world, ctx.rnd.state
     place = ctx.get(node["to"])
-    path = path_to(world, state, ctx.actor, goals_for(world, state, ctx.actor, place)) or []
+    # With the reachable requirement, "moved": 0 means the walker was already there.
+    path = path_to(world, state, ctx.actor, goals_for(world, state, ctx.actor, place))
+    if path is None:
+        # A world whose move command lacks the reachable requirement: say so rather than report a walk.
+        ctx.rnd.log("no_path", actor=ctx.actor, to=place)
+        path = []
     if path:
         state.characters[ctx.actor].pos = path[-1]
     ctx.out["moved"] = len(path)

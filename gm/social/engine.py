@@ -7,6 +7,7 @@ The loop (gm/social/loop.py) calls these in order and makes the model calls in b
 import re
 from typing import Any
 
+from gm.core.dice import Dice
 from gm.models.social import (
     SOCIAL_SCHEMA_VERSION,
     Belief,
@@ -20,7 +21,7 @@ from gm.models.social import (
 )
 from gm.models.social_protocol import InterpreterReply, NpcReply, SaidFact, SpokenLine
 from gm.social import commands
-from gm.social.conversations import tidy
+from gm.social.conversations import speak, tidy
 from gm.social.grid import area_of
 from gm.social.primitives import Ctx, requirements_hold, run_effects
 from gm.social.round import Action, Round, appraise, judge_claim, pending_claims
@@ -210,10 +211,44 @@ def reply_audience(rnd: Round, npc: str, reply, addressed_by: str | None) -> lis
                             commands.aimed_at(rnd, npc, deed, reply.params))
 
 
+def last_words(rnd: Round, speaker: str, audience: list[str], words: str, manner: Manner) -> None:
+    """Words said with the deed that ended the night ("It's done running." as the shot lands) are still
+    heard. Nothing is left to persuade or judge, so they carry no facts and roll nothing."""
+    rnd.log("last_words", speaker=speaker, words=words)
+    speak(Ctx(rnd=rnd, actor=speaker, params={"to": audience, "words": words}, out={"manner": manner}))
+
+
+def dry_run(rnd: Round, npc: str, reply: NpcReply) -> commands.Outcome | None:
+    """The first refusal the engine would give this reply, found on a scratch copy of the state: the walk
+    first, then the deed checked from where the walk ends. None when both would happen. Model proposes,
+    engine decides; this lets the reply check send a refused plan back instead of losing the turn."""
+    scratch = Round(world=rnd.world, state=rnd.state.model_copy(deep=True), dice=Dice(scripted=[]),
+                    number=rnd.number)
+    move = walk_target(reply)
+    if move:
+        walked = commands.run(scratch, npc, "move", {"to": move})
+        if not walked.ok:
+            return walked
+    command = None if reply.command == "move" else reply.command
+    params = dict(reply.params)
+    speech = rnd.world.rules.speech_command
+    if command is None or (command == speech and not params.get("to")):
+        return None  # words with no named audience: the audience check decides
+    if command == speech:
+        params["words"] = reply.words or ""
+    verdict = commands.check(scratch, npc, command, params)
+    return None if verdict.ok else verdict
+
+
 def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> list[commands.Outcome]:
     """Apply one NPC's validated reply in queue order. Words without a command become talk; words with
     another command are said right after it (D27)."""
     rnd.state.characters[npc].acted_round = rnd.number
+    if rnd.state.ending is not None:
+        # Its call was built before the night ended, so the reply answers a world that no longer is: logged,
+        # not applied.
+        rnd.log("after_ending", npc=npc, reply=reply.model_dump(exclude_defaults=True))
+        return []
     apply_verdicts(rnd, npc, reply.beliefs, reply.judgments)
     outcomes = []
     move = merged_move(rnd, npc, reply.move, reply.command, reply.params)
@@ -234,11 +269,15 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
             rnd.log("no_audience", npc=npc, words=reply.words)
             command = None
     facts = grounded(rnd, npc, reply.facts, reply.words or "") if reply.words else []
+    ended_here = False
     if command and rnd.state.ending is None:
         talking = command == speech
         outcomes.append(commands.run(rnd, npc, command, params, facts=facts if talking else [],
                                      persuade=reply.persuade and talking, manner=reply.manner))
-    if reply.words and command not in (None, speech) and rnd.state.ending is None and audience:
+        ended_here = rnd.state.ending is not None
+    if reply.words and command not in (None, speech) and ended_here and audience:
+        last_words(rnd, npc, audience, reply.words, reply.manner)
+    elif reply.words and command not in (None, speech) and rnd.state.ending is None and audience:
         # D27: an NPC may act and speak in one reply (detain someone and answer the girl); both happen. Only
         # talk reads facts and persuasion, so nothing counts twice.
         outcomes.append(commands.run(rnd, npc, speech, {"to": audience, "words": reply.words},

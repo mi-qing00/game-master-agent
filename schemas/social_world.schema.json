@@ -378,6 +378,12 @@
           "title": "Effects",
           "type": "array"
         },
+        "heard_afar": {
+          "default": "",
+          "description": "What everyone in the other rooms hears when it happens, e.g. 'A gunshot cracks from the {area}.' Empty: it is not heard beyond the room.",
+          "title": "Heard Afar",
+          "type": "string"
+        },
         "manner": {
           "anyOf": [
             {

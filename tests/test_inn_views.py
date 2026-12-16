@@ -180,3 +180,31 @@ def test_gesture_that_gives_away_a_kept_fact_is_sent_back():
     check = check_npc(rnd, "keeper", "player")
     assert "gesture gives away" in check(NpcReply(words="Rooms cost coin.", gesture="glances at his bloody hand"))
     assert check(NpcReply(words="Rooms cost coin.", gesture="wipes the mug")) is None
+
+
+# ====================================================================== the reply check dry-runs the plan (D37)
+
+
+def test_reply_whose_command_the_engine_would_refuse_is_sent_back():
+    _, state, rnd = rules_round()
+    place(state, "keeper", (2, 3))  # in the back room
+    problem = check_npc(rnd, "keeper")(NpcReply(command="talk", params={"to": ["guard"]}, words="Hm."))
+    assert problem and problem.startswith("as things stand you cannot talk")
+
+
+def test_reply_whose_walk_is_blocked_is_sent_back():
+    _, state, rnd = rules_round()
+    place(state, "wolf", (5, 1))
+    place(state, "cook", (5, 2))
+    place(state, "player", (6, 1))
+    problem = check_npc(rnd, "wolf", "player")(NpcReply(move="keeper", words="Excuse me."))
+    assert problem and "cannot walk there" in problem
+
+
+def test_a_deed_is_checked_from_where_the_walk_ends():
+    _, state, rnd = rules_round()
+    check = check_npc(rnd, "guard", "player")
+    give = {"item": "rifle", "target": "wolf"}
+    assert "cannot give" in check(NpcReply(command="give", params=give))  # not next to him
+    assert check(NpcReply(move="wolf", command="give", params=give)) is None  # next to him after the walk
+    assert state.characters["guard"].pos == (9, 1)  # the dry run walked a copy
