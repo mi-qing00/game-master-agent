@@ -1,0 +1,72 @@
+"""Readable lines for the live log and the transcript of a social world (brief C6)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from gm.models.social import SocialEvent, SocialWorld
+
+TRANSCRIPT = "transcript.md"
+
+
+def format_engine_record(r: dict[str, Any]) -> str:
+    """One line per engine record; empty for records that are only data."""
+    kind = r["kind"]
+    if kind == "interpreter":
+        return (f"interpreter: {r['reading']} move={r.get('move')} command={r.get('command')} {json.dumps(r.get('params'))} "
+                f"facts={r.get('facts')} persuade={r.get('persuade')} manner={r.get('manner')}")
+    if kind == "verdict":
+        head = "ok" if r["ok"] else f"REFUSED ({r.get('reason')})"
+        return f"{r['actor']} {r['command']} {json.dumps(r['params'], ensure_ascii=False)[:120]}: {head} {r['message']}"
+    if kind == "perceived":
+        return f"  perceived by {', '.join(r['by'])}"
+    if kind == "appraisal":
+        crossed = f"  ** {r['crossed']} **" if r.get("crossed") else ""
+        return (f"  appraisal {r['npc']} -> {r['toward']}: {r['category']} ({r['detector']}) {r['change']:+d} "
+                f"= {r['label']}{crossed}")
+    if kind == "belief":
+        extra = r.get("strength") or r.get("reason")
+        return f"  belief {r['who']}: {r['stance']} {r['fact']} ({extra}, from {r.get('source', '-')})"
+    if kind == "claim":
+        return f"  claim {r['claim']}: {r['speaker']} -> {r['listener']}: {r['fact']}"
+    if kind == "persuasion":
+        return (f"  persuasion {r['speaker']} -> {r['listener']}: d20 {r['roll']} {r['bonus']:+d} vs {r['dc']} "
+                f"({r['attitude']}): {'success' if r['success'] else 'fail'}")
+    if kind in ("contradiction", "clue", "rule", "standoff", "ending", "one_werewolf", "one_werewolf_choice",
+                "schedule", "conversation", "queue", "queue_done", "attempt", "invariant_failed", "dropped",
+                "facts_dropped", "status_ended", "gesture"):
+        body = {k: v for k, v in r.items() if k not in ("kind", "round")}
+        return f"{kind}: {json.dumps(body, ensure_ascii=False)[:200]}"
+    if kind == "effect":
+        body = {k: v for k, v in r.items() if k not in ("kind", "round")}
+        return f"  effect {json.dumps(body, ensure_ascii=False)[:160]}"
+    return ""
+
+
+def append_social_transcript(files: Any, world: SocialWorld, event: SocialEvent) -> None:
+    """The transcript shows the round in full: every call's prompt summary and raw reply, every record."""
+    path = Path(files.folder) / TRANSCRIPT
+    lines = [f"\n## Round {event.round} - \"{event.player_input}\"",
+             f"time passed: {event.time_passed}; total {event.timings.get('total_ms')} ms\n"]
+    lines.append("### Model calls")
+    for call in event.calls:
+        lines.append(f"- **{call['role']} / {call['actor']}** ({call['why']}, {call['prompt_version']}): "
+                     f"{call['outcome']}, {call['attempts']} attempt(s), {call['latency_ms']} ms, "
+                     f"tokens {call.get('prompt_tokens')}/{call.get('completion_tokens')}")
+        for raw in call.get("raw", []):
+            lines.append("  ```\n  " + raw.strip().replace("\n", "\n  ")[:1500] + "\n  ```")
+        if call.get("error"):
+            lines.append(f"  error: {call['error']}")
+    lines.append("\n### Engine")
+    for record in event.records:
+        text = format_engine_record(record)
+        if text:
+            lines.append(f"    {text}")
+    if event.invariants:
+        lines.append("\n**Invariants failed:** " + "; ".join(event.invariants))
+    lines.append("\n### Notices")
+    lines += [f"- {n['text']}" for n in event.notices] or ["- (none)"]
+    lines.append(f"\n### Narration ({event.narration_source})\n\n{event.narration}\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")

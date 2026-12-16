@@ -1,0 +1,1075 @@
+{
+  "$defs": {
+    "Aim": {
+      "additionalProperties": false,
+      "properties": {
+        "from_turn": {
+          "minimum": 1,
+          "title": "From Turn",
+          "type": "integer"
+        },
+        "goal": {
+          "title": "Goal",
+          "type": "string"
+        },
+        "prefer_commands": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Prefer Commands",
+          "type": "array"
+        },
+        "to_turn": {
+          "minimum": 1,
+          "title": "To Turn",
+          "type": "integer"
+        },
+        "when": {
+          "description": "Requirements that must all hold.",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "When",
+          "type": "array"
+        }
+      },
+      "required": [
+        "from_turn",
+        "to_turn",
+        "goal"
+      ],
+      "title": "Aim",
+      "type": "object"
+    },
+    "Appraisal": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "change": {
+          "title": "Change",
+          "type": "integer"
+        },
+        "detector": {
+          "$ref": "#/$defs/Detector"
+        },
+        "manners": {
+          "description": "manner detector only.",
+          "items": {
+            "$ref": "#/$defs/Manner"
+          },
+          "title": "Manners",
+          "type": "array"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventMatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "event detector only."
+        },
+        "note": {
+          "default": "",
+          "description": "What the category means, for the NPC's judgment call.",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "detector",
+        "change"
+      ],
+      "title": "Appraisal",
+      "type": "object"
+    },
+    "Area": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "description": "Inclusive columns.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "X",
+          "type": "array"
+        },
+        "y": {
+          "description": "Inclusive rows.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Y",
+          "type": "array"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Area",
+      "type": "object"
+    },
+    "Card": {
+      "additionalProperties": false,
+      "description": "Everything the character's own NPC call is given about itself. Static, so it caches.",
+      "properties": {
+        "appearance": {
+          "description": "What anyone sees. The narrator may use it.",
+          "title": "Appearance",
+          "type": "string"
+        },
+        "backstory": {
+          "title": "Backstory",
+          "type": "string"
+        },
+        "behaviour": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Attitude label -> how it acts.",
+          "title": "Behaviour",
+          "type": "object"
+        },
+        "goal": {
+          "title": "Goal",
+          "type": "string"
+        },
+        "secret": {
+          "default": "",
+          "title": "Secret",
+          "type": "string"
+        },
+        "speech": {
+          "default": "",
+          "title": "Speech",
+          "type": "string"
+        },
+        "temperament": {
+          "title": "Temperament",
+          "type": "string"
+        }
+      },
+      "required": [
+        "appearance",
+        "backstory",
+        "goal",
+        "temperament"
+      ],
+      "title": "Card",
+      "type": "object"
+    },
+    "CharacterDef": {
+      "additionalProperties": false,
+      "properties": {
+        "aims": {
+          "items": {
+            "$ref": "#/$defs/Aim"
+          },
+          "title": "Aims",
+          "type": "array"
+        },
+        "alarming": {
+          "description": "Perceived actions that grant a reaction.",
+          "items": {
+            "$ref": "#/$defs/EventMatch"
+          },
+          "title": "Alarming",
+          "type": "array"
+        },
+        "appraisal": {
+          "items": {
+            "$ref": "#/$defs/Appraisal"
+          },
+          "title": "Appraisal",
+          "type": "array"
+        },
+        "card": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Card"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "charisma": {
+          "default": 0,
+          "title": "Charisma",
+          "type": "integer"
+        },
+        "commands": {
+          "description": "Command ids on this character's menu.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "guarded": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Fact -> attitude labels toward the listener that let this character share it. A persuaded character shares it anyway.",
+          "title": "Guarded",
+          "type": "object"
+        },
+        "inspect": {
+          "default": "",
+          "title": "Inspect",
+          "type": "string"
+        },
+        "inspect_reveals": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Inspect Reveals",
+          "type": "array"
+        },
+        "knows": {
+          "description": "Facts held first-hand at the start.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Knows",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "player": {
+          "default": false,
+          "title": "Player",
+          "type": "boolean"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "schedule": {
+          "items": {
+            "$ref": "#/$defs/ScheduleStep"
+          },
+          "title": "Schedule",
+          "type": "array"
+        },
+        "standoff_notice": {
+          "default": "{actor} raises a weapon at {target}.",
+          "title": "Standoff Notice",
+          "type": "string"
+        },
+        "standoff_on_hostile": {
+          "default": false,
+          "description": "Raises a weapon at anyone it turns hostile to.",
+          "title": "Standoff On Hostile",
+          "type": "boolean"
+        },
+        "start_scores": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Suspicion toward each character; '*' for everyone else.",
+          "title": "Start Scores",
+          "type": "object"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "watchful": {
+          "default": false,
+          "title": "Watchful",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "pos",
+        "commands"
+      ],
+      "title": "CharacterDef",
+      "type": "object"
+    },
+    "CommandDef": {
+      "additionalProperties": false,
+      "description": "One command any character may have on its menu. `name` is the verb shown to models; two\ncommands may share a name (the hunter's and the rope's `detain`) but never sit on one menu.",
+      "properties": {
+        "aimed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Parameter naming who the action is aimed at.",
+          "title": "Aimed"
+        },
+        "broadcast": {
+          "default": true,
+          "description": "Watchful characters in the area see it happen.",
+          "title": "Broadcast",
+          "type": "boolean"
+        },
+        "describe": {
+          "default": "",
+          "description": "How it looks, e.g. '{actor} gives the {item} to {target}'.",
+          "title": "Describe",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "effects": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Effects",
+          "type": "array"
+        },
+        "manner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Manner"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Manner this command always carries (detain: violent)."
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HandleType"
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "reply": {
+          "default": false,
+          "description": "The aimed-at NPC gets an addressed reply turn (give, detain).",
+          "title": "Reply",
+          "type": "boolean"
+        },
+        "requires": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Requires",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "description"
+      ],
+      "title": "CommandDef",
+      "type": "object"
+    },
+    "Detector": {
+      "enum": [
+        "event",
+        "contradiction",
+        "clue",
+        "manner",
+        "judgment"
+      ],
+      "title": "Detector",
+      "type": "string"
+    },
+    "EndingDef": {
+      "additionalProperties": false,
+      "properties": {
+        "epilogue": {
+          "title": "Epilogue",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/EndingType"
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "epilogue"
+      ],
+      "title": "EndingDef",
+      "type": "object"
+    },
+    "EndingType": {
+      "enum": [
+        "good",
+        "bad"
+      ],
+      "title": "EndingType",
+      "type": "string"
+    },
+    "EventMatch": {
+      "additionalProperties": false,
+      "description": "Which perceived command an `event` detector or rule reacts to. Unset fields match anything.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "command": {
+          "description": "Command names (verbs).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "fact": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "talk only: this fact was shared.",
+          "title": "Fact"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item"
+        },
+        "item_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Tag"
+        },
+        "shout": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "talk only: said to everyone.",
+          "title": "Shout"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A character id, 'self' (the witness) or 'any'.",
+          "title": "Target"
+        },
+        "target_not_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Not Tag"
+        },
+        "target_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Tag"
+        }
+      },
+      "title": "EventMatch",
+      "type": "object"
+    },
+    "FactDef": {
+      "additionalProperties": false,
+      "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For accusations: the accused character.",
+          "title": "About"
+        },
+        "exposed_by": {
+          "description": "Lies: exposed when the witness believes ALL of these (D4).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Exposed By",
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/FactKind"
+        },
+        "supported_by": {
+          "description": "Accusations: facts that back them.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Supported By",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "title": "FactDef",
+      "type": "object"
+    },
+    "FactKind": {
+      "enum": [
+        "fact",
+        "lie",
+        "accusation"
+      ],
+      "title": "FactKind",
+      "type": "string"
+    },
+    "FixtureDef": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "inspect": {
+          "default": "",
+          "title": "Inspect",
+          "type": "string"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "reveals": {
+          "description": "Facts revealed to whoever inspects it.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Reveals",
+          "type": "array"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        }
+      },
+      "required": [
+        "pos",
+        "description"
+      ],
+      "title": "FixtureDef",
+      "type": "object"
+    },
+    "HandleType": {
+      "description": "What a command parameter accepts. A wrong type is refused with `wrong_target_type`.",
+      "enum": [
+        "character",
+        "item",
+        "fixture",
+        "fact",
+        "direction",
+        "area",
+        "place",
+        "inspectable",
+        "audience",
+        "text"
+      ],
+      "title": "HandleType",
+      "type": "string"
+    },
+    "ItemDef": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "holder": {
+          "description": "The character holding it at the start (items are always held).",
+          "title": "Holder",
+          "type": "string"
+        },
+        "inspect": {
+          "default": "",
+          "title": "Inspect",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "use_hint": {
+          "default": "",
+          "title": "Use Hint",
+          "type": "string"
+        },
+        "visible": {
+          "default": true,
+          "title": "Visible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "description",
+        "holder"
+      ],
+      "title": "ItemDef",
+      "type": "object"
+    },
+    "Manner": {
+      "description": "Objective tone of an action, tagged by the interpreter (player) or the NPC itself.",
+      "enum": [
+        "calm",
+        "friendly",
+        "evasive",
+        "threatening",
+        "violent"
+      ],
+      "title": "Manner",
+      "type": "string"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "description": "`on: event` reacts to a command (match); `on: belief` fires when a character comes to believe\nall of `believes`; `on: round_end` is checked after every round. `requires` must also hold.",
+      "properties": {
+        "believes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Believes",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventMatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "on": {
+          "enum": [
+            "event",
+            "belief",
+            "round_end"
+          ],
+          "title": "On",
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Requires",
+          "type": "array"
+        },
+        "then": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Then",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "on"
+      ],
+      "title": "Rule",
+      "type": "object"
+    },
+    "ScheduleStep": {
+      "additionalProperties": false,
+      "properties": {
+        "do": {
+          "additionalProperties": true,
+          "description": "A command call: {\"command\": <id>, \"params\": {...}}.",
+          "title": "Do",
+          "type": "object"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "unless": {
+          "description": "Requirements; any true skips the step.",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Unless",
+          "type": "array"
+        }
+      },
+      "required": [
+        "turn",
+        "do"
+      ],
+      "title": "ScheduleStep",
+      "type": "object"
+    },
+    "SocialRules": {
+      "additionalProperties": false,
+      "description": "Every number of the social layer, so no number lives in code (principle 2).",
+      "properties": {
+        "accusation_hearsay": {
+          "default": 30,
+          "title": "Accusation Hearsay",
+          "type": "integer"
+        },
+        "attitude_bands": {
+          "description": "(label, lowest score) from the lowest band up, e.g. [[cooperative, 0], [trustful, 20]...].",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Attitude Bands",
+          "type": "array"
+        },
+        "conversation_idle_rounds": {
+          "default": 1,
+          "title": "Conversation Idle Rounds",
+          "type": "integer"
+        },
+        "hostile_score": {
+          "default": 100,
+          "title": "Hostile Score",
+          "type": "integer"
+        },
+        "max_turns": {
+          "minimum": 1,
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "npc_calls_per_round": {
+          "default": 4,
+          "title": "Npc Calls Per Round",
+          "type": "integer"
+        },
+        "npc_order": {
+          "description": "Tie order for NPC turns.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Npc Order",
+          "type": "array"
+        },
+        "persuasion_dc": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Attitude label toward the speaker -> difficulty.",
+          "title": "Persuasion Dc",
+          "type": "object"
+        },
+        "persuasion_die": {
+          "default": 20,
+          "title": "Persuasion Die",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attitude_bands",
+        "persuasion_dc",
+        "max_turns"
+      ],
+      "title": "SocialRules",
+      "type": "object"
+    },
+    "Terrain": {
+      "enum": [
+        "wall",
+        "floor"
+      ],
+      "title": "Terrain",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "areas": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Area"
+      },
+      "title": "Areas",
+      "type": "object"
+    },
+    "characters": {
+      "additionalProperties": {
+        "$ref": "#/$defs/CharacterDef"
+      },
+      "title": "Characters",
+      "type": "object"
+    },
+    "clock": {
+      "description": "Blood moon progress text per turn (optional).",
+      "items": {
+        "type": "string"
+      },
+      "title": "Clock",
+      "type": "array"
+    },
+    "commands": {
+      "additionalProperties": {
+        "$ref": "#/$defs/CommandDef"
+      },
+      "title": "Commands",
+      "type": "object"
+    },
+    "endings": {
+      "additionalProperties": {
+        "$ref": "#/$defs/EndingDef"
+      },
+      "title": "Endings",
+      "type": "object"
+    },
+    "facts": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FactDef"
+      },
+      "title": "Facts",
+      "type": "object"
+    },
+    "fixtures": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FixtureDef"
+      },
+      "title": "Fixtures",
+      "type": "object"
+    },
+    "format": {
+      "const": "social",
+      "title": "Format",
+      "type": "string"
+    },
+    "goal": {
+      "title": "Goal",
+      "type": "string"
+    },
+    "intro": {
+      "title": "Intro",
+      "type": "string"
+    },
+    "items": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ItemDef"
+      },
+      "title": "Items",
+      "type": "object"
+    },
+    "legend": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Terrain"
+      },
+      "title": "Legend",
+      "type": "object"
+    },
+    "lore": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Lore",
+      "type": "array"
+    },
+    "map": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Map",
+      "type": "array"
+    },
+    "rules": {
+      "$ref": "#/$defs/SocialRules"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "world_id": {
+      "title": "World Id",
+      "type": "string"
+    },
+    "world_rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "title": "World Rules",
+      "type": "array"
+    },
+    "world_version": {
+      "title": "World Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "world_id",
+    "world_version",
+    "title",
+    "intro",
+    "goal",
+    "map",
+    "legend",
+    "areas",
+    "rules",
+    "commands",
+    "characters",
+    "items",
+    "fixtures",
+    "facts",
+    "endings"
+  ],
+  "title": "SocialWorld",
+  "type": "object"
+}

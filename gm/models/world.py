@@ -158,6 +158,23 @@ class PlayerStart(StrictModel):
         default_factory=list, description="Entities the player knows of from the start (the intro names them).")
 
 
+class LegacyCommand(StrictModel):
+    """A goblin-world command declared in data (D1). Its single effect hands the call to a v5 tool, so the
+    command list comes from the world file while the goblin rules play exactly as before."""
+
+    name: str
+    description: str
+    params: dict[str, str] = Field(default_factory=dict, description="Parameter name -> what it accepts.")
+    effects: list[dict[str, str]] = Field(min_length=1, max_length=1)
+
+    @model_validator(mode="after")
+    def _one_tool(self) -> "LegacyCommand":
+        effect = self.effects[0]
+        if effect.get("op") != "v5_tool" or not effect.get("tool"):
+            raise ValueError(f"command {self.name}: the goblin world supports only a v5_tool effect")
+        return self
+
+
 class World(StrictModel):
     schema_version: int
     world_id: str
@@ -176,6 +193,8 @@ class World(StrictModel):
     )
     intro: str = Field(default="", description="Hand-written opening narration, shown once when a game starts.")
     goal: str = Field(default="", description="What the player is trying to do, shown at the start and on resume.")
+    commands: dict[str, LegacyCommand] = Field(
+        default_factory=dict, description="Commands as data. Empty: the v5 tool registry is used directly.")
 
     # Cross-field checks. Each error names the exact field that is wrong.
     @model_validator(mode="after")

@@ -68,9 +68,14 @@ def run_tool(
     if state.mode == Mode.ENDED:
         return state, Result.fail(ReasonCode.GAME_OVER, "the adventure is over.")
 
-    tool = TOOLS.get(proposal.action)
+    tool_name = proposal.action
+    if world.commands:
+        # Commands come from the world file (D1); each names the v5 tool that carries it out.
+        command = world.commands.get(proposal.action)
+        tool_name = command.effects[0]["tool"] if command is not None else ""
+    tool = TOOLS.get(tool_name)
     if tool is None:
-        known = ", ".join(TOOLS)
+        known = ", ".join(world.commands or TOOLS)
         return state, Result.fail(ReasonCode.UNKNOWN_ACTION, f"there is no action '{proposal.action}'. Known: {known}.")
 
     args, problem = tool.validate(proposal.argument)

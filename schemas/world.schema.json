@@ -148,6 +148,47 @@
       "title": "ItemDef",
       "type": "object"
     },
+    "LegacyCommand": {
+      "additionalProperties": false,
+      "description": "A goblin-world command declared in data (D1). Its single effect hands the call to a v5 tool, so the\ncommand list comes from the world file while the goblin rules play exactly as before.",
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "effects": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Effects",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Parameter name -> what it accepts.",
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "effects"
+      ],
+      "title": "LegacyCommand",
+      "type": "object"
+    },
     "MonsterDef": {
       "additionalProperties": false,
       "properties": {
@@ -616,6 +657,14 @@
   },
   "additionalProperties": false,
   "properties": {
+    "commands": {
+      "additionalProperties": {
+        "$ref": "#/$defs/LegacyCommand"
+      },
+      "description": "Commands as data. Empty: the v5 tool registry is used directly.",
+      "title": "Commands",
+      "type": "object"
+    },
     "entities": {
       "additionalProperties": {
         "discriminator": {

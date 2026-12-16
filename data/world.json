@@ -385,5 +385,65 @@
       "text": "The cave is damp and dim; water drips somewhere in the dark.",
       "when": {}
     }
-  ]
+  ],
+  "commands": {
+    "move": {
+      "name": "move",
+      "description": "Walk towards a known entity or a zone, or in a direction.",
+      "params": {
+        "to": "entity or zone",
+        "direction": "direction",
+        "steps": "number"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "move"
+        }
+      ]
+    },
+    "attack": {
+      "name": "attack",
+      "description": "Attack someone on a neighbouring tile.",
+      "params": {
+        "target": "creature"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "attack"
+        }
+      ]
+    },
+    "use_item": {
+      "name": "use_item",
+      "description": "Use a carried item on someone next to you, or on yourself.",
+      "params": {
+        "item": "item",
+        "target": "entity"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "use_item"
+        }
+      ]
+    },
+    "interact": {
+      "name": "interact",
+      "description": "Open a gate, or talk to a person, on a neighbouring tile.",
+      "params": {
+        "target": "entity",
+        "say": "text",
+        "dialogue": "dialogue act",
+        "about": "text"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "interact"
+        }
+      ]
+    }
+  }
 }

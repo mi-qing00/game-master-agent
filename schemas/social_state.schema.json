@@ -1,0 +1,536 @@
+{
+  "$defs": {
+    "Belief": {
+      "additionalProperties": false,
+      "properties": {
+        "since": {
+          "default": 0,
+          "title": "Since",
+          "type": "integer"
+        },
+        "source": {
+          "description": "self, seen, inspect, rule, or the character who said it.",
+          "title": "Source",
+          "type": "string"
+        },
+        "speakers": {
+          "description": "Everyone who told it (hearsay support).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Speakers",
+          "type": "array"
+        },
+        "stance": {
+          "enum": [
+            "believed",
+            "doubted"
+          ],
+          "title": "Stance",
+          "type": "string"
+        },
+        "strong": {
+          "description": "First-hand (self, seen, inspect, rule with a first-hand premise).",
+          "title": "Strong",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stance",
+        "source",
+        "strong"
+      ],
+      "title": "Belief",
+      "type": "object"
+    },
+    "CharacterState": {
+      "additionalProperties": false,
+      "properties": {
+        "acted_round": {
+          "default": 0,
+          "title": "Acted Round",
+          "type": "integer"
+        },
+        "alive": {
+          "default": true,
+          "title": "Alive",
+          "type": "boolean"
+        },
+        "beliefs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Belief"
+          },
+          "title": "Beliefs",
+          "type": "object"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "memory": {
+          "items": {
+            "$ref": "#/$defs/Memory"
+          },
+          "title": "Memory",
+          "type": "array"
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "received": {
+          "description": "Items ever received from someone.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Received",
+          "type": "array"
+        },
+        "scores": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Scores",
+          "type": "object"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/Status"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "wounded": {
+          "default": false,
+          "title": "Wounded",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pos"
+      ],
+      "title": "CharacterState",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "description": "A fact told to a listener, waiting for (or past) its believe/doubt verdict.",
+      "properties": {
+        "exposed": {
+          "default": false,
+          "title": "Exposed",
+          "type": "boolean"
+        },
+        "fact": {
+          "title": "Fact",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "persuaded": {
+          "default": false,
+          "title": "Persuaded",
+          "type": "boolean"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "speaker": {
+          "title": "Speaker",
+          "type": "string"
+        },
+        "stance": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "believed",
+            "doubted"
+          ],
+          "title": "Stance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "fact",
+        "speaker",
+        "round"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Conversation": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "title": "Area",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "last_spoken": {
+          "title": "Last Spoken",
+          "type": "integer"
+        },
+        "participants": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Participants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "area",
+        "participants",
+        "last_spoken"
+      ],
+      "title": "Conversation",
+      "type": "object"
+    },
+    "JournalLine": {
+      "additionalProperties": false,
+      "properties": {
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "round",
+        "text"
+      ],
+      "title": "JournalLine",
+      "type": "object"
+    },
+    "Memory": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "saw",
+            "heard",
+            "said",
+            "did"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "round",
+        "kind",
+        "text"
+      ],
+      "title": "Memory",
+      "type": "object"
+    },
+    "QueuedTurn": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "npc": {
+          "title": "Npc",
+          "type": "string"
+        },
+        "since": {
+          "default": 0,
+          "title": "Since",
+          "type": "integer"
+        },
+        "why": {
+          "enum": [
+            "addressed",
+            "reaction",
+            "schedule",
+            "aim"
+          ],
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "npc",
+        "why"
+      ],
+      "title": "QueuedTurn",
+      "type": "object"
+    },
+    "ScoreChange": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "title": "After",
+          "type": "integer"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The fact or claim the change rests on (for undo).",
+          "title": "Cause"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "integer"
+        },
+        "detector": {
+          "title": "Detector",
+          "type": "string"
+        },
+        "npc": {
+          "title": "Npc",
+          "type": "string"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "toward": {
+          "title": "Toward",
+          "type": "string"
+        },
+        "undone": {
+          "default": false,
+          "title": "Undone",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "round",
+        "npc",
+        "toward",
+        "category",
+        "detector",
+        "delta",
+        "after"
+      ],
+      "title": "ScoreChange",
+      "type": "object"
+    },
+    "Status": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "since": {
+          "description": "Round it was set.",
+          "title": "Since",
+          "type": "integer"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Last round it lasts; None: until removed.",
+          "title": "Until"
+        }
+      },
+      "required": [
+        "name",
+        "since"
+      ],
+      "title": "Status",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "carried": {
+      "description": "NPC turns deferred to the next round.",
+      "items": {
+        "$ref": "#/$defs/QueuedTurn"
+      },
+      "title": "Carried",
+      "type": "array"
+    },
+    "characters": {
+      "additionalProperties": {
+        "$ref": "#/$defs/CharacterState"
+      },
+      "title": "Characters",
+      "type": "object"
+    },
+    "conversations": {
+      "items": {
+        "$ref": "#/$defs/Conversation"
+      },
+      "title": "Conversations",
+      "type": "array"
+    },
+    "ending": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ending"
+    },
+    "fixtures": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "description": "Fixture -> its state.",
+      "title": "Fixtures",
+      "type": "object"
+    },
+    "format": {
+      "const": "social",
+      "default": "social",
+      "title": "Format",
+      "type": "string"
+    },
+    "holders": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Item -> character holding it.",
+      "title": "Holders",
+      "type": "object"
+    },
+    "journal": {
+      "items": {
+        "$ref": "#/$defs/JournalLine"
+      },
+      "title": "Journal",
+      "type": "array"
+    },
+    "next_id": {
+      "default": 1,
+      "description": "Counter for claim and conversation ids.",
+      "title": "Next Id",
+      "type": "integer"
+    },
+    "recent": {
+      "description": "Last player messages and readings.",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Recent",
+      "type": "array"
+    },
+    "round": {
+      "default": 0,
+      "description": "Player messages so far (one message = one round).",
+      "minimum": 0,
+      "title": "Round",
+      "type": "integer"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "score_log": {
+      "items": {
+        "$ref": "#/$defs/ScoreChange"
+      },
+      "title": "Score Log",
+      "type": "array"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "shots": {
+      "default": 0,
+      "description": "Silver bullets fired (invariant: at most one).",
+      "title": "Shots",
+      "type": "integer"
+    },
+    "world_id": {
+      "title": "World Id",
+      "type": "string"
+    },
+    "world_version": {
+      "title": "World Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "world_id",
+    "world_version",
+    "session_id",
+    "characters",
+    "holders"
+  ],
+  "title": "SocialState",
+  "type": "object"
+}

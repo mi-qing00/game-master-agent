@@ -29,6 +29,7 @@ from gm.perception import refresh_knowledge
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_WORLD = PROJECT_ROOT / "data" / "world.json"
+WORLDS = {"goblin": DEFAULT_WORLD, "blood_moon": PROJECT_ROOT / "data" / "blood_moon.json"}
 DEFAULT_SAVES = PROJECT_ROOT / "saves"
 
 
@@ -178,3 +179,41 @@ class SessionFiles:
             return 0
         with open(self.events_path, encoding="utf-8") as f:
             return sum(1 for line in f if line.strip())
+
+
+# ====================================================================== social worlds (D2)
+
+
+def load_social_world(path: Path):
+    """A world file with "format": "social" (the Blood Moon Inn)."""
+    from gm.models.social import SocialWorld
+
+    return SocialWorld.model_validate(_read_json(path))
+
+
+def is_social(path: Path) -> bool:
+    return _read_json(path).get("format") == "social"
+
+
+def open_social(files: "SessionFiles", world):
+    """Returns (state, resumed) for a social world, creating and saving a new game if none exists."""
+    from gm.models.social import SocialState
+    from gm.social_engine import new_social_state
+
+    if files.state_path.exists():
+        state = SocialState.model_validate(_read_json(files.state_path))
+        if (state.world_id, state.world_version) != (world.world_id, world.world_version):
+            raise WorldMismatchError(f"{files.state_path} was saved for {state.world_id} v{state.world_version}")
+        return state, True
+    state = new_social_state(world, files.session_id)
+    save_state(state, files.state_path)
+    return state, False
+
+
+def read_social_events(path: Path):
+    from gm.models.social import SocialEvent
+
+    if not path.exists():
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [SocialEvent.model_validate_json(line) for line in f if line.strip()]

@@ -3,6 +3,7 @@
     python cli.py              # resume session "demo", or start it if it does not exist
     python cli.py --new        # delete session "demo" and start over
     python cli.py --quiet      # hide the live system log (notices and story only)
+    python cli.py --world blood_moon --session inn   # the Blood Moon Inn (social deduction world)
 
 Inside the game: type what you want to do in plain words.
     /state   show the current scene again      /quit   leave (progress is already saved)
@@ -59,9 +60,13 @@ def main() -> None:
     parser.add_argument("--session", default="demo")
     parser.add_argument("--new", action="store_true", help="delete this session and start over")
     parser.add_argument("--quiet", action="store_true", help="hide the live system log (notices and story only)")
+    parser.add_argument("--world", default="goblin", choices=["goblin", "blood_moon"])
     args = parser.parse_args()
 
     settings = Settings.from_env()
+    if args.world != "goblin":
+        play_social(args, settings)
+        return
     world = load_world()
     files = SessionFiles(args.session)
     if args.new and files.folder.exists():
@@ -118,6 +123,63 @@ def main() -> None:
             print(ending.narration)
             break
     print(paint(f"\nProgress saved. Transcript: {transcript_path(files)}", DIM))
+
+
+def social_printer(record: dict) -> None:
+    source = record["source"]
+    if source in (NOTICE, "save"):
+        return
+    code = LIVE_COLORS.get(source, DIM)
+    if source == ENGINE and "REFUSED" in record["text"]:
+        code = RED
+    for line in format_record(record).split("\n"):
+        print(paint("  " + line, code), flush=True)
+
+
+def play_social(args: argparse.Namespace, settings: Settings) -> None:
+    """The Blood Moon Inn: one message is one round; NPCs act on their own."""
+    from gm.loop import SocialLoop
+    from gm.social_prompts import attitude_words
+    from gm.storage import WORLDS, load_social_world, open_social
+
+    world = load_social_world(WORLDS[args.world])
+    files = SessionFiles(args.session)
+    if args.new and files.folder.exists():
+        shutil.rmtree(files.folder)
+    state, resumed = open_social(files, world)
+    loop = SocialLoop(world, state, ZhipuClient(settings), files=files,
+                      listeners=[] if args.quiet else [social_printer])
+    print(paint(f"Model: {settings.model}   Session: {args.session}   Log: {files.folder}", DIM))
+    print(paint(f"\n── {world.title} ──", BOLD))
+    print(world.intro if not resumed else f"(resumed at round {state.round})")
+    print(paint(f"Goal: {world.goal}", BOLD))
+    print(paint("Type what you do or say. /state shows how people seem toward you. /quit leaves.", DIM))
+    while not loop.ended:
+        try:
+            text = input(paint(f"\n[round {loop.state.round + 1}/{world.rules.max_turns}] > ", BOLD)).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not text:
+            continue
+        if text == "/quit":
+            break
+        if text == "/state":
+            for name, feeling in attitude_words(world, loop.state).items():
+                print(f"  {name} seems {feeling} toward you.")
+            held = [i for i, h in loop.state.holders.items() if h == world.player_id]
+            print(f"  You hold: {', '.join(held) or 'nothing'}.")
+            continue
+        outcome = loop.run_round(text)
+        for notice in outcome.notices:
+            print(paint(f"  » {notice['text']}", MAGENTA))
+        print()
+        print(outcome.narration)
+    if loop.ended:
+        ending = world.endings[loop.state.ending]
+        print(paint(f"\n── {ending.title} ──", BOLD))
+        print(ending.epilogue)
+    print(paint(f"\nProgress saved in {files.folder}", DIM))
 
 
 if __name__ == "__main__":
