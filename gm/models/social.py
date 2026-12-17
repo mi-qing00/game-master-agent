@@ -6,16 +6,19 @@ the primitives (requirements, effects, detectors) that the data combines. See
 docs/briefs/blood-moon.md (C1 to C4) and docs/briefs/blood-moon-decisions.md (D2).
 """
 
+import re
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from gm.core.terminal import PALETTE
 from gm.models.base import Pos, StrictModel
 from gm.models.enums import Terrain
 
 SOCIAL_FORMAT = "social"
-SOCIAL_SCHEMA_VERSION = 2  # 2: the chronicle replaces character memory and carried turns (D44)
+# 2: the chronicle replaces character memory and carried turns (D44); 3: no stored conversations (D45)
+SOCIAL_SCHEMA_VERSION = 3
 """A place every character can walk to: its own starting tile."""
 
 
@@ -32,6 +35,7 @@ class HandleType(StrEnum):
     INSPECTABLE = "inspectable"  # a character, fixture or item
     AUDIENCE = "audience"    # one or more characters, or "everyone" in the area
     TEXT = "text"            # free words (what is said aloud)
+    VOLUME = "volume"        # whisper, talk or shout (D45)
 
 
 class FactKind(StrEnum):
@@ -48,6 +52,36 @@ class Manner(StrEnum):
     EVASIVE = "evasive"
     THREATENING = "threatening"
     VIOLENT = "violent"
+
+
+class Volume(StrEnum):
+    """How loudly a line is spoken; with distance, it decides who hears it (D45)."""
+
+    WHISPER = "whisper"
+    TALK = "talk"
+    SHOUT = "shout"
+
+
+class Earshot(StrictModel):
+    """How far one volume carries (D45). Tiles are counted as steps, diagonals included (D41)."""
+
+    tiles: int | None = Field(ge=0, description="Heard word for word within this many tiles in the same room; "
+                                          "null: the whole room.")
+    addressed_only: bool = Field(default=False, description=(
+        "Only the people addressed hear the words (a whisper), however close anyone else stands."))
+    seen_by_watchful: str | None = Field(default=None, description=(
+        "What a watchful person in the room who does not hear the words perceives, with {speaker} and "
+        "{addressed}; null: nothing."))
+    other_rooms: str | None = Field(default=None, description=(
+        "What everyone in the other rooms perceives, with {speaker} and {area}; null: nothing."))
+
+
+def default_hearing() -> dict[Volume, Earshot]:
+    return {
+        Volume.WHISPER: Earshot(tiles=1, addressed_only=True, seen_by_watchful="{speaker} whispers to {addressed}."),
+        Volume.TALK: Earshot(tiles=3, seen_by_watchful="{speaker} talks quietly with {addressed}."),
+        Volume.SHOUT: Earshot(tiles=None, other_rooms="Someone shouts in the {area}."),
+    }
 
 
 class Detector(StrEnum):
@@ -88,6 +122,9 @@ class ItemDef(StrictModel):
     visible: bool = Field(default=True, description="Others in the room can see the holder has it.")
     seen_as: str = Field(default="", description="How it looks to others when visible, e.g. \"a bottle in her "
                                                  "basket\". Says nothing of what it does.")
+    called: list[str] = Field(default_factory=list, description=(
+        "Words that name it in a line or a gesture, e.g. [\"coins\", \"purse\"]; the last word of its id always "
+        "counts (\"silver_bullet\": \"bullet\"). Used to catch a gesture handing over an item (D46)."))
 
 
 class FixtureDef(StrictModel):
@@ -126,6 +163,8 @@ class CommandDef(StrictModel):
     name: str
     description: str
     params: dict[str, HandleType] = Field(default_factory=dict)
+    optional: list[str] = Field(default_factory=list, description=(
+        "Params that may be left out; the effect decides what an absent one means (talk's volume, D45)."))
     requires: list[Node] = Field(default_factory=list)
     effects: list[Node] = Field(default_factory=list)
     manner: Manner | None = Field(default=None, description="Manner this command always carries (detain: violent).")
@@ -135,6 +174,13 @@ class CommandDef(StrictModel):
     reply: bool = Field(default=False, description="The aimed-at NPC gets an addressed reply turn (give, detain).")
     heard_afar: str = Field(default="", description="What everyone in the other rooms hears when it happens, "
                             "e.g. 'A gunshot cracks from the {area}.' Empty: it is not heard beyond the room.")
+
+    @model_validator(mode="after")
+    def _optional_are_params(self) -> "CommandDef":
+        unknown = [p for p in self.optional if p not in self.params]
+        if unknown:
+            raise ValueError(f"command {self.name}: optional {unknown} are not among its params {list(self.params)}")
+        return self
 
 
 class EventMatch(StrictModel):
@@ -172,6 +218,24 @@ class Aim(StrictModel):
     goal: str
     prefer_commands: list[str] = Field(default_factory=list)
     when: list[Node] = Field(default_factory=list, description="Requirements that must all hold.")
+    times: int | None = Field(default=None, ge=1, description=(
+        "At most this many turns from this aim in the whole night (D47): a want that is refused is not pressed "
+        "for ever. None: no limit."))
+    every: int = Field(default=1, ge=1, description="Rounds between two turns from this aim (1: any round).")
+
+
+class SeedEvent(StrictModel):
+    """Something that happened before the first round (D47), put in the chronicle at round 0 so the people who
+    were there remember it: the hunter's talk with the girl at the door. The intro tells the player the same
+    story in prose; a seed is what the characters themselves carry."""
+
+    kind: Literal["said", "notice"]
+    actor: str | None = Field(default=None, description="Who spoke or acted.")
+    to: list[str] = Field(default_factory=list, description="For `said`: whom it was said to.")
+    words: str = Field(default="", description="For `said`: the words, as spoken.")
+    text: str = Field(default="", description="For `notice`: what was seen. A `said` seed's text is built.")
+    witnesses: list[str] = Field(description="Everyone who was there; each perceived it in full.")
+    importance: Literal["low", "normal", "high"] = "high"
 
 
 class Card(StrictModel):
@@ -187,7 +251,8 @@ class Card(StrictModel):
 
 
 class CharacterDef(StrictModel):
-    name: str
+    name: str = Field(description='As it reads mid-sentence: "the Innkeeper", "Red Riding Hood" (D48).')
+    color: str | None = Field(None, description="The terminal color of this name, from gm.core.terminal.PALETTE.")
     pos: Pos
     player: bool = False
     watchful: bool = False
@@ -202,14 +267,26 @@ class CharacterDef(StrictModel):
         default_factory=dict, description="Suspicion toward each character; '*' for everyone else.")
     appraisal: list[Appraisal] = Field(default_factory=list)
     alarming: list[EventMatch] = Field(default_factory=list, description="Perceived actions that grant a reaction.")
-    standoff_on_hostile: bool = Field(default=False, description="Raises a weapon at anyone it turns hostile to.")
-    standoff_notice: str = Field(default="{actor} raises a weapon at {target}.")
     guarded: dict[str, list[str]] = Field(
         default_factory=dict,
         description="Fact -> attitude labels toward the listener that let this character share it. A "
         "persuaded character shares it anyway.")
     schedule: list[ScheduleStep] = Field(default_factory=list)
     aims: list[Aim] = Field(default_factory=list)
+
+    @property
+    def proper_name(self) -> str:
+        """The name without its article: "the Innkeeper" -> "Innkeeper" (D48). Every text spells this part
+        the same way; the article stays lowercase mid-sentence."""
+        lowered = self.name.lower()
+        return next((self.name[len(a):] for a in ("the ", "a ", "an ") if lowered.startswith(a)), self.name)
+
+    @field_validator("color")
+    @classmethod
+    def _known_color(cls, color: str | None) -> str | None:
+        if color is not None and color not in PALETTE:
+            raise ValueError(f"color {color!r} is not one of {sorted(PALETTE)}")
+        return color
 
 
 class Rule(StrictModel):
@@ -252,6 +329,15 @@ class Mood(StrictModel):
         "Attitudes toward a speaker whose persuasion, said calmly or kindly, ends the mood early."))
 
 
+class HandoverWords(StrictModel):
+    """Words that hand something over, for the check that sends back a gesture or a line giving away an item
+    the engine will not move (D46, D43.8). Matched whole, in one sentence with a word naming the item."""
+
+    gesture: list[str] = Field(default_factory=lambda: [
+        "hands", "gives", "passes", "slides", "tosses", "pushes", "sets down", "places"])
+    speech: list[str] = Field(default_factory=lambda: ["here's", "here is", "take this", "take it", "have this"])
+
+
 class SocialRules(StrictModel):
     """Every number of the social layer, so no number lives in code (principle 2)."""
 
@@ -264,7 +350,12 @@ class SocialRules(StrictModel):
     max_turns: int = Field(ge=1)
     npc_calls_per_round: int = 4
     npc_order: list[str] = Field(default_factory=list, description="Tie order for NPC turns.")
-    conversation_idle_rounds: int = 1
+    engagement_rounds: int = Field(default=1, description=(
+        "How many rounds an exchange keeps two people talking with each other (D45): words with no one named "
+        "go to the people of one's latest exchange within this many rounds."))
+    handover: HandoverWords = Field(default_factory=HandoverWords)
+    hearing: dict[Volume, Earshot] = Field(default_factory=default_hearing, description=(
+        "How far each volume carries (D45)."))
     facing: Literal["north", "east", "south", "west"] = Field(default="north", description=(
         "Which way the player is taken to face when the layout is told in left/right words (D40)."))
     moods: dict[str, Mood] = Field(default_factory=dict, description="Status name -> mood (D40).")
@@ -311,10 +402,45 @@ class SocialWorld(StrictModel):
     clock: list[str] = Field(default_factory=list, description="Blood moon progress text per turn (optional).")
     objectives: list[Objective] = Field(default_factory=list, description=(
         "Current objective for /state: the LAST entry whose facts the player holds wins; none -> goal."))
+    seed: list[SeedEvent] = Field(default_factory=list, description=(
+        "Events before the first round, in order: the chronicle starts with them (D47)."))
+
+    def _placed_by_card(self) -> list[str]:
+        """D49: an appearance describes the person, never where they stand. A card saying "by the front door"
+        outlives the walk away from it, and the narrator placed the Hunter by the door while he stood beside
+        the girl in the kitchen. Where someone is comes from the map.
+
+        A placing phrase is refused: a preposition, an article, then a word of a fixture's name or a room's id
+        (either a prefix of the other, so "by the fire" matches the fireplace). "A scar across his back" is
+        not a place, though "back" is a room."""
+        places: dict[str, str] = {}
+        for fixture_id, fixture in self.fixtures.items():
+            for word in re.findall(r"[a-z]+", (fixture.name or fixture_id.replace("_", " ")).lower()):
+                if word not in ("the", "a", "an"):
+                    places.setdefault(word, f"fixture {fixture_id}")
+        for area in self.areas:
+            places.setdefault(area.lower(), f"room {area}")
+        phrase = re.compile(r"\b(?:by|at|in|near|beside|on|behind|against|under|from)\s+(?:the|a|an)\s+"
+                            r"(?:[a-z]+\s+)?([a-z]+)")
+        out = []
+        for cid, d in self.characters.items():
+            if d.card is None:
+                continue
+            for match in phrase.finditer(d.card.appearance.lower()):
+                words = match.group(0).split()[2:]
+                hit = next((f"{match.group(0)!r}, {where}" for word in words for place, where in places.items()
+                            if min(len(word), len(place)) >= 3
+                            and (word.startswith(place) or place.startswith(word))), None)
+                if hit:
+                    out.append(f"characters.{cid}.card.appearance places them ({hit}): describe the person "
+                               "only; where they stand comes from the map")
+                    break
+        return out
 
     @model_validator(mode="after")
     def _check(self) -> "SocialWorld":
-        from gm.social.primitives import check_node  # late import: primitives import this module
+        # Late import: primitives import this module.
+        from gm.social.primitives import check_node, shown_without_words
 
         problems: list[str] = []
         width = len(self.map[0])
@@ -323,6 +449,7 @@ class SocialWorld(StrictModel):
         players = [c for c, d in self.characters.items() if d.player]
         if len(players) != 1:
             problems.append(f"exactly one character must have player: true, found {players}")
+        problems += self._placed_by_card()
         taken: dict[Pos, str] = {}
         for kind, table in (("characters", self.characters), ("fixtures", self.fixtures)):
             for name, d in table.items():
@@ -366,14 +493,34 @@ class SocialWorld(StrictModel):
             problems += [f"fixtures.{name} reveals unknown fact {r!r}" for r in f.reveals if r not in self.facts]
             for node in f.on_arrive:
                 problems += [f"fixtures.{name}.on_arrive: {p}" for p in check_node(node)]
+        reacted_to = {verb for rule in self.world_rules if rule.on == "event" and rule.match
+                      for verb in rule.match.command}
         for cid, command in self.commands.items():
             for node in [*command.requires, *command.effects]:
                 problems += [f"commands.{cid}: {p}" for p in check_node(node)]
+            # D43.5: a command must change something, or nothing in the world says it happened.
+            if not command.effects and command.name not in reacted_to:
+                problems.append(f"commands.{cid} has no effects and no event rule reacts to it: it would succeed "
+                                "and change nothing")
+            if not (command.broadcast and command.describe):
+                problems += [f"commands.{cid}: {op} can be seen but the command neither broadcasts a describe nor "
+                             "writes a notice" for op in shown_without_words(self, command.effects)]
+        for name, f in self.fixtures.items():
+            problems += [f"fixtures.{name}.on_arrive: {op} can be seen but no notice says so"
+                         for op in shown_without_words(self, f.on_arrive)]
         for rule in self.world_rules:
             for node in [*rule.requires, *rule.then]:
                 problems += [f"world_rules.{rule.id}: {p}" for p in check_node(node)]
+            if not rule.look:
+                problems += [f"world_rules.{rule.id}: {op} can be seen, so the rule needs a look (or a notice)"
+                             for op in shown_without_words(self, rule.then)]
             problems += [f"world_rules.{rule.id} believes unknown fact {f!r}" for f in rule.believes
                          if f not in self.facts]
+        for i, seed in enumerate(self.seed):
+            named = [*seed.witnesses, *seed.to, *([seed.actor] if seed.actor else [])]
+            problems += [f"seed[{i}] names unknown character {c!r}" for c in named if c not in self.characters]
+            if seed.kind == "said" and not (seed.actor and seed.words):
+                problems.append(f"seed[{i}]: a said seed needs an actor and words")
         if problems:
             raise ValueError("; ".join(problems))
         return self
@@ -502,13 +649,8 @@ class CharacterState(StrictModel):
     scores: dict[str, int] = Field(default_factory=dict)
     received: list[str] = Field(default_factory=list, description="Items ever received from someone.")
     acted_round: int = 0
-
-
-class Conversation(StrictModel):
-    id: str
-    area: str
-    participants: list[str]
-    last_spoken: int
+    aim_turns: dict[str, list[int]] = Field(default_factory=dict, description=(
+        "Aim index -> rounds that aim gave this character a turn (for `times` and `every`, D47)."))
 
 
 class QueuedTurn(StrictModel):
@@ -517,6 +659,7 @@ class QueuedTurn(StrictModel):
     detail: str = ""
     since: int = 0
     seq: int = Field(default=0, description="The chronicle event that gave the turn: replies follow it in order.")
+    aim: int | None = Field(default=None, description="For `aim` turns: which of the NPC's aims (its index).")
 
 
 class JournalLine(StrictModel):
@@ -534,12 +677,11 @@ class SocialState(StrictModel):
     characters: dict[str, CharacterState]
     holders: dict[str, str] = Field(description="Item -> character (or fixture) holding it.")
     fixtures: dict[str, str | None] = Field(default_factory=dict, description="Fixture -> its state.")
-    conversations: list[Conversation] = Field(default_factory=list)
     score_log: list[ScoreChange] = Field(default_factory=list)
     journal: list[JournalLine] = Field(default_factory=list)
     shots: int = Field(default=0, description="Silver bullets fired (invariant: at most one).")
     ending: str | None = None
-    next_id: int = Field(default=1, description="Counter for claim and conversation ids.")
+    next_id: int = Field(default=1, description="Counter for claim ids.")
     recent: list[dict[str, Any]] = Field(default_factory=list, description="Last player messages and readings.")
     chronicle: list[ChronicleEvent] = Field(default_factory=list, description=(
         "Everything that happened, in order, with who perceived it (D44). Rounds already played; the current "

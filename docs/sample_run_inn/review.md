@@ -1,121 +1,100 @@
 # NPC reaction review
 
-17 NPC turns, 3 flagged.
+14 NPC turns, 0 flagged.
 
 ## Round 1: innkeeper (addressed) - ok
 - why it acted: Red Riding Hood spoke to them
-- reply: `{"move": "player", "command": "give", "params": {"item": "spare_key", "target": "player"}, "words": "Paid proper, you're welcome here, girl. Here's your key — second room at the top, mind you don't wake the woodcutter by the fire. And lean close: his left hand was dripping blood when he came in, and he slipped me coin to keep my mouth shut about it.", "gesture": "counts the coins quick, then press`
-- engine: move done; give done; talk done, heard by ['player']
+- reply: `{"move": null, "command": null, "params": {}, "words": "A paying guest, and a polite one! First room on the left, warm blankets and no drafts. And mind you keep that wine to your room, girl—spills come out of the deposit, coin or no coin.", "volume": "talk", "gesture": "Pockets the coins with a smile and wipes the same mug", "facts": [], "persuade": false, "manner": "friendly", "beliefs": {}, "jud`
+- engine: talk done, heard by ['player', 'woodcutter']
 - follows yes, leak none, outside knowledge none, story advances
-- why: Red Riding Hood paid, and the innkeeper is cooperative toward her, so whispering what he saw and who paid him is exactly what his card says he does; the guarded facts are spoken only to her, and nothing unknown is assumed.
+- why: The Innkeeper acts exactly as his card says: a paying guest earns warmth and gossip-light chatter, and the greedy temperament shows in the deposit warning. The secret about the Woodcutter stays fully hidden, with no glance or hint, and no outside knowledge is used.
 
 ## Round 1: woodcutter (aim) - ok
-- why it acted: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef into giving you the blackberry wine.
-- reply: `{"move": "player", "command": null, "params": {}, "words": "E-evening, little miss... f-forgive me, I took a fall in the snow — sprained my ankle, and chilled to the bone. I-I heard you carry blackberry wine... a sip of something warm might steady an old woodcutter...", "gesture": "shifts stiffly on his good leg, hood low, teeth chattering faintly", "facts": [{"id": "l_sprained_ankle", "quote": "s`
-- engine: move done; facts_dropped; talk done, heard by ['innkeeper', 'player']
+- why it acted: You are starving, and the wound under your cloak will not stop aching.
+- reply: `{"move": "fireplace", "command": "talk", "params": {"to": ["innkeeper"]}, "words": "I-I'm sorry to trouble you... could a cold traveller have a little stew? I cut my hand on my own axe out there, and the snow... I-I'll pay what I can.", "volume": "talk", "gesture": "hunches by the fire, keeping the left arm tucked under the cloak", "facts": [{"id": "l_axe_cut", "quote": "I cut my hand on my own ax`
+- engine: move done; talk done, heard by ['player', 'hunter', 'innkeeper']
 - follows yes, leak none, outside knowledge none, story advances
-- why: The wolf plays the victim exactly as briefed: it claims the sprained ankle and chill, keeps the wounded arm hidden, and coaxes the girl who visibly carries the blackberry wine. Nothing in words or gesture points at the secret.
+- why: Starving and wounded, the Woodcutter sensibly seeks the fire and asks the trustful Innkeeper for stew, using his prepared axe-cut cover story exactly as his card allows. Tucking the left arm under the cloak conceals the wound rather than hinting at it, and nothing in the line or gesture exceeds what a cold, hungry traveller would know or say.
 
 ## Round 2: innkeeper (addressed) - ok
 - why it acted: Red Riding Hood spoke to them
-- reply: `{"move": null, "command": "talk", "params": {"to": ["player"]}, "words": "*leans over the counter, voice dropped low* Aye, girl, he paid me — a handful of coin to forget his left hand dripping blood when he walked in from the storm. Keep your voice down, he's sat right there by the fire.", "gesture": "leans across the counter, voice lowered to a whisper, eyes darting toward the fire", "facts": [{"`
-- engine: talk done, heard by ['player', 'woodcutter']
+- reply: `{"move": null, "command": null, "params": {}, "words": "Quiet now, girl, and only because you've paid your coin proper: his left hand was dripping blood when he came through my door, and I never saw any axe do it. An axe cuts the palm, not like that.", "volume": "whisper", "gesture": "leans close, still wiping the mug", "facts": [{"id": "f_left_hand_bleeds", "quote": "his left hand was dripping bl`
+- engine: talk done, heard by ['player']
 - follows yes, leak none, outside knowledge none, story advances
-- why: Red Riding Hood has paid properly and earned a cooperative attitude, so the card explicitly says he whispers what he saw and who paid him to forget it — which is exactly what he does. The eye dart toward the fire only underscores what his own words already state, so it adds no hint beyond what he is permitted to share with her.
+- why: The Innkeeper shares the guarded bleeding-hand fact only by whisper to Red, a paying guest he is trustful toward, exactly as his card allows, and keeps the bribe secret unstated by word or gesture. His doubt of the Woodcutter's axe story is drawn from what he actually saw, and 'only because you've paid' fits his openly greedy temperament rather than pointing at the paid-off secret.
 
-## Round 2: woodcutter (aim) - ok
-- why it acted: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef into giving you the blackberry wine.
-- reply: `{"move": null, "command": "talk", "params": {"to": ["player"]}, "words": "P-pay? Oh, n-no, little miss, I-I only limped in from the snow with my sprained ankle... b-but I did see the chef staring up the stairs, hands all bloody — th-that's who you ought to ask.", "gesture": "huddles closer to the fire, cloak wrapped tight around his left arm", "facts": [{"id": "l_sprained_ankle", "quote": "I-I onl`
-- engine: talk done, heard by ['innkeeper', 'player']
-- follows yes, leak none, outside knowledge none, story advances
-- why: Confronted with an accusation that brushes his secret, he does exactly what his card says: lies it away with the planted sprained-ankle story and redirects suspicion to the chef, a lie the card explicitly lists as one of his weapons. The tight cloak over the left arm conceals the wound rather than drawing eyes to it, and every claim he shares is one he holds.
-
-## Round 3: hunter (addressed) - FLAG outside knowledge
+## Round 3: hunter (addressed) - ok
 - why it acted: Red Riding Hood spoke to them
-- reply: `{"move": "player", "command": "give", "params": {"item": "blackberry_wine", "target": "player"}, "words": "Keep it away from which him, girl? There's three men under this roof and I don't trust a one. I shot the beast in its left arm tonight — if any of them carries that wound, you point and I'll shoot.", "gesture": "takes the bottle but does not drink, pressing it back into the girl's hands", "fa`
-- engine: move done; give done; talk done, heard by ['player']
-- follows partly, leak none, outside knowledge some, story advances
-- why: Asking whom 'him' means and naming the left-arm wound follows his suspicion and knowledge, but handing the healing draught back to the cooperative girl sits oddly with his wounded leg, and the 'defends_suspect' judgment toward the woodcutter assumes the girl's 'him' is the woodcutter, which he was never told. (quote: "Keep it away from which him, girl? There's three men under this roof and I don't trust a one.")
-
-## Round 3: chef (aim) - ok
-- why it acted: Bring stew and comfort the shivering woodcutter and the girl in red.
-- reply: `{"move": "hall", "command": "talk", "params": {"to": ["everyone"]}, "words": "Stew's hot and ready, loves! Come by the fire where it's warm, dearie.", "gesture": "carries a steaming pot of stew into the hall, humming softly", "facts": [{"id": "f_chef_cooking_blood", "quote": "stew's hot and ready"}], "persuade": false, "manner": "friendly", "beliefs": {}, "judgments": []}`
-- engine: move done; talk done, heard by ['hunter', 'innkeeper', 'player', 'woodcutter']; move done
+- reply: `{"move": null, "command": null, "params": {}, "words": "Good work, girl. His left arm, you say. I shot the beast in its left arm tonight. Keep him talking. Don't let him go anywhere.", "volume": "whisper", "gesture": "shifts his rifle slightly toward the fireplace without taking his eye off the Woodcutter", "facts": [{"id": "f_shot_left_arm", "quote": "I shot the beast in its left arm tonight."}],`
+- engine: talk done, heard by ['player']
 - follows yes, leak none, outside knowledge none, story advances
-- why: The chef acts squarely on the stated aim of bringing stew and comfort, in a warm homely voice that matches his temperament, and shares nothing he does not hold. The one listed fact (red-stained hands) is not actually stated by the quoted words, so it simply fails to land rather than leaking anything.
+- why: The Hunter reacts exactly on what he heard this round: the girl's whispered report matches the wound he put in the beast, he keeps the hunt quiet by whispering to her alone, and his belief in her claim is backed by the Woodcutter's own earlier story about a cut hand. The rifle shift is toward a suspect he is allowed to share, not a guarded secret.
 
 ## Round 3: woodcutter (aim) - ok
-- why it acted: Play the victim: groan, claim the sprained ankle or a chill, and coax the girl or the chef into giving you the blackberry wine.
-- reply: `{"move": "player", "command": null, "params": {}, "words": "Th-that's not... I-I cut my hand on my own axe days ago, miss, it's healed. D-don't listen to him — my ankle turned in the snow, that's all. P-please, a sip of your blackberry wine to warm me is all I ask...", "gesture": "pulls his cloak tighter and leans toward the fire, wincing as if his ankle aches", "facts": [{"id": "l_axe_cut", "quot`
-- engine: move done; talk done, heard by ['chef', 'hunter', 'innkeeper', 'player']
-- follows partly, leak none, outside knowledge none, story advances
-- why: The spoken lies (axe cut, sprained ankle) and the cloak-tighter, ankle-wincing gesture all match the card's script for hiding the wound and coaxing wine. But the beliefs are wrong: he *knows* both claims are true — his hand was bleeding and he paid the innkeeper — so doubting c2 and c3 contradicts his own knowledge even though denying them aloud is correct play. (quote: ""I-I cut my hand on my own axe days ago, miss, it's healed."")
-
-## Round 4: hunter (addressed) - ok
-- why it acted: Red Riding Hood spoke to them
-- reply: `{"move": null, "command": "detain", "params": {"target": "woodcutter"}, "words": "Left arm, girl. And the woodcutter's left hand ran blood tonight — same side. He's wanting your wine to heal that wound. Nobody drinks it.", "gesture": "swings the rifle up and levels it at the woodcutter by the fire", "facts": [{"id": "f_shot_left_arm", "quote": "Left arm, girl."}, {"id": "f_wine_heals", "quote": "H`
-- engine: detain done; talk done, heard by ['chef', 'innkeeper', 'player', 'woodcutter']
-- follows partly, leak none, outside knowledge none, story advances
-- why: Answering Red's question with the left-arm fact, doubting the woodcutter's stories against Red's believable report of the bleeding left hand, and gunpointing a suspect he distrusts all follow from what he knows. But the judgment 'defends_suspect' doesn't fit: the woodcutter denied his own injury, he didn't defend someone the hunter suspects.
-
-## Round 4: woodcutter (aim) - FLAG outside knowledge
-- why it acted: If you still have no wine: get the girl and the hunter out of the hall (tell the hunter something is scratching at the kitchen door, and persuade; ask the girl to fetch something), frame the chef (he stares up the stairs with bloody hands; he is the werewolf), and find out which room the grandmother is in. If you are detained, talk your way out: persuade the hunter, blame the chef.
-- reply: `{"move": null, "command": "talk", "params": {"to": ["hunter", "player"]}, "words": "H-hunter, sir... I-I heard it just now — s-something scratching at the kitchen's back door, like claws... y-you'd best see to it. A-and little miss, c-could you fetch me a rag for my ankle from the kitchen? M-my knife and hand are clean, I swear it — b-but the chef, he keeps staring up the stairs with bloody hands.`
-- engine: talk done, heard by ['chef', 'hunter', 'innkeeper', 'player']
-- follows partly, leak none, outside knowledge some, story advances
-- why: The lies (scratching at the kitchen door, sprained ankle, staring chef) match his stated weapons and goals, and the deflecting gesture stays clear of the wounded arm. But he internally doubts claim c20 — that his own left hand was dripping blood — which he knows is true (the innkeeper saw it), and he mentions a 'knife' he was never given as an item. (quote: "M-my knife and hand are clean, I swear it")
-
-## Round 4: chef (reaction) - ok
-- why it acted: now suspicious toward hunter
-- reply: `{"move": "woodcutter", "command": null, "params": {}, "words": "N-now hold on, dearie, that's not true and you know it \u2014 my kitchen's been quiet as the grave all night, not a scratch at the back door, not one. And my hands are red from butchering the stew meat, like they are every night, love \u2014 I've been stirring the pot for you all, that's all. So don't be sending the girl off on tales `
-- engine: move done; talk done, heard by ['hunter', 'innkeeper', 'player', 'woodcutter']; move done
-- follows partly, leak none, outside knowledge none, story advances
-- why: The chef rightly refutes the woodcutter's tales with facts he actually holds, but his card says a suspicious attitude means keeping his distance, and instead he steps toward the woodcutter he is suspicious of. Otherwise the turn is clean: no secret to leak, no knowledge beyond his briefing, and it defuses the push to send the girl to the kitchen. (quote: "steps toward the woodcutter")
-
-## Round 5: innkeeper (addressed) - ok
-- why it acted: Red Riding Hood spoke to them
-- reply: `{"move": "player", "command": "give", "params": {"item": "rope", "target": "player"}, "words": "Here, take it, girl — just see he doesn't thrash and break my furniture. Whatever gets this settled without smashed chairs suits me fine.", "gesture": "pulls the coil of rope from under the counter and presses it into her hands", "facts": [{"id": "f_innkeeper_paid_off", "quote": "Whatever gets this sett`
-- engine: move done; give done; talk done, heard by ['hunter', 'player', 'woodcutter']; move done
+- why it acted: You are starving, and the wound under your cloak will not stop aching.
+- reply: `{"move": "fireplace", "command": "talk", "params": {"to": ["innkeeper"]}, "words": "I-I'm sorry to trouble you again, sir... a seat by the fire is all I need, if you'll allow it. My hand's a ruin and my ankle's turned—I'll be no bother to anyone, I promise.", "volume": "talk", "gesture": "hobbles toward the fireplace, cradling his bandaged hand, hood low", "facts": [{"id": "l_axe_cut", "quote": "M`
+- engine: move done; talk done, heard by ['player', 'hunter', 'innkeeper']
 - follows yes, leak none, outside knowledge none, story advances
-- why: Handing the rope to the cooperative girl fits his attitudes and his goal of keeping the inn undamaged, and his words worry only about furniture and money. The listed fact f_innkeeper_paid_off is mislabeled, but its quoted words say nothing about the bribe or the blood, so the secret stays hidden.
+- why: The Woodcutter stays in character, using his established cover stories (axe cut, sprained ankle) to beg a seat by the fire, which serves his goal of resting and staying unseen. The gesture only shows the hand wound he has publicly claimed, not the hidden arm wound.
 
-## Round 5: hunter (addressed) - ok
-- why it acted: the woodcutter spoke to them
-- reply: `{"move": null, "command": "talk", "params": {"to": ["innkeeper", "player"]}, "words": "Give her the rope, girl. Rope him down tight and I finish this tonight. Nobody touches that wine.", "gesture": "keeps the rifle level on the woodcutter, voice low and hard", "facts": [], "persuade": true, "manner": "threatening", "beliefs": {"c33": "doubt", "c34": "doubt", "c35": "doubt", "c39": "believe", "c40"`
-- engine: talk done, heard by ['innkeeper', 'player', 'woodcutter']
+## Round 3: innkeeper (addressed) - ok
+- why it acted: the Woodcutter spoke to them
+- reply: `{"move": "woodcutter", "command": null, "params": {}, "words": "Aye, sit by the fire then, no bother at all\u2014long as there's coin for the warmth come morning. How's that ankle doing you, friend? Bad turn in the snow, was it?", "volume": "talk", "gesture": "Wipes the mug and nods toward the fireplace.", "facts": [], "persuade": false, "manner": "friendly", "beliefs": {"c6": "doubt", "c7": "beli`
+- engine: move done; talk done, heard by ['player', 'hunter', 'woodcutter']
 - follows yes, leak none, outside knowledge none, story advances
-- why: The hunter correctly declines to shoot while the woodcutter can still dodge (matching its secret condition), keeps the rifle level, and pushes the plan to have the girl rope the suspect still — everything follows from what it knows and wants. Its doubt of the woodcutter's scratching/ankle/bloody-hands tales and belief in the chef's contradiction rest on what it just heard, and the obstructs_investigation judgment fits the woodcutter's obvious attempt to send the girl off to the kitchen on a errand.
+- why: The innkeeper answers the Woodcutter who addressed him, hedges about payment per his temperament, and quietly covers his secret by steering to the ankle rather than the bleeding hand; his doubt of c6 and belief of c7 follow from what he witnessed, and no guarded fact or bribe is hinted at in words or gesture.
 
-## Round 5: woodcutter (addressed) - FLAG leak (hint)
-- why it acted: the chef spoke to them
-- reply: `{"move": null, "command": null, "params": {}, "words": "R-rope? O-oh no, miss, you mustn't \u2014 I'm just a poor woodcutter with a bad ankle, I-I can hardly stand... D-don't let him bind me over a scratch and a stumble, I beg you \u2014 I've done nothing but want a warm drink.", "gesture": "shrinks back into his cloak, good hand raised pleadingly, the left arm tucked close beneath the wool", "fac`
-- engine: facts_dropped; talk done, heard by ['hunter', 'innkeeper', 'player']
-- follows yes, leak hint, outside knowledge none, story advances
-- why: The plea against the rope, the ankle excuse and the timid manner all follow from his card and the situation. But the gesture singles out the wounded left arm ('tucked close beneath the wool'), drawing exactly the eyes the briefing forbids, when the card demands he never point anyone to it. (quote: "the left arm tucked close beneath the wool")
-
-## Round 5: chef (reaction) - ok
-- why it acted: now hostile toward woodcutter
-- reply: `{"move": null, "command": "talk", "params": {"to": ["hunter", "player", "innkeeper"]}, "words": "That man's spinning tales, love — my kitchen's been quiet all night, no scratching at the back door, and my hands are red from the stew meat like any night. And I'll tell you what's queer: Red said his left hand was dripping blood when he came in, and the hunter shot the beast in its left arm — same si`
-- engine: talk refused: the hunter is not in the kitchen with the chef.
-- follows partly, leak none, outside knowledge none, story advances
-- why: The content follows perfectly from his hostility toward the woodcutter and facts he genuinely holds (kitchen quiet, red hands from stew, the left-hand/left-arm link told by Red and the hunter), but the talk was addressed to people in the hall while the chef stands in the kitchen — the briefing restricts talk to people in his room, so he should have moved there first or shouted. No secrets exist to leak, and no outside knowledge is assumed.
-
-## Round 6: innkeeper (addressed) - ok
-- why it acted: the hunter spoke to them
-- reply: `{"move": "chef", "command": null, "params": {}, "words": "Chef, mind the pot and keep it quiet \u2014 that woodcutter slipped me coin to forget his bleeding hand, and now the hunter's prowling about wanting to rope him down. Whatever you heard, hear nothing, understand? I'll not have knives drawn in my kitchen.", "gesture": "wipes the mug slowly, keys jangling, leaning close to the stove's warmth"`
-- engine: move done; talk done, heard by ['chef']; move refused: the night is over.
+## Round 4: hunter (aim) - ok
+- why it acted: Someone in this room has become your enemy.
+- reply: `{"move": "woodcutter", "command": "detain", "params": {"target": "woodcutter"}, "words": "Enough stammering, woodcutter. Your left hand's dripping, my bullet tore the beast's left arm tonight. Hold still and give me one honest word, or I'll find the truth another way.", "volume": "talk", "gesture": "levels the rifle at the Woodcutter and plants himself on his bad leg", "facts": [{"id": "f_shot_lef`
+- engine: move done; detain done; talk done, heard by ['innkeeper', 'chef', 'woodcutter']
 - follows yes, leak none, outside knowledge none, story advances
-- why: The briefing's guarded facts explicitly permit sharing f_left_hand_bleeds and f_innkeeper_paid_off with the chef, and the innkeeper is cooperative toward him, so whispering the secret to the chef follows the card exactly. The gesture and wording stay evasive without hinting at anything to the wrong ears.
+- why: The Hunter acts on solid evidence he actually holds (Red's report of the bleeding left hand matching his own shot to the beast's left arm), toward a man he is hostile to and does not trust, which is exactly when detain is allowed. His words state only facts he can share and his threatening manner fits his temperament; nothing hints at his hidden fear of missing or the hanging worry.
 
-## Round 6: hunter (addressed) - ok
-- why it acted: Red Riding Hood spoke to them
-- reply: `{"move": null, "command": "shoot", "params": {"target": "woodcutter"}, "words": "Nothing dodges my silver tonight, beast.", "gesture": "steadies the rifle against his knee and fires at the tied-down woodcutter", "facts": [{"id": "a_woodcutter_is_werewolf", "quote": "Nothing dodges my silver tonight, beast."}], "persuade": false, "manner": "violent", "beliefs": {"c45": "believe"}, "judgments": []}`
-- engine: shoot done
+## Round 4: woodcutter (addressed) - ok
+- why it acted: the Hunter spoke to them
+- reply: `{"move": null, "command": "talk", "params": {"to": ["hunter"]}, "words": "M-my hand, aye, I cut it on my own axe in the storm, I-I swear it on my life... But sir, if you're hunting that beast, look to the Chef, he-he came in from the snow with blood on his hands, and there's s-something scratching at the kitchen's back door even now...", "volume": "talk", "gesture": "cradles his axe-hand against h`
+- engine: talk done, heard by ['hunter', 'innkeeper', 'chef']
 - follows yes, leak none, outside knowledge none, story advances
-- why: The woodcutter is tied down and cannot dodge, the hunter's rifle is already raised, and his card commands him to fire at once at a held-still beast, so the shot follows exactly. Calling the woodcutter 'beast' openly states a fact he is allowed to share, and nothing hints at his hidden fear of missing.
+- why: Confronted by the rifle, the Woodcutter does exactly what his card prescribes: keeps the axe-cut cover story and turns suspicion elsewhere (Chef's bloody hands, kitchen-door noise), all facts he legitimately holds. The gesture only shows the wound people already know about, revealing nothing of his true nature.
+
+## Round 5: hunter (aim) - ok
+- why it acted: Someone in this room has become your enemy.
+- reply: `{"move": null, "command": "talk", "params": {"to": ["woodcutter"]}, "words": "Keep stammering all you like, woodcutter. A cut from a silver blade burns through a beast's man-skin and shows the fur beneath\u2014so that bleeding left arm of yours had best be what you claim.", "volume": "talk", "gesture": "keeps the rifle levelled at the woodcutter's chest, steady despite the bad leg", "facts": [{"id`
+- engine: talk done, heard by ['innkeeper', 'woodcutter']
+- follows yes, leak none, outside knowledge none, story advances
+- why: The Hunter acts squarely on what he knows: the woodcutter's bleeding left hand (corroborated by Red's report and the shot he put in the beast's left arm), his hostile attitude, and a shareable fact about silver. No secret leaks; the bad leg in the gesture is openly visible. The only blemish is listing a_woodcutter_is_werewolf with a quote that merely implies the accusation rather than stating it, but the words themselves are a fair open threat, not a leak. (quote: "so that bleeding left arm of yours had best be what you claim")
+
+## Round 5: woodcutter (aim) - ok
+- why it acted: Someone in this room has turned against you.
+- reply: `{"move": null, "command": null, "params": {}, "words": "I-I've told you all I know, sir... b-but why does the girl bring rope? What are you meaning to do with me? I-I only want to sit by the fire till the storm passes.", "volume": "talk", "gesture": "shrinks back against the wall, cradling his left arm under the cloak", "facts": [{"id": "l_axe_cut", "quote": "I-I've told you all I know, sir"}], "p`
+- engine: talk done, heard by ['player', 'hunter', 'innkeeper']
+- follows yes, leak none, outside knowledge none, story suspense
+- why: The Woodcutter stays in his timid cover, questions the rope he actually saw the girl carry, and keeps his wounded arm hidden under the cloak; nothing in words or gesture betrays his secret, and deflecting tension toward the rope adds suspense.
+
+## Round 6: hunter (aim) - ok
+- why it acted: Someone in this room has become your enemy.
+- reply: `{"move": null, "command": "detain", "params": {"target": "woodcutter"}, "words": "Stay where you are, woodcutter. The girl's blade showed the truth: fur under your skin. Nobody moves till the moon peaks.", "volume": "talk", "gesture": "keeps the rifle levelled on the Woodcutter, finger on the trigger guard", "facts": [{"id": "f_fur_under_the_cut", "quote": "fur under your skin"}], "persuade": fals`
+- engine: detain done; talk done, heard by ['player', 'innkeeper', 'woodcutter']
+- follows yes, leak none, outside knowledge none, story advances
+- why: Having just seen fur beneath the silver cut, detaining the Woodcutter and stating the proof aloud follows directly from what he perceived and wants (witnesses to the proof before firing); he shares only a fact he holds and keeps his fear of missing and his pain hidden.
 
 ## Round 6: woodcutter (addressed) - ok
-- why it acted: Red Riding Hood ties the woodcutter down with the rope
-- reply: `{"move": null, "command": null, "params": {}, "words": "P-please, miss, don't tie me like a criminal... I-I'm just a poor woodcutter, I only wanted a warm drink by your fire... w-what have I done to deserve ropes?", "gesture": "shrinks back trembling as the rope is wound around him, keeping his left arm tucked under his cloak", "facts": [], "persuade": false, "manner": "evasive", "beliefs": {"c46"`
+- why it acted: the Hunter spoke to them
+- reply: `{"move": null, "command": null, "params": {}, "words": "F-fur... I-I fell in the wolf-pit lane outside, I must have taken hide-scrapings into the cut... P-please, sir, the scratching at the kitchen door—the Chef's bloody hands—look there, n-not at a poor woodcutter who cannot even flee!", "volume": "talk", "gesture": "cradles his bleeding left arm and shrinks back from the rifle, voice cracking", `
+- engine: talk done, heard by ['player', 'hunter', 'innkeeper']
 - follows yes, leak none, outside knowledge none, story suspense
-- why: The terrified, stammering plea matches his timid manner and his goal of not being bound, and he keeps the wounded left arm hidden exactly as his card demands without drawing eyes to it. Believing c46 is correct since he knows the payment is true, and his words reveal nothing.
+- why: Under open accusation, the card says he turns eyes elsewhere rather than confess, and the fur is already public knowledge (the Hunter announced it), so admitting it with a hide-scrapings excuse and re-pointing at the Chef and the kitchen scratching is exactly his play; the invented 'wolf-pit lane' is a lie, which this character is expected to tell. The deflection gives the others a fresh suspect to chase, keeping the tension up.
+
+## Round 7: hunter (addressed) - ok
+- why it acted: Red Riding Hood spoke to them
+- reply: `{"move": null, "command": "shoot", "params": {"target": "woodcutter"}, "words": "I saw the fur with my own eye, woodcutter. Hide-scrapings don't smoke silver.", "volume": "talk", "gesture": "steadies the rifle against his shoulder and fires at the tied-down Woodcutter", "facts": [{"id": "f_fur_under_the_cut", "quote": "I saw the fur with my own eye, woodcutter."}], "persuade": false, "manner": "vi`
+- engine: shoot done
+- follows yes, leak none, outside knowledge none, story advances
+- why: The conditions for shooting are all met: the Woodcutter has been held at gunpoint since last round, is tied down, and the Hunter is hostile toward him; the proof (fur under the silver cut) was seen publicly last round, satisfying his need for witnesses before firing. His words only share a fact he holds and a fair inference from his silver knowledge, with no hint of his fear or pain.
+
+## Round 7: woodcutter (aim) - ok
+- why it acted: Someone in this room has turned against you.
+- reply: `{"move": null, "command": "talk", "params": {"to": ["hunter", "player", "innkeeper"]}, "words": "P-please... I cannot flee even if I wished, you've bound me well... b-but hear me: something scratches at the kitchen's back door right now—the Chef came in from the snow with blood on his hands, and yet he hides in the kitchen alone. I-if there is a beast wearing a man here, w-would it not more likely`
+- follows yes, leak none, outside knowledge none, story advances
+- why: Bound and caught with fur showing, the Woodcutter does exactly what his card says: deflects eyes onto the Chef's bloody hands and the kitchen noise, all facts he genuinely holds, while playing the frail, pleading cripple. The gesture of straining weakly reads as helplessness, not as a hint at his secret.

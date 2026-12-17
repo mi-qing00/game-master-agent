@@ -4,22 +4,26 @@ import json
 
 from gm.core.llm import split_quotes
 from gm.models.social import HandleType
+from gm.social import commands
 from gm.social.commands import menu
-from gm.social.conversations import EVERYONE, is_shout
-from gm.social.engine import dry_run, says_it, walk_target
+from gm.social.engine import dry_run, heard_after_walk, says_it, walk_target
 from gm.social.grid import area_of, people_in
+from gm.social.hearing import talking_with
 from gm.social.prompts.views import (
     accusations,
     facts_held,
     handles,
     held,
+    in_earshot,
     menu_docs,
     people,
+    voice_docs,
 )
 from gm.social.round import Round
-from gm.social.screens import layout_text
+from gm.social.screens import layout
+from gm.social.speech import EVERYONE, is_everyone
 
-INTERPRETER_VERSION = "interpreter-12"
+INTERPRETER_VERSION = "interpreter-13"
 
 
 
@@ -38,6 +42,7 @@ Reply with one JSON object:
   "command": "<one deed from the menu, or null>",
   "params": {{...the deed's parameters...}},
   "lines": [{{"to": [<character ids>] or "everyone", "basis": "named" | "answer" | "continues" | "room",
+             "volume": "whisper" | "talk" | "shout",
              "words": "<her exact words>",
              "facts": [{{"id": "<fact id>", "quote": "<the exact words in this line that state it>"}}],
              "persuade": true | false,
@@ -49,7 +54,7 @@ The player's deeds (parameter types in brackets):
 {menu_docs(rnd, player, skip=world.rules.speech_command)}
 
 Types: character, item, fixture and place take one id from HANDLES (place: a character, fixture or
-room); audience is a list of character ids or the word "everyone" (a shout to the whole room).
+room); audience is a list of character ids or the word "everyone" (everyone who hears her).
 
 How to read a message:
 1. One message is one round: at most one move, what she says, and at most one deed. Walking anywhere
@@ -65,6 +70,9 @@ How to read a message:
    "answer": it responds to what they just said to her (RECENT ROUNDS, "heard"; "spoke to you last");
    "continues": she goes on talking with whom she last spoke to ("you last spoke to", if still here);
    "room": she speaks up to everyone in the room ("to": "everyone").
+   "volume" is how she says it: {voice_docs(world)} Whisper when she whispers, murmurs or leans in
+   close; shout when she shouts, cries out or calls across the room; otherwise talk. A line only reaches
+   the people who hear it, so whom she can reach depends on where she stands ("in earshot")
    A reply to a request or a question is usually an answer to whoever made it. When the words name no
    one and could as well go to different people (one just asked her something, she was talking with
    another), the player has not said: kind "clarify", question "To whom: <the names>?". Never put her own
@@ -93,16 +101,16 @@ def interpreter_user(rnd: Round, player_input: str) -> str:
     world, state = rnd.world, rnd.state
     player = world.player_id
     spoken, rest = split_quotes(player_input)
-    conversation = next((c.participants for c in state.conversations if player in c.participants), [])
     view = {
         "you are in": area_of(world, state, player),
         "people": people(rnd, player),
         "fixtures here": {f: world.fixtures[f].description for f in world.fixtures
                           if area_of(world, state, f) == area_of(world, state, player)},
         "your situation": [s.name for s in state.characters[player].statuses],
-        "layout": layout_text(world, state, player),
+        "layout": layout(world, state, player),
         "you hold": held(rnd, player),
-        "talking with": [c for c in conversation if c != player],
+        "talking with": talking_with(rnd, player),
+        "in earshot (talk)": in_earshot(rnd, player),
         "you last spoke to": next((m["spoke_to"] for m in reversed(state.recent) if m.get("spoke_to")), []),
         "spoke to you last": spoke_to_her(rnd),
     }
@@ -140,8 +148,8 @@ def basis_problem(rnd: Round, line) -> str | None:
     if line.basis is None:
         return None
     if line.basis == "room":
-        return None if is_shout(line.to) else 'basis "room" goes with "to": "everyone"'
-    if is_shout(line.to):
+        return None if is_everyone(line.to) else 'basis "room" goes with "to": "everyone"'
+    if is_everyone(line.to):
         return f'"to": "everyone" is a shout to the room: its basis is "room", not "{line.basis}"'
     if line.basis == "named":
         return None  # a name, a title or "the one at the counter": no word match can check a reference
@@ -150,7 +158,7 @@ def basis_problem(rnd: Round, line) -> str | None:
         return (f"basis answer, but {others} said nothing to her last round (spoke to you last: "
                 f"{spoke_to_her(rnd)})") if others else None
     last = next((m["spoke_to"] for m in reversed(state.recent) if m.get("spoke_to")), [])
-    talking = next((c.participants for c in state.conversations if rnd.world.player_id in c.participants), [])
+    talking = talking_with(rnd, rnd.world.player_id)
     others = [n for n in names if n not in last and n not in talking]
     return (f"basis continues, but she was not talking with {others} (you last spoke to: {last})"
             if others else None)
@@ -166,10 +174,26 @@ def reach_problem(rnd: Round, reply) -> str | None:
     if not walk or reply.command in (None, "move", speech):
         return None
     refused = dry_run(rnd, rnd.world.player_id, reply)
-    if refused is None or refused.verb == "move" or refused.reason != "target_not_adjacent":
+    if refused is None or refused.verb == "move" or refused.reach is None:
         return None
-    return (f"after walking to {walk}, {refused.message} For {reply.command}, move is the one she must be "
-            "next to, or empty to let the engine walk her there")
+    return (f"after walking to {walk}, {refused.message} For {reply.command}, move is {refused.reach!r}, the "
+            "one she must be next to, or empty to let the engine walk her there")
+
+
+def earshot_problem(rnd: Round, reply) -> str | None:
+    """D45: a line named to someone who would not hear it from where she stands after her walk, at the
+    volume read. Sent back once, like the reach check; if it comes back the same, the line is said and she
+    is told it did not carry."""
+    player = rnd.world.player_id
+    for line in reply.lines:
+        if not line.to or is_everyone(line.to):
+            continue
+        heard = heard_after_walk(rnd, player, walk_target(reply), line.to, line.volume)
+        if heard.unheard:
+            return (f"line {line.words!r}: {heard.unheard} would not hear a {line.volume or 'talk'} from where she "
+                    f"will stand ({voice_docs(rnd.world)}). If she means them to hear, walk her to them (move) or "
+                    "read the volume she used")
+    return None
 
 
 def check_interpreter(rnd: Round):
@@ -183,9 +207,14 @@ def check_interpreter(rnd: Round):
             return None
         if reply.command is not None and reply.command not in verbs:
             return f"command {reply.command!r} is not on the menu ({sorted(verbs)})"
+        if reply.command not in (None, "move", world.rules.speech_command):
+            shape = commands.shape_failure(rnd, commands.command_id(rnd, player, reply.command), reply.command,
+                                           reply.params)
+            if shape:
+                return f"params: {shape[1]}"  # D49: a slip of the reading, not a fact of the world
         for line in reply.lines:
             names = [n for n in (line.to if isinstance(line.to, list) else [line.to]) if n]
-            if is_shout(line.to):
+            if is_everyone(line.to):
                 continue
             if player in names:
                 return "lines: 'to' must not include the player herself"
@@ -205,7 +234,7 @@ def check_interpreter(rnd: Round):
                 return f"line {line.words!r}: {problem}"
         if reply.move and world.handle_type(reply.move) is None:
             return f"move target {reply.move!r} is not in HANDLES"
-        problem = reach_problem(rnd, reply)
+        problem = reach_problem(rnd, reply) or earshot_problem(rnd, reply)
         if problem:
             return problem
         if reply.command == world.rules.speech_command and not reply.lines and not reply.params.get("words"):

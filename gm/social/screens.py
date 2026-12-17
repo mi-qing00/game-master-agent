@@ -3,26 +3,17 @@ Built from world data only; no model is involved."""
 
 
 from gm.models.social import SocialState, SocialWorld
-from gm.social.grid import area_of, next_to, people_in
+from gm.social.grid import area_of, fixture_name, nearest_fixture, people_in, whereabouts
 from gm.social.prompts.views import attitude_words
+
+
+def name_styles(world: SocialWorld) -> dict[str, str | None]:
+    """Each character's proper name and its color, for the terminal (gm.core.terminal.set_names)."""
+    return {d.proper_name: d.color for d in world.characters.values()}
 
 
 def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
-
-
-def _fixture_name(world: SocialWorld, fixture: str) -> str:
-    return world.fixtures[fixture].name or "the " + fixture.replace("_", " ")
-
-
-def _nearest_fixture(world: SocialWorld, state: SocialState, who: str) -> str:
-    """The closest fixture in the same room, if within rules.near_tiles; else ""."""
-    within = world.rules.near_tiles
-    pos, room = state.characters[who].pos, area_of(world, state, who)
-    near = [(max(abs(pos[0] - f.pos[0]), abs(pos[1] - f.pos[1])), name) for name, f in world.fixtures.items()
-            if world.room_of_fixture(name) == room]
-    distance, fixture = min(near) if near else (within + 1, "")
-    return _fixture_name(world, fixture) if distance <= within else ""
 
 
 # Facing -> (forward, right) as map steps; y grows southward.
@@ -48,12 +39,13 @@ def _distance_words(origin: tuple[int, int], pos: tuple[int, int]) -> str:
     return "right beside you" if steps <= 1 else "a few steps away" if steps <= 3 else "across the room"
 
 
-def layout_text(world: SocialWorld, state: SocialState, viewer: str) -> str:
-    """The room's layout from where the viewer stands, in left/right words, and the doorways to other rooms.
-    Built from the map, so it is always true and needs no model (D40)."""
+def layout(world: SocialWorld, state: SocialState, viewer: str) -> list[str]:
+    """The room's layout from where the viewer stands, one entry per fixture or doorway, in left/right words.
+    Built from the map, so it is always true and needs no model (D40). A list, not a paragraph: the player
+    scans it like the people in sight, and the prompts read it as data (D47)."""
     here = state.characters[viewer].pos
     room = area_of(world, state, viewer)
-    parts = [f"{direction(world, here, f.pos)}, {_fixture_name(world, name)}, {_distance_words(here, f.pos)}"
+    parts = [f"{direction(world, here, f.pos)}, {fixture_name(world, name)}, {_distance_words(here, f.pos)}"
              for name, f in world.fixtures.items() if world.room_of_fixture(name) == room and f.pos != here]
     for other, area in world.areas.items():
         if other == room:
@@ -65,31 +57,24 @@ def layout_text(world: SocialWorld, state: SocialState, viewer: str) -> str:
         if door or tiles:
             nearest = min(door or tiles, key=lambda t: abs(t[0] - here[0]) + abs(t[1] - here[1]))
             parts.append(f"{direction(world, here, nearest)}, through a doorway, the {other}")
-    return ("Around you: " + "; ".join(parts) + ".") if parts else ""
-
-
-def whereabouts(world: SocialWorld, state: SocialState, who: str, viewer: str) -> str:
-    """Where someone is, in words, from the viewer's side of the room (positions, never coordinates)."""
-    pos, mine = state.characters[who].pos, state.characters[viewer].pos
-    if next_to(world, pos, mine):  # the same adjacency give and use require
-        return "right beside you"
-    fixture = _nearest_fixture(world, state, who)
-    return f"by {fixture}" if fixture else f"across the {area_of(world, state, who)}"
+    return parts
 
 
 def scene_text(world: SocialWorld, state: SocialState, viewer: str) -> str:
     """The surroundings and the people in sight, from data and the current state (D26). No model call, so
     it can never invent or reveal anything."""
     room = area_of(world, state, viewer)
-    nearest = _nearest_fixture(world, state, viewer)
+    nearest = nearest_fixture(world, state, viewer)
     parts = [f"You are in the {room}" + (f", by {nearest}." if nearest else ".")]
     if world.areas[room].description:
         parts.append(world.areas[room].description)
-    shut = [f"{_cap(_fixture_name(world, f))}: {s}." for f, s in state.fixtures.items()
+    shut = [f"{_cap(fixture_name(world, f))}: {s}." for f, s in state.fixtures.items()
             if s and world.room_of_fixture(f) == room]
     parts += shut
-    layout = layout_text(world, state, viewer)
-    lines = [" ".join(parts), *([layout] if layout else []), ""]
+    around = layout(world, state, viewer)
+    lines = [" ".join(parts), ""]
+    if around:
+        lines += ["Around you:", *[f"- {_cap(entry)}." for entry in around], ""]
     here = people_in(world, state, room, exclude=viewer)
     if here:
         lines.append("In sight:")

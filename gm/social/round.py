@@ -1,4 +1,4 @@
-"""The social layer of a round: beliefs, claims, suspicion scores, detectors and standoffs.
+"""The social layer of a round: beliefs, claims, suspicion scores and detectors.
 
 Everything here is engine code: it decides from data and state, never from a model. Models only
 reach it through closed-list replies the loop has validated (believe/doubt per claim, judgment
@@ -26,10 +26,8 @@ from gm.models.social import (
     ScoreChange,
     SocialState,
     SocialWorld,
-    Status,
 )
-from gm.social.chronicle import Chronicle
-from gm.social.grid import area_of
+from gm.social.chronicle import Chronicle, sentence
 
 FIRST_HAND = ("self", "seen", "inspect")
 
@@ -84,7 +82,9 @@ class Round:
 
     def notice(self, kind: str, text: str) -> None:
         """A mechanical line for the player's screen (a roll, a refusal, the ending). What happens in the world
-        is a chronicle event instead."""
+        is a chronicle event instead. Like every event it starts with a capital: names are stored mid-sentence
+        ("the Chef handles the silver"), D48."""
+        text = sentence(text)
         self.notices.append({"kind": kind, "text": text})
         self.log("notice", notice_kind=kind, text=text)
 
@@ -130,29 +130,8 @@ def change_score(rnd: Round, npc: str, toward: str, category: str, detector: str
                                        detector=detector, delta=after - before, after=after, cause=cause))
     rnd.log("appraisal", npc=npc, toward=toward, category=category, detector=detector, change=after - before,
             score=after, label=new, crossed=f"{old} -> {new}" if old != new else None)
-    if old != new:
-        _crossed(rnd, npc, toward, old, new)
-
-
-def _crossed(rnd: Round, npc: str, toward: str, old: str, new: str) -> None:
-    world, state = rnd.world, rnd.state
-    hostile = world.label(world.rules.hostile_score)
-    me = state.characters[npc]
-    if new == hostile and world.characters[npc].standoff_on_hostile:
-        if not any(s.name == "standoff" and s.target == toward for s in me.statuses):
-            me.statuses.append(Status(name="standoff", target=toward, since=rnd.number))
-            rnd.log("standoff", npc=npc, target=toward, state="raised")
-            here = area_of(world, state, npc)
-            rnd.chronicle.record(
-                "notice", world.characters[npc].standoff_notice.format(actor=rnd.name(npc), target=rnd.name(toward)),
-                witnesses=rnd.chronicle.policy.room(rnd, here), actor=npc, targets=[toward], area=here,
-                importance="high")
-    elif old == hostile:
-        before = len(me.statuses)
-        me.statuses = [s for s in me.statuses if not (s.name == "standoff" and s.target == toward)]
-        if len(me.statuses) != before:
-            rnd.log("standoff", npc=npc, target=toward, state="lowered")
-    # D44: a crossing is a change inside the NPC, not an event, so it gives no turn of its own.
+    # D44/D46: a crossing is a change inside the NPC, not an event: it gives no turn and does nothing on its
+    # own. What the NPC does about it (hold someone at gunpoint) is its own choice, on its turn.
 
 
 def appraise(rnd: Round, witness: str, detector: Detector, actor: str, *, category: str | None = None,
@@ -273,11 +252,15 @@ def _after_belief(rnd: Round, who: str, fact: str) -> None:
     for rule in world.world_rules:
         if rule.on == "belief" and fact in rule.believes and all(believes(rnd.state, who, f) for f in rule.believes):
             # Late import, a real cycle: a belief fires world rules, whose effects (primitives) add beliefs.
+            from gm.social.commands import show_rule
+            from gm.social.grid import area_of
             from gm.social.primitives import Ctx, requirements_hold, run_effects
 
             ctx = Ctx(rnd=rnd, actor=who, params={"believer": who})
             if requirements_hold(ctx, rule.requires):
                 rnd.log("rule", rule=rule.id, who=who)
+                # A belief is unseen, but what it makes someone do may not be (D46): the rule's look shows it.
+                show_rule(rnd, rule, who, None, area_of(world, rnd.state, who))
                 strong = any(rnd.state.characters[who].beliefs[f].strong for f in rule.believes)
                 run_effects(ctx, rule.then, rule_strong=strong)
 

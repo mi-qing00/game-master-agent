@@ -2,12 +2,13 @@
 
 from typing import Any
 
-from gm.models.social import FactKind, SocialState, SocialWorld
+from gm.models.social import FactKind, SocialState, SocialWorld, Volume
 from gm.social.commands import menu
-from gm.social.conversations import is_shout, may_tell
-from gm.social.engine import reply_audience
-from gm.social.grid import area_of, people_in
+from gm.social.engine import unheard_words
+from gm.social.grid import area_of, people_in, whereabouts
+from gm.social.hearing import audience
 from gm.social.round import Round, believes, label
+from gm.social.speech import may_tell
 
 MANNERS = ("calm: plain, neutral. friendly: warm, kind, polite, offering. evasive: dodging, vague, hiding something. "
            "threatening: menacing, intimidating, ordering with force. violent: hitting, grabbing, tying, attacking.")
@@ -34,6 +35,9 @@ def people(rnd: Round, viewer: str) -> list[dict[str, Any]]:
         if not me.alive:
             row["dead"] = True
         if row["room"] == mine:
+            # D49: where they stand, in the words the player's screen uses. Without it the narrator placed people
+            # by their card ("by the front door") after they had walked away.
+            row["where"] = whereabouts(world, state, name, viewer)
             card = world.characters[name].card
             row["looks"] = card.appearance if card else world.characters[name].inspect
             row["holding"] = [seen_item(world, i) for i, h in state.holders.items()
@@ -96,29 +100,32 @@ def kept_facts(rnd: Round, npc: str) -> list[str]:
     return [f for f, people in guarded_view(rnd, npc).items() if not people]
 
 
-def told_by_reply(rnd: Round, npc: str, reply, addressed_by: str | None) -> list[str]:
-    """Whom the reply's words would tell, the way the engine will apply them."""
-    present = people_here(rnd, npc)
-    speech = rnd.world.rules.speech_command
-    if not (reply.words or reply.command == speech):
-        return []
-    # With another command the words go to the default audience (D27, D32), as apply_npc_turn says them.
-    to = (reply.params.get("to") if reply.command == speech else None) or reply_audience(rnd, npc, reply, addressed_by)
-    if to is None:
-        return []
-    if is_shout(to):
-        return present
-    named = [t for t in (to if isinstance(to, list) else [to]) if t in present]
-    return named or present
-
-
 def audience_missing(rnd: Round, npc: str, reply, addressed_by: str | None) -> bool:
     """Words with no one to hear them: no talk target, nobody addressed the NPC, no one walked up to and no
-    conversation (D32). The reply is sent back rather than turned into a shout."""
-    speech = rnd.world.rules.speech_command
-    if not reply.words or (reply.command == speech and reply.params.get("to")):
-        return False
-    return reply_audience(rnd, npc, reply, addressed_by) is None
+    one it is talking with (D32, D45), judged from where its walk ends (D47). The reply is sent back rather
+    than turned into a shout."""
+    return unheard_words(rnd, npc, reply, addressed_by)
+
+
+def voice_docs(world: SocialWorld) -> str:
+    """How far each volume carries, as words, from the world's hearing rules (D45)."""
+    out = []
+    for volume, earshot in world.rules.hearing.items():
+        steps = "the whole room" if earshot.tiles is None else f"within {earshot.tiles} step" + (
+            "s" if earshot.tiles != 1 else "")
+        who = f"only the people spoken to, {steps}" if earshot.addressed_only else f"anyone {steps}" \
+            if earshot.tiles is not None else "everyone in the room"
+        seen = "; watchful people further off see that you talk" if earshot.seen_by_watchful else ""
+        afar = "; the other rooms hear that someone shouted" if earshot.other_rooms else ""
+        out.append(f"{volume}: heard by {who}{seen}{afar}")
+    return ". ".join(out) + "."
+
+
+def in_earshot(rnd: Round, who: str) -> list[str]:
+    """The people who would hear `who` speak at an ordinary voice from where it stands (D45)."""
+    world, state = rnd.world, rnd.state
+    heard = audience(world, state, who, Volume.TALK, [], everyone=True)
+    return [p for p in heard.hearers if p != who]
 
 
 def accusations(world: SocialWorld) -> list[dict[str, str]]:

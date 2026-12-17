@@ -92,6 +92,38 @@ def goals_for(world: SocialWorld, state: SocialState, mover: str, place: str) ->
     target = position(world, state, place)
     if target is None:
         return set()
-    if next_to(world, state.characters[mover].pos, target):
-        return {state.characters[mover].pos}
-    return around(world, target)
+    # D49: walking up to someone ends in their room when it can. A doorway tile belongs to one room, so a walk
+    # that stopped there, next to the girl but on the other side, left two people who could not talk.
+    room = world.area_of(target)
+    mine = state.characters[mover].pos
+    if next_to(world, mine, target) and world.area_of(mine) == room:
+        return {mine}
+    beside = around(world, target)
+    inside = {t for t in beside if world.area_of(t) == room}
+    return inside or ({mine} if next_to(world, mine, target) else beside)
+
+
+# ====================================================================== where someone is, in words
+
+
+def fixture_name(world: SocialWorld, fixture: str) -> str:
+    return world.fixtures[fixture].name or "the " + fixture.replace("_", " ")
+
+
+def nearest_fixture(world: SocialWorld, state: SocialState, who: str) -> str:
+    """The closest fixture in the same room, if within rules.near_tiles; else ""."""
+    within = world.rules.near_tiles
+    pos, room = state.characters[who].pos, area_of(world, state, who)
+    near = [(max(abs(pos[0] - f.pos[0]), abs(pos[1] - f.pos[1])), name) for name, f in world.fixtures.items()
+            if world.room_of_fixture(name) == room]
+    distance, fixture = min(near) if near else (within + 1, "")
+    return fixture_name(world, fixture) if distance <= within else ""
+
+
+def whereabouts(world: SocialWorld, state: SocialState, who: str, viewer: str) -> str:
+    """Where someone is, in words, from the viewer's side of the room (positions, never coordinates)."""
+    pos, mine = state.characters[who].pos, state.characters[viewer].pos
+    if next_to(world, pos, mine):  # the same adjacency give and use require
+        return "right beside you"
+    fixture = nearest_fixture(world, state, who)
+    return f"by {fixture}" if fixture else f"across the {area_of(world, state, who)}"

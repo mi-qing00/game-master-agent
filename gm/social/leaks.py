@@ -39,7 +39,7 @@ def mentions(world: SocialWorld, fact: str, text: str) -> bool:
 
 
 def identity_leaks(world: SocialWorld, text: str) -> list[str]:
-    wolves = [d.name.replace("the ", "") for d in world.characters.values() if "werewolf" in d.tags]
+    wolves = [d.proper_name for d in world.characters.values() if "werewolf" in d.tags]
     found = []
     for sentence in _sentences(text):
         for wolf in wolves:

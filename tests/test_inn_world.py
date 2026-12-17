@@ -12,8 +12,8 @@ from gm.social.round import believe, believes, change_score, label
 from tests.social_support import Script, act, believe_all, fresh, make_round, play, seen
 
 NOTHING = act("inspect", params={"target": "fireplace"})
-SILVER_TEST = {"move": "woodcutter", "command": "use", "params": {"item": "silver_bullet", "target": "woodcutter"},
-               "words": "Hold still."}
+HOLD = {"command": "detain", "params": {"target": "woodcutter"}}
+SHOOT = {"command": "shoot", "params": {"target": "woodcutter"}}
 
 
 def test_inn_loads_and_holds_its_invariants():
@@ -55,43 +55,68 @@ def test_bribe_leak_words_catch_the_bribe_not_talk_of_quiet_and_coin():
 
 
 def _clue_rounds():
-    """Pay the innkeeper for a room (he tells about the bleeding hand), then tell the hunter, who raises the
-    rifle at the woodcutter."""
+    """Pay the innkeeper for a room (trustful: he whispers about the bleeding hand), then tell the hunter. The
+    clue makes him suspect the woodcutter, no more (D47)."""
     player = [
         act("rent_room", move="innkeeper", params={"target": "innkeeper"}),
         act("talk", move="hunter", params={"to": ["hunter"], "words": "The woodcutter's hand was dripping blood."},
             facts=[{"id": "f_left_hand_bleeds", "quote": "hand was dripping blood"}], persuade=True),
     ]
-    npcs = {(1, "innkeeper"): {"command": "talk", "params": {"to": ["player"]},
+    # D45: others stand within earshot of the counter, so the innkeeper whispers what he saw.
+    npcs = {(1, "innkeeper"): {"command": "talk", "params": {"to": ["player"], "volume": "whisper"},
                                "facts": [{"id": "f_left_hand_bleeds", "quote": "his left hand... dripping"}],
                                "words": "Thank you, miss. I saw his left hand... dripping."},
             (2, "hunter"): believe_all({"words": "Left arm. That's where I hit it."})}
     return player, npcs
 
 
-def test_ending_hunters_night_held_still():
+def _proof_rounds(rope=True):
+    """The clue, then the proof: the rope from her room, the chef's silver knife from the dresser, and a cut
+    on the woodcutter's skin in front of the hunter (round 5)."""
     player, npcs = _clue_rounds()
-    player += [act(move="stairs"), act("detain", move="woodcutter", params={"target": "woodcutter"})]
-    npcs[(3, "hunter")] = SILVER_TEST  # the silver test exposes him (D42)
-    npcs[(4, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
+    player += [act(move="stairs")] if rope else [NOTHING]
+    player += [act("take", move="dresser", params={"item": "silver_knife"}),
+               act("use", move="woodcutter", params={"item": "silver_knife", "target": "woodcutter"})]
+    return player, npcs
+
+
+def test_the_clue_gives_suspicion_and_only_the_silver_cut_gives_certainty():
+    player, npcs = _clue_rounds()
+    loop = play(Script(player, npcs))
+    belief = loop.state.characters["hunter"].beliefs["a_woodcutter_is_werewolf"]
+    assert belief.stance == "believed" and not belief.strong
+    assert label(loop.world, loop.state, "hunter", "woodcutter") != "hostile"  # he will not shoot on a hunch
+    player, npcs = _proof_rounds(rope=False)
+    loop = play(Script(player, npcs))
+    assert loop.state.characters["hunter"].beliefs["a_woodcutter_is_werewolf"].strong
+    assert label(loop.world, loop.state, "hunter", "woodcutter") == "hostile"
+    assert any("coarse grey fur" in t for t in perceived(loop.state.chronicle, "hunter"))
+
+
+def test_ending_hunters_night_held_still():
+    player, npcs = _proof_rounds()
+    player += [act("detain", params={"target": "woodcutter"}), NOTHING]  # the hunter, cooperative now, helps
+    npcs[(6, "hunter")] = HOLD  # the rifle raised: the shot waits a round (D46)
+    npcs[(7, "hunter")] = SHOOT
     loop = play(Script(player, npcs))
     assert loop.state.ending == "hunters_night" and not loop.state.characters["woodcutter"].alive
 
 
 def test_ending_wasted_bullet_exposed_but_free():
-    player, npcs = _clue_rounds()
-    player.append(NOTHING)
-    npcs[(2, "hunter")] = believe_all({**SILVER_TEST, "words": "Left arm. Hold still."})
-    npcs[(3, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
+    player, npcs = _proof_rounds(rope=False)
+    player += [NOTHING, NOTHING]
+    npcs[(6, "hunter")] = HOLD
+    npcs[(7, "hunter")] = SHOOT
     loop = play(Script(player, npcs))
     assert loop.state.ending == "wasted_bullet" and loop.state.characters["woodcutter"].alive
 
 
-def test_ending_died_a_man_shot_before_the_silver_test():
-    player, npcs = _clue_rounds()
-    player.append(NOTHING)
-    npcs[(3, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
-    loop = play(Script(player, npcs))
+def test_ending_died_a_man_shot_on_suspicion():
+    world, state = fresh()
+    change_score(make_round(world, state, number=1), "hunter", "woodcutter", "test", "test", 0, set_at_least=100)
+    state.characters["woodcutter"].pos = (8, 4)  # beside the hunter; play goes on from round 2
+    loop = play(Script([NOTHING, NOTHING], {(2, "hunter"): {**HOLD, "words": "Don't move."}, (3, "hunter"): SHOOT}),
+                world=world, state=state)
     assert loop.state.ending == "died_a_man" and not loop.state.characters["woodcutter"].alive
     assert loop.world.endings["died_a_man"].type == "mixed"
 
@@ -108,7 +133,8 @@ def test_ending_wrong_man_an_innocent_shot():
 
 def test_ending_wrongful_ghost():
     punch = {"kind": "decline", "reason": "punch the hunter", "manner": "violent"}
-    loop = play(Script([punch, punch, punch, NOTHING], {(4, "hunter"): {"command": "shoot", "params": {"target": "player"}}}))
+    loop = play(Script([punch, punch, punch, NOTHING], {(3, "hunter"): {"command": "detain", "params": {"target": "player"}},
+                                                         (4, "hunter"): {"command": "shoot", "params": {"target": "player"}}}))
     assert loop.state.ending == "wrongful_ghost"
 
 
@@ -125,13 +151,76 @@ def test_ending_moon_peak():
 # ====================================================================== the story's levers (world v3, D40)
 
 
-def test_a_room_makes_the_innkeeper_cooperative_and_the_rope_waits_at_the_stairs():
+def test_a_room_makes_the_innkeeper_trustful_and_the_rope_waits_at_the_stairs():
     loop = play(Script([act(move="stairs"), act("rent_room", move="innkeeper", params={"target": "innkeeper"}),
                         act(move="stairs")]))
     state = loop.state
     assert state.holders["rope"] == "player"  # not on the first visit: she had no room then
-    assert label(loop.world, state, "innkeeper", "player") == "cooperative"
-    assert any("rope" in t for t in perceived(state.chronicle, "player"))
+    assert label(loop.world, state, "innkeeper", "player") == "trustful"  # D47: a room buys gossip, not his bribe
+    assert any("rope" in t and "sleep" in t for t in perceived(state.chronicle, "player"))
+
+
+def test_the_innkeepers_secrets_are_layered():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    state.characters["innkeeper"].scores["player"] = 20  # trustful: a paying guest
+    assert kept_facts(rnd, "innkeeper") == ["f_innkeeper_paid_off"]  # the hand, but not who paid him
+    state.characters["innkeeper"].scores["player"] = 0  # cooperative: paid better than the woodcutter did
+    assert kept_facts(rnd, "innkeeper") == []
+
+
+def test_the_whole_purse_as_a_bribe_outbids_the_woodcutter():
+    loop = play(Script([act("give", move="innkeeper", params={"item": "coin_purse", "target": "innkeeper"})]))
+    assert label(loop.world, loop.state, "innkeeper", "player") == "cooperative"
+
+
+def test_the_kitchen_clears_the_chef_and_exposes_the_scratching_lie():
+    loop = play(Script([act("inspect", move="stove", params={"target": "stove"}),
+                        act("inspect", move="back_door", params={"target": "back_door"})]))
+    assert believes(loop.state, "player", "f_chef_cooking_blood")
+    assert believes(loop.state, "player", "f_back_door_untouched")
+    assert loop.world.facts["l_noise_in_kitchen"].exposed_by == ["f_back_door_untouched"]
+
+
+def test_the_silver_knife_lies_in_the_dresser_and_cuts_a_man_red():
+    world, state = fresh()
+    state.characters["player"].pos = (2, 1)
+    rnd = make_round(world, state)
+    assert commands.run(rnd, "player", "take", {"item": "silver_knife"}).ok
+    state.characters["chef"].pos = (3, 1)
+    assert commands.run(rnd, "player", "use", {"item": "silver_knife", "target": "chef"}).ok
+    assert any("bleeds red" in t for t in seen(rnd, "player"))
+    assert not any(s.name == "exposed" for s in state.characters["chef"].statuses)
+
+
+def test_the_bullet_proves_nothing():
+    world, state = fresh()
+    state.characters["woodcutter"].pos = (8, 4)
+    rnd = make_round(world, state)
+    assert commands.run(rnd, "hunter", "use", {"item": "silver_bullet", "target": "woodcutter"}).ok
+    assert not any(s.name == "exposed" for s in state.characters["woodcutter"].statuses)
+
+
+def test_the_hunter_remembers_the_talk_at_the_door():
+    world, state = fresh()
+    said = [e for e in state.chronicle if e.round == 0 and e.kind == "said"]
+    assert said and said[0].actor == "hunter" and set(said[0].witnesses) == {"hunter", "player"}
+    assert "came in after me" in perceived(state.chronicle, "hunter")[0]
+    assert perceived(state.chronicle, "woodcutter") == []
+
+
+def test_the_hungry_woodcutter_asks_at_most_twice():
+    from gm.social.engine import aims_due, took_turn
+
+    world, state = fresh()
+    asked = []
+    for number in range(1, 11):
+        rnd = make_round(world, state, number=number)
+        for turn in aims_due(rnd):
+            if turn.npc == "woodcutter":
+                took_turn(rnd, turn)
+                asked.append(number)
+    assert asked == [1, 3]
 
 
 def test_supper_brings_the_chefs_stew():
@@ -178,3 +267,41 @@ def test_cards_suggest_traits_and_drives_never_scripts():
                 if script.search(line):
                     found.append((cid, line))
     assert found == []
+
+
+def test_a_third_clue_makes_the_hunter_sure_without_silver():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    believe(rnd, "hunter", "f_left_hand_bleeds", "player")
+    assert not state.characters["hunter"].beliefs["a_woodcutter_is_werewolf"].strong
+    believe(rnd, "hunter", "f_walks_without_limp", "player")
+    assert state.characters["hunter"].beliefs["a_woodcutter_is_werewolf"].strong
+
+
+def test_taking_the_knife_walks_her_to_the_dresser_and_a_walk_to_the_room_is_sent_back():
+    """Sample run (D49): "go into the kitchen and take the knife" read as move kitchen + take, which left her
+    out of reach of the drawer. A refusal for want of reach names the place, so the reach check sends such a
+    reading back, and with no walk at all the engine walks her there first."""
+    from gm.models.social_protocol import InterpreterReply
+    from gm.social.prompts.interpreter import check_interpreter
+
+    world, state = fresh()
+    problem = check_interpreter(make_round(world, state))(
+        InterpreterReply(kind="act", move="kitchen", command="take", params={"item": "silver_knife"}))
+    assert problem and "'dresser'" in problem
+    loop = play(Script([act("take", params={"item": "silver_knife"})]))
+    assert loop.state.holders["silver_knife"] == "player"
+
+
+def test_the_hunter_dreads_the_moon_from_round_seven():
+    """User call (D49): as the peak nears, a beast loose is the greater danger, and shooting without proof
+    starts to feel like the smaller harm. A mood the engine starts; what he does with it is his."""
+    from gm.social.engine import end_round
+    from gm.social.round import moods_of
+
+    world, state = fresh()
+    for number in (5, 6):
+        rnd = make_round(world, state, number=number)
+        end_round(rnd)
+        assert ("moon_dread" in moods_of(rnd, "hunter")) == (number == 6)
+    assert "shot" in world.rules.moods["moon_dread"].feeling or "bullet" in world.rules.moods["moon_dread"].feeling

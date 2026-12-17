@@ -2,8 +2,8 @@
 
 The chronicle stamps an event's witnesses once, at the moment it happens, from this policy; nothing later
 works them out again from the state. So the policy is the single place that decides what reaches whom, and
-swapping it changes perception everywhere at once (the spatial hearing of D43.7 is a new policy, not edits
-spread over speech, commands and effects).
+swapping it changes perception everywhere at once. Speech is decided by distance and volume (hearing.py, D45);
+deeds and happenings by rooms.
 
     full     the witness perceives the event as it is (sees the deed, hears the words)
     partial  the witness perceives only its outside (two people talking quietly; a shot from another room)
@@ -11,7 +11,9 @@ spread over speech, commands and effects).
 
 from typing import TYPE_CHECKING, Literal
 
+from gm.models.social import Volume
 from gm.social.grid import area_of
+from gm.social.hearing import Heard, audience
 
 if TYPE_CHECKING:
     from gm.social.round import Round
@@ -21,10 +23,10 @@ Witnesses = dict[str, Sense]
 
 
 class WitnessPolicy:
-    """Perception as the Blood Moon Inn has had it since D16: rooms and conversations, not distance.
+    """Perception in the Blood Moon Inn.
 
     - a deed: the actor and its targets; with a broadcast command, every watchful person in the room too
-    - speech: the conversation's listeners in full; watchful people in the room see that it happens
+    - speech: whoever is in earshot of its volume (hearing.audience, D45)
     - a happening in a room (a world notice, a rule's visible outcome): everyone alive in the room
     - a loud happening: a sound for everyone alive in the other rooms
     """
@@ -42,12 +44,8 @@ class WitnessPolicy:
         alive = set(self._alive(rnd))
         return {c: "full" for c in dict.fromkeys(seen) if c in alive}
 
-    def speech(self, rnd: "Round", speaker: str, listeners: list[str], area: str | None) -> Witnesses:
-        out: Witnesses = {speaker: "full", **{c: "full" for c in listeners}}
-        for c in self._in(rnd, area):
-            if c not in out and rnd.world.characters[c].watchful:
-                out[c] = "partial"
-        return out
+    def speech(self, rnd: "Round", speaker: str, volume: Volume, named: list[str], everyone: bool) -> Heard:
+        return audience(rnd.world, rnd.state, speaker, volume, named, everyone)
 
     def room(self, rnd: "Round", area: str | None, extra: list[str] | None = None) -> Witnesses:
         return {c: "full" for c in dict.fromkeys([*self._in(rnd, area), *(extra or [])])}

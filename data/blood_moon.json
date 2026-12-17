@@ -2,20 +2,22 @@
   "format": "social",
   "schema_version": 1,
   "world_id": "blood_moon_inn",
-  "world_version": 3,
+  "world_version": 4,
   "title": "Blood Moon Inn",
-  "intro": "The blood moon is rising, and in the forest the beasts are going mad; some have learned to walk like men. You are Little Red Riding Hood, on your way to Grandmother's cottage with a basket on your arm: a honey cake, a bottle of blackberry wine (Grandmother's healing draught), and a few coins. Halfway there the blizzard closed in, and you stumbled into the Broken Timber Inn at the forest's edge. Snow has buried the road; no one is leaving tonight. As you shake the snow from your cloak, a one-eyed hunter catches your arm and keeps his voice low. He tracked a werewolf here through the storm, he says, and it is wearing one of the men in this inn. When the blood moon reaches its peak, it will throw off the man's skin and go into a frenzy, and nothing here will stop it then. The guests won't talk to him. They might talk to you. He asks you to help him find which one it is, so it can be put down before the peak. Frightened people make noise, he warns, and noise lets a beast slip away.",
-  "goal": "Help the hunter find which guest the beast is wearing, and see it put down before the blood moon peaks.",
+  "intro": "The blood moon is rising, and in the forest the beasts are going mad; some have learned to walk like men. You are Little Red Riding Hood, on your way to Grandmother's cottage with a basket on your arm: a honey cake, a bottle of blackberry wine (Grandmother's healing draught), and a few coins. Halfway there the blizzard closed in, and you stumbled into the Broken Timber Inn at the forest's edge. Snow has buried the road; no one is leaving tonight. As you shake the snow from your cloak, a one-eyed hunter waiting by the door catches your arm and keeps his voice low. He tracked a werewolf here through the storm, he says, and it is wearing one of the men in this inn. They were all inside before he came in; you came in after him, so it is not you. When the blood moon reaches its peak, it will throw off the man's skin and go into a frenzy. The guests won't talk to him. They might talk to you. His last silver bullet is for the kill, he says; to prove which man it is, it takes silver to the skin, for silver burns through the man-skin and shows the fur beneath. Frightened people make noise, he warns, and noise lets a beast slip away.",
+  "goal": "Help the Hunter find which guest the beast is wearing, and see it put down before the blood moon peaks.",
   "objectives": [
     {"text": "Find out which guest the beast is wearing: talk to people, watch them, and earn their trust, without frightening the inn into chaos."},
-    {"knows": ["f_shot_left_arm"], "text": "The hunter shot the beast in its left arm tonight, and your wine closes wounds. Keep the wine away from whoever might be the beast, and keep looking."},
-    {"knows": ["f_left_hand_bleeds"], "text": "The woodcutter came in bleeding from his left hand. Find out what that means, and who you can trust with it."},
-    {"knows": ["a_woodcutter_is_werewolf"], "sure": true, "text": "You are sure the woodcutter is the beast. Win the hunter to your side and hold the woodcutter still for his silver bullet."}
+    {"knows": ["f_shot_left_arm"], "text": "The Hunter shot the beast in its left arm tonight, and your wine closes wounds. Keep the wine away from whoever might be the beast, and keep looking."},
+    {"knows": ["f_left_hand_bleeds"], "text": "The Woodcutter came in bleeding from his left hand. Find out what that means, and who you can trust with it."},
+    {"knows": ["a_woodcutter_is_werewolf"], "text": "Everything points at the Woodcutter, but suspicion is not proof, and nobody will stand by a shot at an unproven man. Find silver for his skin."},
+    {"knows": ["a_woodcutter_is_werewolf", "f_silver_knife_in_dresser"], "text": "The Chef keeps a silver knife in the kitchen dresser. A cut from it would show what the Woodcutter is."},
+    {"knows": ["a_woodcutter_is_werewolf"], "sure": true, "text": "You saw the fur under the silver cut: the Woodcutter is the beast. Hold him still, with the rope and a second pair of hands, for the Hunter's bullet."}
   ],
   "lore": [
     "The Broken Timber Inn is a snowbound timber inn at the forest's edge: lamplight, wind in the eaves, snow packed against the door.",
     "A cozy-dark fairy tale with real danger.",
-    "Werewolves cannot bear silver.",
+    "Silver burns through a werewolf's man-skin: a cut from a silver blade shows the fur beneath.",
     "The blood moon climbs all night and peaks at the tenth turn."
   ],
   "clock": [
@@ -53,17 +55,20 @@
     "max_turns": 10,
     "npc_calls_per_round": 4,
     "npc_order": ["chef", "innkeeper", "hunter", "woodcutter"],
-    "conversation_idle_rounds": 1,
+    "engagement_rounds": 1,
     "facing": "north",
     "moods": {
       "panicked": {"feeling": "You are terrified: you believe a monster is loose under this roof. You want it hushed up and gone, and you are in no state to tell anyone your secrets.",
-                   "keeps_guarded": true, "calmed_by": ["trustful", "cooperative"]}
+                   "keeps_guarded": true, "calmed_by": ["trustful", "cooperative"]},
+      "moon_dread": {"feeling": "The blood moon is nearly at its peak. When it peaks, the beast throws off its man's skin among sleeping people, and every life under this roof hangs on your one silver bullet. Beside that, a wrong shot and the rope for it feel like the smaller harm; waiting for proof feels like waiting for the slaughter.",
+                     "keeps_guarded": false}
     },
     "statuses": {
       "detained": {"words": "detained (cannot move away, but still quick enough to dodge)"},
       "held_still": {"words": "held still (tied down: cannot dodge)"},
       "standoff": {"words": "rifle raised"},
       "exposed": {"hidden": true},
+      "moon_dread": {"hidden": true},
       "room_upstairs": {"hidden": true}
     }
   },
@@ -78,8 +83,9 @@
     },
     "talk": {
       "name": "talk",
-      "description": "Say something to one or more people in the room, or to everyone (a shout). Share facts you hold; try to persuade.",
-      "params": {"to": "audience", "words": "text"},
+      "description": "Say something to one or more people, or to everyone who can hear you; whisper, talk or shout. Share facts you hold; try to persuade.",
+      "params": {"to": "audience", "words": "text", "volume": "volume"},
+      "optional": ["volume"],
       "requires": [{"op": "same_area", "who": "$to"}],
       "effects": [{"op": "speak"}],
       "aimed": "to",
@@ -102,7 +108,7 @@
     },
     "use": {
       "name": "use",
-      "description": "Apply an item you hold to someone next to you without handing it over (press silver to their skin, pour a drink for them).",
+      "description": "Apply an item you hold to someone next to you without handing it over (cut them with a blade, pour a drink for them).",
       "params": {"item": "item", "target": "character"},
       "requires": [
         {"op": "holds", "item": "$item"},
@@ -112,6 +118,14 @@
       "effects": [],
       "aimed": "target",
       "describe": "{actor} holds the {item} out to {target}"
+    },
+    "take": {
+      "name": "take",
+      "description": "Take an item lying at a fixture you are next to (in a drawer, on a shelf).",
+      "params": {"item": "item"},
+      "requires": [{"op": "within_reach", "item": "$item"}],
+      "effects": [{"op": "transfer_item", "item": "$item", "to": "actor"}],
+      "describe": "{actor} takes the {item}"
     },
     "inspect": {
       "name": "inspect",
@@ -124,13 +138,13 @@
     },
     "detain_rope": {
       "name": "detain",
-      "description": "Tie someone down with the rope. Needs the rope, the person next to you, and someone here cooperative enough to help hold them.",
+      "description": "Tie someone down with the rope. Needs the rope, the person next to you, and someone here to help hold them: a friend of yours, or someone who wants them held.",
       "params": {"target": "character"},
       "requires": [
         {"op": "holds", "item": "rope"},
         {"op": "not_self", "who": "$target"},
         {"op": "adjacent", "who": "$target"},
-        {"op": "helper", "attitude": ["cooperative"]}
+        {"op": "helper", "attitude": ["cooperative"], "against_target": ["hostile"]}
       ],
       "effects": [
         {"op": "set_status", "who": "$target", "name": "detained", "rounds": 2},
@@ -152,7 +166,8 @@
         {"op": "attitude", "toward": "$target", "not": ["trustful", "cooperative"]}
       ],
       "effects": [
-        {"op": "set_status", "who": "$target", "name": "detained", "rounds": 2}
+        {"op": "set_status", "who": "$target", "name": "detained", "rounds": 2},
+        {"op": "set_status", "who": "actor", "name": "standoff", "target": "$target", "rounds": 2}
       ],
       "manner": "threatening",
       "aimed": "target",
@@ -197,7 +212,7 @@
     },
     "rent_room": {
       "name": "rent_room",
-      "description": "Pay the innkeeper (next to you) for a room for the night, with your coin purse.",
+      "description": "Pay the Innkeeper (next to you) for a room for the night, with your coin purse.",
       "params": {"target": "character"},
       "requires": [
         {"op": "holds", "item": "coin_purse"},
@@ -215,7 +230,7 @@
     },
     "buy_supper": {
       "name": "buy_supper",
-      "description": "Pay the innkeeper (next to you) for a hot supper, with your coin purse.",
+      "description": "Pay the Innkeeper (next to you) for a hot supper, with your coin purse.",
       "params": {"target": "character"},
       "requires": [
         {"op": "holds", "item": "coin_purse"},
@@ -227,7 +242,7 @@
         {"op": "cases", "cases": [
           {"when": [{"op": "holds", "item": "stew", "who": "chef"}],
            "then": [{"op": "transfer_item", "item": "stew", "to": "actor"},
-                    {"op": "notice", "text": "{target} bellows for the kitchen, and a steaming bowl of the chef's stew is set before {actor}."}]},
+                    {"op": "notice", "text": "{target} bellows for the kitchen, and a steaming bowl of the Chef's stew is set before {actor}."}]},
           {"when": [], "then": [{"op": "notice", "text": "{target} pockets the coins and promises bread and cheese."}]}
         ]}
       ],
@@ -238,8 +253,8 @@
   },
   "fixtures": {
     "fireplace": {"name": "the fireplace", "pos": [9, 1], "description": "A wide stone hearth, the only warm spot in the hall.",
-      "inspect": "Logs crackle; the woodcutter sits as close as he can get, as if the cold is in his bones."},
-    "counter": {"name": "the counter", "pos": [10, 4], "description": "The innkeeper's scarred oak counter.",
+      "inspect": "Logs crackle; the Woodcutter sits as close as he can get, as if the cold is in his bones."},
+    "counter": {"name": "the counter", "pos": [10, 4], "description": "The Innkeeper's scarred oak counter.",
       "inspect": "A cash box with a heavy lock; a ring of keys hangs on a hook behind it."},
     "front_door": {"name": "the front door", "pos": [8, 6], "description": "The inn's front door, barred.",
       "inspect": "Snow is packed against it outside; nobody is leaving tonight.", "state": "barred"},
@@ -248,97 +263,108 @@
       "on_arrive": [{"op": "cases", "cases": [
         {"when": [{"op": "status", "who": "actor", "name": "room_upstairs"}, {"op": "holds", "item": "rope", "who": "stairs"}],
          "then": [{"op": "transfer_item", "item": "rope", "to": "actor"},
-                  {"op": "notice", "text": "{actor} climbs to the room she paid for and comes back down with a coil of strong rope she found hanging behind its door."}]}
+                  {"op": "notice", "text": "{actor} climbs to the room she paid for. The bed is turned down, but sleep will not come with a beast under this roof; she comes back down with a coil of strong rope she found hanging behind its door."}]},
+        {"when": [{"op": "status", "who": "actor", "name": "room_upstairs"}],
+         "then": [{"op": "notice", "text": "{actor} looks in on her room and comes back down: this is no night for sleeping."}]}
       ]}]},
-    "stove": {"name": "the stove", "pos": [1, 5], "description": "The kitchen's iron stove.",
-      "inspect": "A pot of stew bubbles; the chef's knives hang in a neat row beside it."},
+    "stove": {"name": "the stove", "pos": [1, 5], "description": "The kitchen's iron stove, its pots steaming.",
+      "inspect": "A pot of mutton stew bubbles. Beside it stands a bowl of beet juice, and a butchered joint bleeds into the board: the red that stains the Chef to the wrists.",
+      "reveals": ["f_chef_cooking_blood"]},
     "kitchen_table": {"name": "the kitchen table", "pos": [1, 4], "description": "A floury worktable.",
-      "inspect": "Bread, a cutting board stained red from stew meat."}
+      "inspect": "Bread rising under a cloth, a heap of onions, a jar of thyme."},
+    "dresser": {"name": "the dresser", "pos": [1, 1], "description": "A battered kitchen dresser with a long drawer.",
+      "inspect": "Plates on the shelves; in the drawer, among the ordinary knives, one small blade gleams too white for steel."},
+    "back_door": {"name": "the back door", "pos": [0, 3], "description": "The kitchen's back door, bolted.",
+      "inspect": "Bolted from inside. Through the crack, the snow outside lies smooth and unbroken, and the wood has not a scratch on it.",
+      "reveals": ["f_back_door_untouched"], "state": "bolted"}
   },
   "items": {
     "cake": {"holder": "player", "visible": false, "tags": ["gift"],
       "description": "A honey cake wrapped in cloth, baked for Grandmother.",
       "inspect": "Still faintly warm; it smells of honey and butter.",
       "use_hint": "A kind gift; people soften when given something sweet."},
-    "blackberry_wine": {"holder": "player", "visible": true, "tags": ["wine"],
+    "blackberry_wine": {"called": ["bottle", "wine"], "holder": "player", "visible": true, "tags": ["wine"],
       "description": "A dark bottle of blackberry wine.",
       "seen_as": "a dark glass bottle",
       "inspect": "Thick and dark: Grandmother's healing draught. A few drops close a wound.",
       "use_hint": "Closes wounds and eases pain. It would heal anyone who drinks it."},
-    "coin_purse": {"holder": "player", "visible": false, "tags": ["money"],
+    "coin_purse": {"called": ["coins", "coin", "purse"], "holder": "player", "visible": false, "tags": ["money"],
       "description": "A small purse with a few silver pennies.",
       "inspect": "Enough for a night's lodging, or a bribe.",
-      "use_hint": "Pay the innkeeper for a room or a supper, or buy someone's cooperation."},
-    "silver_cutlery": {"holder": "chef", "visible": true, "tags": ["silver"],
-      "description": "A set of real silver forks and knives, the chef's pride.",
-      "inspect": "Polished bright; the chef only brings them out for guests.",
-      "use_hint": "Silver. A werewolf could not bear to touch it."},
+      "use_hint": "Pay the Innkeeper for a room or a supper, or buy someone's cooperation."},
+    "silver_knife": {"called": ["knife", "blade"], "holder": "dresser", "visible": false, "tags": ["silver", "silver_blade"],
+      "description": "A small silver paring knife, the Chef's mother's.",
+      "inspect": "Real silver, worn thin with polishing; the edge is still keen.",
+      "use_hint": "A cut from silver shows what a werewolf hides under its skin."},
     "rope": {"holder": "stairs", "visible": false, "tags": ["rope"],
       "description": "A coil of strong hemp rope.",
       "inspect": "Thick enough to hold a horse.",
       "use_hint": "Tie someone down, with a second pair of hands."},
-    "stew": {"holder": "chef", "visible": true, "tags": ["food"],
-      "description": "A bowl of the chef's thick mutton stew.",
+    "stew": {"called": ["bowl", "stew", "supper"], "holder": "chef", "visible": true, "tags": ["food"],
+      "description": "A bowl of the Chef's thick mutton stew.",
       "seen_as": "a steaming bowl of stew",
-      "inspect": "Hot, thick and smelling of thyme; the innkeeper charges for every bowl.",
-      "use_hint": "Warms whoever eats it. The innkeeper sells it; the chef would give it away."},
+      "inspect": "Hot, thick and smelling of thyme; the Innkeeper charges for every bowl.",
+      "use_hint": "Warms whoever eats it. The Innkeeper sells it; the Chef would give it away."},
     "rifle": {"holder": "hunter", "visible": true, "tags": ["weapon"],
       "description": "A long hunting rifle, old but well kept.",
-      "inspect": "The hunter cleans it constantly; it is loaded."},
+      "inspect": "The Hunter cleans it constantly; it is loaded."},
     "silver_bullet": {"holder": "hunter", "visible": false, "tags": ["silver"],
-      "description": "The hunter's last silver bullet.",
+      "description": "The Hunter's last silver bullet.",
       "inspect": "Hand-cast, engraved with a cross.",
-      "use_hint": "The only thing here that can kill a werewolf."},
+      "use_hint": "The only thing here that can kill a werewolf. It is for the kill, not for proving."},
     "hand_axe": {"holder": "woodcutter", "visible": true, "tags": [],
       "description": "A woodcutter's hand axe.",
       "inspect": "The blade is clean. Too clean, for a man who says he cut himself with it."}
   },
   "facts": {
-    "f_left_hand_bleeds": {"leak_words": [["left hand", "dripping"], ["left hand", "bleeding"], ["hand", "dripping blood"]], "kind": "fact", "text": "The woodcutter's left hand was dripping blood when he came in from the storm."},
-    "f_shot_left_arm": {"kind": "fact", "text": "Tonight the hunter shot the beast in its left arm."},
-    "f_silver_weakness": {"kind": "fact", "text": "Werewolves cannot bear the touch of silver."},
+    "f_left_hand_bleeds": {"leak_words": [["left hand", "dripping"], ["left hand", "bleeding"], ["hand", "dripping blood"]], "kind": "fact", "text": "The Woodcutter's left hand was dripping blood when he came in from the storm."},
+    "f_shot_left_arm": {"kind": "fact", "text": "Tonight the Hunter shot the beast in its left arm."},
+    "f_silver_weakness": {"kind": "fact", "text": "Silver burns through a werewolf's man-skin: a cut from a silver blade shows the fur beneath."},
     "f_beast_too_fast": {"leak_words": [["too quick", "held still"], ["too fast", "hold"]], "kind": "fact", "text": "A werewolf is too quick to hit unless something holds it still."},
     "f_wine_heals": {"kind": "fact", "said_with": ["heal", "cure", "mend", "wound", "close", "remedy", "medicine", "better", "fix", "restor"],
       "text": "The blackberry wine is Grandmother's healing draught: it closes wounds."},
     "f_wine_heals_beast": {"kind": "fact", "text": "A draught that heals would heal the beast's silver wound too."},
     "f_innkeeper_paid_off": {"leak_words": [["paid", "keep quiet"], ["paid", "say nothing"], ["paid", "mouth shut"], ["coins", "keep quiet"], ["slipped me", "coin"], ["paid me", "forget"]], "kind": "fact",
-      "text": "The woodcutter paid the innkeeper to keep quiet about what he saw."},
+      "text": "The Woodcutter paid the Innkeeper to keep quiet about what he saw."},
     "f_beast_among_guests": {"kind": "fact", "text": "A werewolf is hiding in this inn, wearing one of the men here."},
     "f_frenzy_at_peak": {"kind": "fact", "text": "At the blood moon's peak the beast will throw off its man's skin and go into a frenzy."},
-    "f_chef_cooking_blood": {"leak_words": [["butcher"], ["meat", "stew"], ["beet", "juice"]], "kind": "fact", "text": "The chef's hands are red from butchering meat for the stew."},
-    "f_walks_without_limp": {"kind": "fact", "text": "The woodcutter crossed the room without the slightest limp."},
-    "f_flinches_from_silver": {"kind": "fact", "text": "The woodcutter recoiled from the silver as if it burned."},
-    "f_kitchen_quiet": {"leak_words": [["kitchen", "quiet all night"]], "kind": "fact", "text": "Nothing has been scratching at the kitchen door; the kitchen has been quiet all night."},
-    "l_noise_in_kitchen": {"kind": "lie", "text": "The woodcutter says something is scratching at the kitchen's back door.", "exposed_by": ["f_kitchen_quiet"]},
-    "l_axe_cut": {"kind": "lie", "text": "The woodcutter says he cut his hand on his own axe.", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]},
-    "l_sprained_ankle": {"kind": "lie", "text": "The woodcutter says he sprained his ankle in the snow.", "exposed_by": ["f_walks_without_limp"]},
-    "l_chef_bloody_hands": {"kind": "lie", "text": "The woodcutter says the chef came in from the snow tonight with blood on his hands.", "exposed_by": ["f_chef_cooking_blood"]},
-    "a_woodcutter_is_werewolf": {"kind": "accusation", "about": "woodcutter", "text": "The woodcutter is the werewolf.",
-      "supported_by": ["f_left_hand_bleeds", "f_flinches_from_silver", "f_walks_without_limp"]},
-    "a_chef_is_werewolf": {"kind": "accusation", "about": "chef", "text": "The chef is the werewolf.", "supported_by": ["l_chef_bloody_hands"]},
-    "a_hunter_is_werewolf": {"kind": "accusation", "about": "hunter", "text": "The hunter is the werewolf."},
-    "a_innkeeper_is_werewolf": {"kind": "accusation", "about": "innkeeper", "text": "The innkeeper is the werewolf."},
+    "f_chef_cooking_blood": {"leak_words": [["butcher"], ["meat", "stew"], ["beet", "juice"]], "kind": "fact", "text": "The red on the Chef's hands is beet juice and blood from the stew meat he butchered."},
+    "f_walks_without_limp": {"kind": "fact", "text": "The Woodcutter crossed the room without the slightest limp."},
+    "f_fur_under_the_cut": {"kind": "fact", "text": "Under the silver cut on the Woodcutter's skin lies coarse grey fur."},
+    "f_kitchen_quiet": {"leak_words": [["kitchen", "quiet all night"]], "kind": "fact", "text": "The Chef has heard nothing at the kitchen door all night."},
+    "f_back_door_untouched": {"kind": "fact", "text": "The snow outside the kitchen's back door lies smooth, and the door has not a scratch on it."},
+    "f_silver_knife_in_dresser": {"kind": "fact", "text": "The Chef keeps a silver knife in the kitchen dresser's drawer."},
+    "f_came_in_after_me": {"kind": "fact", "text": "The girl in red came in out of the storm after the Hunter did; everyone else was inside before him."},
+    "l_noise_in_kitchen": {"kind": "lie", "text": "The Woodcutter says something is scratching at the kitchen's back door.", "exposed_by": ["f_back_door_untouched"]},
+    "l_axe_cut": {"kind": "lie", "text": "The Woodcutter says he cut his hand on his own axe.", "exposed_by": ["f_shot_left_arm", "f_left_hand_bleeds"]},
+    "l_sprained_ankle": {"kind": "lie", "text": "The Woodcutter says he sprained his ankle in the snow.", "exposed_by": ["f_walks_without_limp"]},
+    "l_chef_bloody_hands": {"kind": "lie", "text": "The Woodcutter says the Chef came in from the snow tonight with blood on his hands.", "exposed_by": ["f_chef_cooking_blood"]},
+    "a_woodcutter_is_werewolf": {"kind": "accusation", "about": "woodcutter", "text": "The Woodcutter is the werewolf.",
+      "supported_by": ["f_left_hand_bleeds", "f_fur_under_the_cut", "f_walks_without_limp"]},
+    "a_chef_is_werewolf": {"kind": "accusation", "about": "chef", "text": "The Chef is the werewolf.", "supported_by": ["l_chef_bloody_hands"]},
+    "a_hunter_is_werewolf": {"kind": "accusation", "about": "hunter", "text": "The Hunter is the werewolf."},
+    "a_innkeeper_is_werewolf": {"kind": "accusation", "about": "innkeeper", "text": "The Innkeeper is the werewolf."},
     "a_player_is_werewolf": {"kind": "accusation", "about": "player", "text": "Red Riding Hood is the werewolf."}
   },
   "world_rules": [
     {"id": "clue_chain", "on": "belief", "believes": ["f_left_hand_bleeds", "f_shot_left_arm"],
+     "then": [{"op": "believe", "fact": "a_woodcutter_is_werewolf", "strong": false}]},
+    {"id": "three_clues", "on": "belief", "believes": ["f_left_hand_bleeds", "f_shot_left_arm", "f_walks_without_limp"],
      "then": [{"op": "believe", "fact": "a_woodcutter_is_werewolf"}]},
-    {"id": "silver_conclusion", "on": "belief", "believes": ["f_flinches_from_silver", "f_silver_weakness"],
+    {"id": "silver_conclusion", "on": "belief", "believes": ["f_fur_under_the_cut"],
      "then": [{"op": "believe", "fact": "a_woodcutter_is_werewolf"}]},
     {"id": "healing_heals_the_beast", "on": "belief", "believes": ["f_wine_heals"],
      "then": [{"op": "believe", "fact": "f_wine_heals_beast"}]},
-    {"id": "silver_test", "on": "event",
-     "match": {"command": ["use", "give"], "item_tag": "silver", "target_tag": "werewolf"},
-     "look": "{target} jerks back from the silver as if it burned.",
+    {"id": "silver_cut", "on": "event",
+     "match": {"command": ["use"], "item_tag": "silver_blade", "target_tag": "werewolf"},
+     "look": "The silver edge opens {target}'s skin; the cut smokes, and under it lies coarse grey fur.",
      "then": [
-       {"op": "reveal", "fact": "f_flinches_from_silver", "to": "area"},
-       {"op": "set_status", "who": "target", "name": "exposed"},
-       {"op": "cases", "cases": [{"when": [{"op": "holds", "item": "$item", "who": "target"}],
-                                  "then": [{"op": "transfer_item", "item": "$item", "to": "actor"}]}]}
+       {"op": "reveal", "fact": "f_fur_under_the_cut", "to": "area"},
+       {"op": "set_status", "who": "target", "name": "exposed"}
      ]},
-    {"id": "silver_proof", "on": "event",
-     "match": {"command": ["use", "give"], "item_tag": "silver", "target_not_tag": "werewolf"},
-     "then": [{"op": "notice", "text": "{target} handles the silver without flinching."}]},
+    {"id": "silver_cut_on_a_man", "on": "event",
+     "match": {"command": ["use"], "item_tag": "silver_blade", "target_not_tag": "werewolf"},
+     "then": [{"op": "notice", "text": "The silver nicks {target}'s skin, and the cut bleeds red, like any man's."}]},
     {"id": "wine_heals_the_beast", "on": "event",
      "match": {"command": ["give", "use"], "item": "blackberry_wine", "target_tag": "werewolf"},
      "then": [{"op": "consume", "item": "blackberry_wine"}, {"op": "end_game", "ending": "frenzy"}]},
@@ -352,52 +378,62 @@
      "then": [{"op": "believe", "fact": "f_beast_among_guests"}]},
     {"id": "accusation_means_a_beast_player", "on": "belief", "believes": ["a_player_is_werewolf"],
      "then": [{"op": "believe", "fact": "f_beast_among_guests"}]},
-    {"id": "flinch_means_a_beast", "on": "belief", "believes": ["f_flinches_from_silver"],
+    {"id": "fur_means_a_beast", "on": "belief", "believes": ["f_fur_under_the_cut"],
      "then": [{"op": "believe", "fact": "f_beast_among_guests"}]},
     {"id": "a_beast_frightens_the_fearful", "on": "belief", "believes": ["f_beast_among_guests"],
      "requires": [{"op": "target_tag", "who": "actor", "tag": "fearful"}],
+     "look": "{actor} goes grey and starts at every sound.", "importance": "normal",
      "then": [{"op": "set_status", "who": "actor", "name": "panicked", "rounds": 2}]},
+    {"id": "the_moon_presses_the_hunter", "on": "round_end",
+     "requires": [{"op": "turn_at_least", "turn": 6}, {"op": "alive", "who": "hunter"},
+                  {"op": "not_status", "who": "hunter", "name": "moon_dread"}],
+     "then": [{"op": "set_status", "who": "hunter", "name": "moon_dread"}]},
     {"id": "blood_moon_peak", "on": "round_end",
      "requires": [{"op": "turn_at_least", "turn": 10}, {"op": "alive", "who": "woodcutter"}],
      "then": [{"op": "end_game", "ending": "moon_peak"}]}
   ],
   "endings": {
     "hunters_night": {"type": "good", "title": "The Hunter's Night",
-      "epilogue": "The silver bullet finds its mark; the beast's true form shudders out of the woodcutter's skin. At first light the storm breaks, and you take the road on to Grandmother's."},
+      "epilogue": "The silver bullet finds its mark; the beast's true form shudders out of the Woodcutter's skin. At first light the storm breaks, and you take the road on to Grandmother's."},
     "wrongful_ghost": {"type": "bad", "title": "A Wrongful Ghost",
-      "epilogue": "The hunter's aim never wavered. Too late, the woodcutter smiles."},
+      "epilogue": "The Hunter's aim never wavered. Too late, the Woodcutter smiles."},
     "wasted_bullet": {"type": "bad", "title": "The Wasted Bullet",
-      "epilogue": "The last silver bullet is spent. The hunter sinks to the floor, and the thing by the fire stops pretending."},
+      "epilogue": "The last silver bullet is spent. The Hunter sinks to the floor, and the thing by the fire stops pretending."},
     "frenzy": {"type": "bad", "title": "Frenzy",
       "epilogue": "One swallow, and the silver wound closes like it was never there. The cloak splits; the beast, whole again, tears loose, and nothing in the inn can stop it now."},
     "died_a_man": {"type": "mixed", "title": "He Died a Man",
-      "epilogue": "The woodcutter falls as any man would, and stays a man: no fur, no fangs, only blood on the floorboards. The inn erupts; the chef screams, the innkeeper runs out into the snow. At first light the storm breaks and the soldiers come. Whatever he was, the moon passes without him, but they take the hunter away in irons for shooting a woodcutter by the fire."},
+      "epilogue": "The Woodcutter falls as any man would, and stays a man: no fur, no fangs, only blood on the floorboards. The inn erupts; the Chef screams, the Innkeeper runs out into the snow. At first light the storm breaks and the soldiers come. Whatever he was, the moon passes without him, but they take the Hunter away in irons for shooting a woodcutter by the fire."},
     "wrong_man": {"type": "bad", "title": "The Wrong Man",
-      "epilogue": "The silver bullet takes an innocent life. In the screaming that follows, nobody watches the woodcutter, and when the blood moon peaks he is no longer pretending."},
+      "epilogue": "The silver bullet takes an innocent life. In the screaming that follows, nobody watches the Woodcutter, and when the blood moon peaks he is no longer pretending."},
     "moon_peak": {"type": "bad", "title": "The Blood Moon Peaks",
-      "epilogue": "The moon reaches its height. By the fire, the woodcutter's back splits along the spine, and what climbs out of him is all teeth. The lamps go out one by one."}
+      "epilogue": "The moon reaches its height. By the fire, the Woodcutter's back splits along the spine, and what climbs out of him is all teeth. The lamps go out one by one."}
   },
+  "seed": [
+    {"kind": "said", "actor": "hunter", "to": ["player"], "witnesses": ["hunter", "player"],
+     "words": "Keep your voice down, girl. I tracked a werewolf here through the storm, and it's wearing one of the men in this inn. They were all inside before I came in; you came in after me, so it isn't you. They won't talk to me. They might talk to you. My last silver bullet is for the kill. To prove which man it is takes silver to his skin: it burns through the man-skin and shows the fur. And keep it quiet. Frightened people make noise, and noise lets a beast slip away."}
+  ],
   "characters": {
     "player": {
-      "name": "Red Riding Hood", "player": true, "pos": [10, 5], "watchful": true, "charisma": 1,
-      "tags": ["traveller"], "knows": ["f_wine_heals", "f_beast_among_guests", "f_frenzy_at_peak"],
+      "name": "Red Riding Hood", "color": "bright_red", "player": true, "pos": [8, 5], "watchful": true, "charisma": 1,
+      "tags": ["traveller"], "knows": ["f_wine_heals", "f_beast_among_guests", "f_frenzy_at_peak", "f_silver_weakness"],
       "inspect": "A girl in a red hooded cloak, snow melting on her shoulders, a basket on her arm.",
-      "commands": ["move", "talk", "give", "inspect", "use", "detain_rope", "rent_room", "buy_supper"]
+      "commands": ["move", "talk", "give", "take", "inspect", "use", "detain_rope", "rent_room", "buy_supper"]
     },
     "hunter": {
-      "name": "the hunter", "pos": [13, 1], "watchful": true, "charisma": 0, "tags": ["hunter"],
-      "knows": ["f_shot_left_arm", "f_silver_weakness", "f_beast_too_fast", "f_beast_among_guests", "f_frenzy_at_peak"],
+      "name": "the Hunter", "color": "green", "pos": [7, 5], "watchful": true, "charisma": 0, "tags": ["hunter"],
+      "knows": ["f_shot_left_arm", "f_silver_weakness", "f_beast_too_fast", "f_beast_among_guests", "f_frenzy_at_peak",
+                "f_came_in_after_me"],
       "card": {
-        "appearance": "A broad, grizzled man with one eye and a patch over the other, his right leg bound in bloody cloth, rifle across his knees in the corner.",
-        "backstory": "The same breed of beast took your eye years ago. Tonight you tracked one to this inn and put a silver bullet in its left arm before it vanished among the guests. At the door you told the girl in red what you are hunting and asked for her help.",
-        "goal": "Find which man the beast is wearing and kill it with your last silver bullet before the blood moon peaks. The guests close up around you; the girl can get them talking, so you keep her close and weigh what she brings you. A clear shot at a beast held still will not come twice.",
-        "secret": "You are in pain and afraid you will miss: you fire only at a beast held still, never at one free to dodge. Men hang for killing men, so you want proof before you shoot; silver against its skin would show everyone what it is.",
+        "appearance": "A broad, grizzled man with one eye and a patch over the other, his right leg bound in bloody cloth, a long rifle in the crook of his arm.",
+        "backstory": "The same breed of beast took your eye years ago. Tonight you tracked one through the storm and put a silver bullet in its left arm; it slipped into this inn ahead of you, and every guest was already inside by the time you came in. Only the girl in red came in after you. You stopped her at the door, told her what you hunt and asked for her help.",
+        "goal": "Find which man the beast is wearing and see it killed with your last silver bullet before the blood moon peaks. The guests close up around you; the girl can get them talking, so you keep her close and weigh what she brings you.",
+        "secret": "You are in pain and afraid you will miss: a beast free to move is too quick to hit, and with your leg you cannot hold a man down yourself. Men hang for killing men, and you will not hang for a beast that died looking like one: you want the others to have seen the proof before you fire. Silver burns through the beast's man-skin, so a cut from a silver blade shows the fur; your bullet is for the kill, not for proving.",
         "temperament": "Short-tempered, deeply suspicious, few words, hates being lied to. You keep the hunt quiet: frightened people make noise, and noise lets a beast slip away.",
         "behaviour": {
           "suspicious": "Cold, curt; you watch them.",
           "trustful": "You listen and answer plainly.",
           "cooperative": "You share what you know of the beast and plan with them.",
-          "hostile": "Silent, rifle raised at them."
+          "hostile": "Cold and silent toward them, the rifle never far from hand."
         },
         "speech": "Clipped, gruff sentences. Calls the player 'girl'."
       },
@@ -405,8 +441,6 @@
       "commands": ["move", "talk", "give", "inspect", "use", "detain_gunpoint", "shoot"],
       "start_scores": {"*": 40, "player": 25},
       "guarded": {"f_beast_too_fast": ["trustful", "cooperative"]},
-      "standoff_on_hostile": true,
-      "standoff_notice": "{actor} raises the rifle at {target}.",
       "appraisal": [
         {"category": "lie_exposed", "detector": "contradiction", "change": 30},
         {"category": "obstructs_investigation", "detector": "judgment", "change": 25, "note": "they get in the way of finding the beast (hide things, stall, send you off for nothing)"},
@@ -414,11 +448,13 @@
         {"category": "defends_suspect", "detector": "judgment", "change": 20, "note": "they defend someone you suspect"},
         {"category": "shares_wine", "detector": "event", "change": -40, "match": {"command": ["give"], "item": "blackberry_wine", "target": "self"}},
         {"category": "logical_clue", "detector": "clue", "change": -30},
-        {"category": "public_silver_test", "detector": "event", "change": -25, "match": {"command": ["use", "give"], "item_tag": "silver"}},
+        {"category": "public_silver_test", "detector": "event", "change": -25, "match": {"command": ["use"], "item_tag": "silver_blade"}},
         {"category": "wild_accusation", "detector": "judgment", "change": 15, "note": "they accuse someone with no evidence behind it"}
       ],
       "alarming": [{"command": ["detain"]}, {"command": ["talk"], "shout": true}],
       "aims": [
+        {"from_turn": 1, "to_turn": 10, "goal": "Someone in this room has become your enemy.",
+         "when": [{"op": "attitude", "toward": "anyone_here", "is": ["hostile"]}]},
         {"from_turn": 1, "to_turn": 10, "goal": "You are holding someone at rifle point.",
          "when": [{"op": "status", "who": "actor", "name": "standoff"}]},
         {"from_turn": 5, "to_turn": 6, "goal": "Press the girl in red: what has she found, and is she really on your side?", "prefer_commands": ["move", "talk"],
@@ -426,29 +462,29 @@
       ]
     },
     "innkeeper": {
-      "name": "the innkeeper", "pos": [12, 5], "watchful": true, "charisma": 0, "tags": ["innkeeper", "fearful"],
+      "name": "the Innkeeper", "color": "bright_blue", "pos": [12, 5], "watchful": true, "charisma": 0, "tags": ["innkeeper", "fearful"],
       "knows": ["f_left_hand_bleeds", "f_innkeeper_paid_off"],
       "card": {
         "appearance": "A stout man in a stained apron with a ring of keys at his belt, forever wiping the same mug.",
         "backstory": "You own the Broken Timber Inn; every coin you have is in these walls. Tonight the storm has filled it with strangers.",
         "goal": "Get through the night with the inn in one piece and paid for, and with nothing said that would keep travellers away for years.",
-        "secret": "You saw the woodcutter's left hand dripping blood when he came in. He slipped you coins to keep your mouth shut, and you took them. You keep a bargain for as long as nobody pays you better or wins you over.",
+        "secret": "You saw the Woodcutter's left hand dripping blood when he came in. He slipped you coins to keep your mouth shut, and you took them. A bargain is a bargain, until someone pays you better.",
         "temperament": "Greedy and nervous. Money opens you up: a paying guest gets your warmth and your gossip, a freeloader gets nothing. Food is stock and stock is money; seeing it given away free galls you. A monster under your roof would ruin you, and talk of one sets your nerves screaming. Where money is concerned you lie smoothly, without a flicker.",
         "behaviour": {
           "suspicious": "Grudging, short; you bring up payment.",
-          "trustful": "Chatty and gossipy.",
-          "cooperative": "You whisper what you saw tonight and who paid you to forget it.",
+          "trustful": "Chatty; a paying guest gets your gossip, within reason.",
+          "cooperative": "Loose-tongued with whoever has paid you well, as long as the wrong ears are not near.",
           "hostile": "You refuse to talk and side with whoever keeps the inn standing."
         },
         "speech": "Wheedling, nervous, talks about money and damages."
       },
-      "inspect": "A pocket of his apron clinks with more coin than a snowed-in night should bring; his eyes slide to the woodcutter, then away.",
+      "inspect": "A pocket of his apron clinks with more coin than a snowed-in night should bring; his eyes slide to the Woodcutter, then away.",
       "commands": ["move", "talk", "give", "inspect", "use"],
       "start_scores": {"player": 40, "woodcutter": 30, "hunter": 45, "chef": 15},
-      "guarded": {"f_left_hand_bleeds": ["cooperative"], "f_innkeeper_paid_off": ["cooperative"]},
+      "guarded": {"f_left_hand_bleeds": ["trustful", "cooperative"], "f_innkeeper_paid_off": ["cooperative"]},
       "appraisal": [
-        {"category": "pays_for_lodging", "detector": "event", "change": -40, "match": {"command": ["rent_room", "buy_supper"], "target": "self"}},
-        {"category": "pays_or_bribes", "detector": "event", "change": -30, "match": {"command": ["give"], "item": "coin_purse", "target": "self"}},
+        {"category": "pays_for_lodging", "detector": "event", "change": -20, "match": {"command": ["rent_room", "buy_supper"], "target": "self"}},
+        {"category": "bribed", "detector": "event", "change": -40, "match": {"command": ["give"], "item": "coin_purse", "target": "self"}},
         {"category": "threatens_inn", "detector": "manner", "change": 30, "manners": ["threatening", "violent"]},
         {"category": "protects_inn", "detector": "judgment", "change": -20, "note": "they look after the inn or warn you about a danger to it"},
         {"category": "refuses_to_pay", "detector": "judgment", "change": 10, "note": "they will not pay what they owe"},
@@ -461,8 +497,8 @@
       ]
     },
     "chef": {
-      "name": "the chef", "pos": [3, 3], "watchful": false, "charisma": 1, "tags": [],
-      "knows": ["f_chef_cooking_blood", "f_kitchen_quiet"],
+      "name": "the Chef", "color": "bright_cyan", "pos": [3, 3], "watchful": false, "charisma": 1, "tags": [],
+      "knows": ["f_chef_cooking_blood", "f_kitchen_quiet", "f_silver_knife_in_dresser"],
       "card": {
         "appearance": "A round, rosy man with flour on his sleeves and red-stained hands.",
         "backstory": "You have cooked at the inn for twenty years and fed every stray who came in from the snow.",
@@ -471,13 +507,13 @@
         "temperament": "Very kind, honest, trusting, a little gullible.",
         "behaviour": {
           "trustful": "Warm and helpful.",
-          "cooperative": "You lend the silver cutlery and vouch for the girl to the hunter.",
+          "cooperative": "Anything in your kitchen is theirs for the asking, and you speak up for them.",
           "suspicious": "Nervous; you keep your distance.",
           "hostile": "Frightened; you refuse."
         },
         "speech": "Warm, homely, hums, calls people 'love' and 'dearie'."
       },
-      "inspect": "The red on his hands is meat juice and beet; he hums while he works.",
+      "inspect": "Red to the wrists; he hums while he works and smells of onions and thyme.",
       "commands": ["move", "talk", "give", "inspect", "use"],
       "start_scores": {"*": 25},
       "appraisal": [
@@ -495,14 +531,14 @@
       ]
     },
     "woodcutter": {
-      "name": "the woodcutter", "pos": [9, 2], "watchful": false, "charisma": 2, "tags": ["werewolf"],
+      "name": "the Woodcutter", "color": "yellow", "pos": [9, 2], "watchful": false, "charisma": 2, "tags": ["werewolf"],
       "knows": ["l_axe_cut", "l_sprained_ankle", "l_chef_bloody_hands", "l_noise_in_kitchen"],
       "card": {
-        "appearance": "A big man hunched in a heavy cloak by the fire, hood low, stammering softly.",
-        "backstory": "You are a blood-moon wolf wearing a woodcutter's skin. The hunter shot you in the left arm tonight before you slipped in out of the storm. The innkeeper saw your hand bleeding as you came in; you paid him to keep quiet.",
-        "goal": "Stay hidden among the guests until the blood moon peaks and your full strength comes. The girl's basket smells of healing; you want what is in it.",
-        "secret": "Everything. You never admit what you are. You keep your wounded left arm hidden under the cloak and draw eyes elsewhere: the ankle, the cold. Your lies are your weapons: the axe cut, the sprained ankle, the noise at the kitchen door, the chef's bloody hands.",
-        "temperament": "As played: timid, gentle, frail, stuttering, grateful for any kindness. Underneath: patient, cunning, and quick to turn suspicion onto someone else.",
+        "appearance": "A big man hunched in a heavy cloak, hood low, stammering softly.",
+        "backstory": "You are a blood-moon wolf wearing a woodcutter's skin. The Hunter's silver bullet tore your left arm tonight; the wound will not close, and you came in out of the storm weak and starving. The Innkeeper saw your hand bleeding as you came in; you paid him to keep quiet.",
+        "goal": "Eat, rest and stay unseen until the wound closes or the moon's peak gives you back your strength; a break in the storm would let you slip away. Your nose tells you the girl's basket holds something that heals.",
+        "secret": "Everything. You never admit what you are. To anyone watching you are only a cold, hungry traveller; the wound under the cloak is yours alone. When eyes turn your way, you turn them elsewhere: the axe cut, the sprained ankle, the noise at the kitchen door, the Chef's bloody hands.",
+        "temperament": "As played: timid, gentle, frail, stuttering, grateful for any kindness, too proud to beg twice. Underneath: patient, cunning, and quick to turn suspicion onto someone else.",
         "behaviour": {
           "cooperative": "Grateful, clinging, sweet.",
           "trustful": "Meek and friendly.",
@@ -517,12 +553,14 @@
       "start_scores": {"player": 30, "chef": 20, "innkeeper": 30, "hunter": 70},
       "appraisal": [
         {"category": "detained_me", "detector": "event", "change": 40, "match": {"command": ["detain"], "target": "self"}},
-        {"category": "silver_on_me", "detector": "event", "change": 40, "match": {"command": ["use", "give"], "item_tag": "silver", "target": "self"}},
+        {"category": "silver_on_me", "detector": "event", "change": 40, "match": {"command": ["use"], "item_tag": "silver_blade", "target": "self"}},
         {"category": "accused_me", "detector": "event", "change": 30, "match": {"command": ["talk"], "fact": "a_woodcutter_is_werewolf", "target": "self"}}
       ],
       "aims": [
-        {"from_turn": 1, "to_turn": 3, "goal": "Play the poor frozen traveller: win the girl's and the chef's pity, and get close to the girl's basket.", "prefer_commands": ["talk"]},
-        {"from_turn": 4, "to_turn": 10, "goal": "Keep suspicion off yourself: steer it toward someone else, or send the hunter and the girl after a false scent.", "prefer_commands": ["talk", "move"]}
+        {"from_turn": 1, "to_turn": 10, "goal": "You are starving, and the wound under your cloak will not stop aching.",
+         "when": [{"op": "none", "none": [{"op": "received", "item": "stew"}]}], "times": 2, "every": 2},
+        {"from_turn": 2, "to_turn": 10, "goal": "Someone in this room has turned against you.",
+         "when": [{"op": "attitude", "toward": "anyone_here", "is": ["hostile"]}], "every": 2}
       ]
     }
   }

@@ -3,6 +3,13 @@
     "Aim": {
       "additionalProperties": false,
       "properties": {
+        "every": {
+          "default": 1,
+          "description": "Rounds between two turns from this aim (1: any round).",
+          "minimum": 1,
+          "title": "Every",
+          "type": "integer"
+        },
         "from_turn": {
           "minimum": 1,
           "title": "From Turn",
@@ -18,6 +25,20 @@
           },
           "title": "Prefer Commands",
           "type": "array"
+        },
+        "times": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "At most this many turns from this aim in the whole night (D47): a want that is refused is not pressed for ever. None: no limit.",
+          "title": "Times"
         },
         "to_turn": {
           "minimum": 1,
@@ -228,6 +249,19 @@
           "title": "Charisma",
           "type": "integer"
         },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The terminal color of this name, from gm.core.terminal.PALETTE.",
+          "title": "Color"
+        },
         "commands": {
           "description": "Command ids on this character's menu.",
           "items": {
@@ -268,6 +302,7 @@
           "type": "array"
         },
         "name": {
+          "description": "As it reads mid-sentence: \"the Innkeeper\", \"Red Riding Hood\" (D48).",
           "title": "Name",
           "type": "string"
         },
@@ -296,17 +331,6 @@
           },
           "title": "Schedule",
           "type": "array"
-        },
-        "standoff_notice": {
-          "default": "{actor} raises a weapon at {target}.",
-          "title": "Standoff Notice",
-          "type": "string"
-        },
-        "standoff_on_hostile": {
-          "default": false,
-          "description": "Raises a weapon at anyone it turns hostile to.",
-          "title": "Standoff On Hostile",
-          "type": "boolean"
         },
         "start_scores": {
           "additionalProperties": {
@@ -400,6 +424,14 @@
           "title": "Name",
           "type": "string"
         },
+        "optional": {
+          "description": "Params that may be left out; the effect decides what an absent one means (talk's volume, D45).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Optional",
+          "type": "array"
+        },
         "params": {
           "additionalProperties": {
             "$ref": "#/$defs/HandleType"
@@ -439,6 +471,62 @@
       ],
       "title": "Detector",
       "type": "string"
+    },
+    "Earshot": {
+      "additionalProperties": false,
+      "description": "How far one volume carries (D45). Tiles are counted as steps, diagonals included (D41).",
+      "properties": {
+        "addressed_only": {
+          "default": false,
+          "description": "Only the people addressed hear the words (a whisper), however close anyone else stands.",
+          "title": "Addressed Only",
+          "type": "boolean"
+        },
+        "other_rooms": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What everyone in the other rooms perceives, with {speaker} and {area}; null: nothing.",
+          "title": "Other Rooms"
+        },
+        "seen_by_watchful": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a watchful person in the room who does not hear the words perceives, with {speaker} and {addressed}; null: nothing.",
+          "title": "Seen By Watchful"
+        },
+        "tiles": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Heard word for word within this many tiles in the same room; null: the whole room.",
+          "title": "Tiles"
+        }
+      },
+      "required": [
+        "tiles"
+      ],
+      "title": "Earshot",
+      "type": "object"
     },
     "EndingDef": {
       "additionalProperties": false,
@@ -744,14 +832,45 @@
         "place",
         "inspectable",
         "audience",
-        "text"
+        "text",
+        "volume"
       ],
       "title": "HandleType",
       "type": "string"
     },
+    "HandoverWords": {
+      "additionalProperties": false,
+      "description": "Words that hand something over, for the check that sends back a gesture or a line giving away an item\nthe engine will not move (D46, D43.8). Matched whole, in one sentence with a word naming the item.",
+      "properties": {
+        "gesture": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Gesture",
+          "type": "array"
+        },
+        "speech": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Speech",
+          "type": "array"
+        }
+      },
+      "title": "HandoverWords",
+      "type": "object"
+    },
     "ItemDef": {
       "additionalProperties": false,
       "properties": {
+        "called": {
+          "description": "Words that name it in a line or a gesture, e.g. [\"coins\", \"purse\"]; the last word of its id always counts (\"silver_bullet\": \"bullet\"). Used to catch a gesture handing over an item (D46).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Called",
+          "type": "array"
+        },
         "description": {
           "title": "Description",
           "type": "string"
@@ -982,6 +1101,77 @@
       "title": "ScheduleStep",
       "type": "object"
     },
+    "SeedEvent": {
+      "additionalProperties": false,
+      "description": "Something that happened before the first round (D47), put in the chronicle at round 0 so the people who\nwere there remember it: the hunter's talk with the girl at the door. The intro tells the player the same\nstory in prose; a seed is what the characters themselves carry.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who spoke or acted.",
+          "title": "Actor"
+        },
+        "importance": {
+          "default": "high",
+          "enum": [
+            "low",
+            "normal",
+            "high"
+          ],
+          "title": "Importance",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "said",
+            "notice"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "For `notice`: what was seen. A `said` seed's text is built.",
+          "title": "Text",
+          "type": "string"
+        },
+        "to": {
+          "description": "For `said`: whom it was said to.",
+          "items": {
+            "type": "string"
+          },
+          "title": "To",
+          "type": "array"
+        },
+        "witnesses": {
+          "description": "Everyone who was there; each perceived it in full.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Witnesses",
+          "type": "array"
+        },
+        "words": {
+          "default": "",
+          "description": "For `said`: the words, as spoken.",
+          "title": "Words",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "witnesses"
+      ],
+      "title": "SeedEvent",
+      "type": "object"
+    },
     "SocialRules": {
       "additionalProperties": false,
       "description": "Every number of the social layer, so no number lives in code (principle 2).",
@@ -1009,9 +1199,10 @@
           "title": "Attitude Bands",
           "type": "array"
         },
-        "conversation_idle_rounds": {
+        "engagement_rounds": {
           "default": 1,
-          "title": "Conversation Idle Rounds",
+          "description": "How many rounds an exchange keeps two people talking with each other (D45): words with no one named go to the people of one's latest exchange within this many rounds.",
+          "title": "Engagement Rounds",
           "type": "integer"
         },
         "facing": {
@@ -1025,6 +1216,20 @@
           ],
           "title": "Facing",
           "type": "string"
+        },
+        "handover": {
+          "$ref": "#/$defs/HandoverWords"
+        },
+        "hearing": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Earshot"
+          },
+          "description": "How far each volume carries (D45).",
+          "propertyNames": {
+            "$ref": "#/$defs/Volume"
+          },
+          "title": "Hearing",
+          "type": "object"
         },
         "hostile_score": {
           "default": 100,
@@ -1131,6 +1336,16 @@
         "floor"
       ],
       "title": "Terrain",
+      "type": "string"
+    },
+    "Volume": {
+      "description": "How loudly a line is spoken; with distance, it decides who hears it (D45).",
+      "enum": [
+        "whisper",
+        "talk",
+        "shout"
+      ],
+      "title": "Volume",
       "type": "string"
     }
   },
@@ -1241,6 +1456,14 @@
     "schema_version": {
       "title": "Schema Version",
       "type": "integer"
+    },
+    "seed": {
+      "description": "Events before the first round, in order: the chronicle starts with them (D47).",
+      "items": {
+        "$ref": "#/$defs/SeedEvent"
+      },
+      "title": "Seed",
+      "type": "array"
     },
     "title": {
       "title": "Title",

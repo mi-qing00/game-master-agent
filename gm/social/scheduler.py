@@ -35,12 +35,14 @@ class TurnScheduler:
     def _said(self, rnd: "Round", event: ChronicleEvent) -> None:
         world = rnd.world
         speaker = event.actor
-        named, told = event.data.get("to", []), event.data.get("told", [])
+        told = event.data.get("told", [])  # the people it was said to who heard it (D45)
+        everyone = bool(event.data.get("everyone"))
         shout = bool(event.data.get("shout"))
         heard = [w for w, sense in event.witnesses.items() if sense == "full" and w != speaker]
-        for listener in heard:
-            # D22: only those addressed answer; the player's words also reach the room when she names no one.
-            if listener in told and (speaker == world.player_id or (listener in named and not shout)):
+        for listener in told:
+            # D22: only those addressed answer; words to everyone call for answers only when she says them.
+            # Overhearing is never a turn: the line is in the hearer's view the next time it acts.
+            if speaker == world.player_id or not everyone:
                 rnd.request(listener, "addressed", f"{rnd.name(speaker)} spoke to them", seq=event.seq)
         for fact in event.data.get("facts", []):
             accused = world.facts[fact].about

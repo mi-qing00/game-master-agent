@@ -19,7 +19,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from gm.models.social import Conversation, SocialState, SocialWorld
+from gm.models.social import SocialState, SocialWorld
 from gm.social.engine import new_social_state
 from gm.social.round import Round
 from tests.social_support import make_round
@@ -37,9 +37,9 @@ COMMANDS: dict[str, dict] = {
     "move": _command("move", "Walk to a person, a fixture or a room.", {"to": "place"},
                      [{"op": "not_status", "who": "actor", "name": "detained"}, {"op": "reachable", "to": "$to"}],
                      [{"op": "move", "to": "$to"}], describe="{actor} walks over to {to}"),
-    "talk": _command("talk", "Say something to people in the room, or to everyone (a shout).",
-                     {"to": "audience", "words": "text"}, [{"op": "same_area", "who": "$to"}], [{"op": "speak"}],
-                     aimed="to", describe="{actor} speaks to {to}"),
+    "talk": _command("talk", "Say something to people, or to everyone who can hear you; whisper, talk or shout.",
+                     {"to": "audience", "words": "text", "volume": "volume"}, [{"op": "same_area", "who": "$to"}], [{"op": "speak"}],
+                     aimed="to", describe="{actor} speaks to {to}", optional=["volume"]),
     "give": _command("give", "Hand an item you hold to someone next to you.", {"item": "item", "target": "character"},
                      [{"op": "holds", "item": "$item"}, {"op": "not_self", "who": "$target"},
                       {"op": "alive", "who": "$target"}, {"op": "adjacent", "who": "$target"}],
@@ -64,7 +64,9 @@ COMMANDS: dict[str, dict] = {
                                 [{"op": "holds", "item": "rifle"}, {"op": "not_self", "who": "$target"},
                                  {"op": "same_area", "who": "$target"},
                                  {"op": "attitude", "toward": "$target", "not": ["trustful", "cooperative"]}],
-                                [{"op": "set_status", "who": "$target", "name": "detained", "rounds": 2}],
+                                [{"op": "set_status", "who": "$target", "name": "detained", "rounds": 2},
+                                 {"op": "set_status", "who": "actor", "name": "standoff", "target": "$target",
+                                  "rounds": 2}],
                                 manner="threatening", aimed="target", describe="{actor} levels the rifle at {target}",
                                 reply=True),
     "shoot": _command("shoot", "Fire the bullet at someone you have held at gunpoint since last round.",
@@ -112,9 +114,10 @@ CHARACTERS: dict[str, dict] = {
     "guard": {"name": "the guard", "pos": [9, 1], "watchful": True, "tags": ["hunter"], "card": _card("Find the wolf."),
               "knows": ["f_shot_arm", "f_fast"], "commands": [*BASIC, "detain_gunpoint", "shoot"],
               "start_scores": {"*": 40}, "guarded": {"f_fast": ["trustful", "cooperative"]},
-              "standoff_on_hostile": True, "standoff_notice": "{actor} raises the rifle at {target}.",
               # D44: no turn is carried; a rifle raised is a standing reason to act, given by a triggered aim.
-              "aims": [{"from_turn": 1, "to_turn": 5, "goal": "You are holding someone at rifle point.",
+              "aims": [{"from_turn": 1, "to_turn": 5, "goal": "Someone in this room has become your enemy.",
+                        "when": [{"op": "attitude", "toward": "anyone_here", "is": ["hostile"]}]},
+                       {"from_turn": 1, "to_turn": 5, "goal": "You are holding someone at rifle point.",
                         "when": [{"op": "status", "who": "actor", "name": "standoff"}]}],
               "alarming": [{"command": ["detain"]}, {"command": ["talk"], "shout": True}],
               "appraisal": [
@@ -241,6 +244,7 @@ WORLD: dict[str, Any] = {
          "then": [{"op": "notice", "text": "{target} handles the silver without flinching."}]},
         {"id": "wolf_scares_the_fearful", "on": "belief", "believes": ["a_wolf"],
          "requires": [{"op": "target_tag", "who": "actor", "tag": "fearful"}],
+         "look": "{actor} goes pale.", "importance": "normal",
          "then": [{"op": "set_status", "who": "actor", "name": "rattled", "rounds": 2}]},
         {"id": "peak", "on": "round_end",
          "requires": [{"op": "turn_at_least", "turn": 5}, {"op": "alive", "who": "wolf"}],
@@ -279,8 +283,8 @@ def rules_round(number: int = 1, rolls: list[int] | None = None) -> tuple[Social
 
 
 def guard_with_keeper() -> tuple[SocialWorld, SocialState]:
-    """The guard, the keeper and the player in one conversation: the keeper is not trusted by the guard."""
+    """The guard, the keeper and the player within talking distance of each other (D45): whatever the guard says
+    at an ordinary voice, the keeper hears, and the guard does not trust the keeper."""
     world, state = fresh_rules()
-    state.conversations.append(Conversation(id="t9", area="front", participants=["guard", "keeper", "player"],
-                                            last_spoken=1))
+    state.characters["player"].pos = (8, 2)  # next to the guard (9, 1); the keeper (8, 4) is 3 tiles from him
     return world, state

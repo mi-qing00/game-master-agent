@@ -6,9 +6,10 @@ import json
 from gm.models.social import FactKind, HandleType
 from gm.social.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView
 from gm.social.commands import check, menu
-from gm.social.conversations import guarded, spoken_guarded
-from gm.social.engine import dry_run, judgment_categories
+from gm.social.engine import after_walk, dry_run, judgment_categories, reply_heard, walk_target
 from gm.social.grid import area_of
+from gm.social.handover import handover_problem
+from gm.social.hearing import talking_with
 from gm.social.prompts.views import (
     accusations,
     audience_missing,
@@ -17,14 +18,16 @@ from gm.social.prompts.views import (
     guarded_view,
     handles,
     held,
+    in_earshot,
     menu_docs,
     people,
     people_here,
-    told_by_reply,
+    voice_docs,
 )
 from gm.social.round import Round, label, moods_of, pending_claims
+from gm.social.speech import guarded, spoken_guarded
 
-NPC_VERSION = "npc-8.0"
+NPC_VERSION = "npc-9.0"
 WITNESS_VERSION = "witness-7.0"
 CHOICE_VERSION = "choice-6.1"
 
@@ -59,6 +62,7 @@ JUDGMENTS you may make (only these names; "toward" is the character it is about)
 Reply with one JSON object:
 {{"move": "<where to walk first, or null>", "command": "<one command, or null>", "params": {{...}},
   "words": "<what you say aloud, one to three sentences, or null>",
+  "volume": "whisper|talk|shout (null: talk)",
   "gesture": "<what others see you do, third person, starting with a verb (\"wipes the mug\"), or null>",
   "facts": [{{"id": "<id from FACTS YOU CAN SHARE>", "quote": "<the exact words in your line that state it>"}}],
   "persuade": true|false,
@@ -67,10 +71,12 @@ Reply with one JSON object:
 
 Rules:
 - Doing nothing is fine: all fields null or empty.
-- Words without a command go to whoever addressed you, else the person you walk up to, else your
-  conversation. If none of those (see WHY YOU ACT NOW and IN CONVERSATION WITH), or to speak to someone
-  else, use command "{world.rules.speech_command}" with params {{"to": [ids]}}. "everyone" is a shout to the
-  whole room: use it only when you mean to shout. Words with another command are said as you do it.
+- Words without a command go to whoever addressed you, else the person you walk up to, else whoever you
+  are talking with. If none of those (see WHY YOU ACT NOW and TALKING WITH), or to speak to someone else,
+  use command "{world.rules.speech_command}" with params {{"to": [ids]}} ("everyone": all who hear you).
+  Words with another command are said as you do it.
+- Your voice carries as far as its volume: {voice_docs(world)} Anyone who hears your words knows them,
+  whoever you said them to.
 - Judge every claim in CLAIMS TO JUDGE: believe or doubt, from your knowledge, your attitude toward the
   speaker and how believable it sounds. From someone you are cooperative toward, believe a claim unless it
   contradicts what you know. An accusation with no evidence given and nothing you already know behind it
@@ -109,7 +115,6 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
     kept = [f for f, people in guards.items() if not people]
     careful = {f: people for f, people in guards.items() if people}
     shareable = [f["id"] for f in beliefs if f["id"] not in kept] + [a["id"] for a in accusations(world)]
-    conversation = next((c.participants for c in state.conversations if npc in c.participants), [])
     clock = world.clock[rnd.number - 1] if 0 < rnd.number <= len(world.clock) else ""
     parts = [
         f"ROUND {rnd.number} of {world.rules.max_turns}. {clock}",
@@ -127,10 +132,11 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
         # D44: both from the NPC's own view of the chronicle: only what it witnessed, when it happened.
         "THIS ROUND YOU PERCEIVED: " + json.dumps(ChronicleView(npc, NPC_NOW).texts(rnd)),
         "EARLIER TONIGHT: " + json.dumps(ChronicleView(npc, NPC_EARLIER).texts(rnd, dated=True)),
-        "IN CONVERSATION WITH: " + json.dumps([c for c in conversation if c != npc]),
+        "TALKING WITH: " + json.dumps(talking_with(rnd, npc)),
+        "WITHIN EARSHOT OF YOUR ORDINARY VOICE: " + json.dumps(in_earshot(rnd, npc)),
         "FACTS YOU CAN SHARE: " + json.dumps(shareable),
         *([f"FACTS YOU KEEP TO YOURSELF FOR NOW (do not say or hint at them): {json.dumps(kept)}"] if kept else []),
-        *(["GUARDED FACTS (say each only to these people, naming only them in \"to\"; never to anyone else): "
+        *(["GUARDED FACTS (say each only where no one but these people can hear it): "
            + json.dumps(careful)] if careful else []),
         "HANDLES: " + json.dumps(handles(rnd)),
     ]
@@ -177,8 +183,8 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
             return f"facts {bad} are not in FACTS YOU CAN SHARE"
         if audience_missing(rnd, npc, reply, addressed_by) and not warned:
             warned.append(True)
-            here = people_here(rnd, npc)
-            return ("no one is addressing you and you are in no conversation, so your words reach no one: set "
+            here = people_here(after_walk(rnd, npc, walk_target(reply)), npc)  # D49: where the words are said
+            return ("no one is addressing you and you are talking with no one, so your words reach no one: set "
                     f'"command": "{world.rules.speech_command}" and "params": {{"to": [ids of whom you speak to]}}, '
                     f'from the people here: {here} ("everyone" only if you mean to shout to the room)')
         # D32: a gesture is seen by everyone in the room, so it may show a guarded fact only to a room that may
@@ -187,12 +193,19 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
         shown = [f for f in spoken_guarded(rnd, npc, reply.gesture or "") if guarded(rnd, npc, f, present)]
         if shown:
             return f"your gesture gives away {sorted(shown)}, which you keep to yourself: rewrite the gesture"
-        told = told_by_reply(rnd, npc, reply, addressed_by)
+        # D46: only a command moves an item; a gesture or a line that hands one over must match one.
+        handover = handover_problem(rnd, npc, reply.gesture, reply.words, reply.params if reply.command else None)
+        if handover:
+            return handover
+        heard = reply_heard(rnd, npc, reply, addressed_by)
+        hearers = [h for h in heard.hearers if h != npc] if heard else []
         said = set(ids) | set(spoken_guarded(rnd, npc, reply.words or ""))
-        overheard = sorted(f for f in said if f in guards and guarded(rnd, npc, f, told))
+        overheard = sorted(f for f in said if f in guards and guarded(rnd, npc, f, hearers))
         if overheard:
-            return (f"facts {overheard} are guarded: say them only to {[guards[f] for f in overheard]}, naming only "
-                    "them in params.to with command talk, or rewrite your words without saying or hinting at them")
+            others = sorted(h for h in hearers if not any(h in guards[f] for f in overheard))
+            return (f"facts {overheard} are guarded, and {others} would hear these words: they are for "
+                    f"{[guards[f] for f in overheard]} alone. Speak where only they can hear (a whisper next to "
+                    "them, or away from the others), or rewrite your words without saying or hinting at them")
         unjudged = [c.id for c in pending_claims(rnd.state, npc) if c.id not in reply.beliefs]
         if unjudged:
             return f"beliefs must give a verdict (believe or doubt) for every claim; missing {unjudged}"
@@ -202,10 +215,13 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
         if reply.move and world.handle_type(reply.move) not in (HandleType.CHARACTER, HandleType.FIXTURE,
                                                                  HandleType.AREA):
             return f"move target {reply.move!r} is not a person, fixture or room"
-        refused = dry_run(rnd, npc, reply)
+        refused = dry_run(rnd, npc, reply, addressed_by)
         if refused is not None:
             what = "walk there" if refused.verb == "move" else refused.verb
             return f"as things stand you cannot {what}: {refused.message}"
+        if heard and heard.unheard:
+            return (f"{heard.unheard} would not hear a {reply.volume or 'talk'} from where you will stand "
+                    f"({voice_docs(world)}): walk closer, raise your voice, or speak to someone else")
         return None
     return check
 

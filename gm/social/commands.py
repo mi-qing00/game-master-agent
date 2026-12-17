@@ -11,11 +11,11 @@ The same runner serves the player and every NPC: a model never changes state any
 from dataclasses import dataclass, field
 from typing import Any
 
-from gm.models.social import CommandDef, Detector, HandleType, Manner, Rule
-from gm.social.conversations import EVERYONE
+from gm.models.social import CommandDef, Detector, HandleType, Manner, Rule, Volume
 from gm.social.grid import area_of
 from gm.social.primitives import Ctx, first_failure, requirements_hold, run_effects
 from gm.social.round import Action, Round, appraise, matches
+from gm.social.speech import EVERYONE
 
 PLACE_TYPES = {HandleType.CHARACTER, HandleType.FIXTURE, HandleType.AREA}
 SEEABLE_TYPES = {HandleType.CHARACTER, HandleType.FIXTURE, HandleType.ITEM}
@@ -31,6 +31,7 @@ class Outcome:
     reason: str | None = None
     command: str | None = None
     out: dict[str, Any] = field(default_factory=dict)
+    reach: str | None = None  # D49: refused for want of standing next to this person or fixture
 
     def summary(self) -> dict[str, Any]:
         data = {"ok": self.ok, "actor": self.actor, "command": self.verb, "params": self.params,
@@ -55,6 +56,9 @@ def _type_failure(rnd: Round, name: str, wanted: HandleType, value: Any) -> tupl
     world = rnd.world
     if wanted == HandleType.TEXT:
         return None if isinstance(value, str) else ("malformed_proposal", f"{name} must be words.")
+    if wanted == HandleType.VOLUME:
+        return None if value in tuple(Volume) else ("malformed_proposal", f"{name} must be one of "
+                                                                          f"{[str(v) for v in Volume]}.")
     if wanted == HandleType.AUDIENCE:
         people = value if isinstance(value, list) else [value]
         if value == EVERYONE or people == [EVERYONE]:
@@ -80,10 +84,27 @@ def _type_failure(rnd: Round, name: str, wanted: HandleType, value: Any) -> tupl
     return None
 
 
+def shape_failure(rnd: Round, cid: str, verb: str, params: dict[str, Any]) -> tuple[str, str] | None:
+    """Params that do not fit the command: missing, unknown, or of the wrong kind. A reply in this state is the
+    model's slip, not a fact of the world, so the reply checks send it back (D49) where a world refusal stays."""
+    definition = rnd.world.commands[cid]
+    extra = set(params) - set(definition.params)
+    missing = [p for p in definition.params if p not in params and p not in definition.optional]
+    if extra or missing:
+        return ("malformed_proposal", f"{verb} takes {sorted(definition.params)}"
+                + (f"; missing {missing}" if missing else "") + (f"; unknown {sorted(extra)}" if extra else ""))
+    for name, wanted in definition.params.items():
+        if name in params:  # an optional param may be left out
+            failure = _type_failure(rnd, name, wanted, params[name])
+            if failure:
+                return failure
+    return None
+
+
 def check(rnd: Round, actor: str, verb: str, params: dict[str, Any]) -> Outcome:
     """Read-only legality check. Never changes state and never rolls dice."""
-    def refuse(reason: str, message: str) -> Outcome:
-        return Outcome(False, actor, verb, params, message, reason=reason)
+    def refuse(reason: str, message: str, reach: str | None = None) -> Outcome:
+        return Outcome(False, actor, verb, params, message, reason=reason, reach=reach)
 
     if rnd.state.ending is not None:
         return refuse("game_over", "the night is over.")
@@ -93,19 +114,14 @@ def check(rnd: Round, actor: str, verb: str, params: dict[str, Any]) -> Outcome:
     if cid is None:
         known = ", ".join(menu(rnd, actor))
         return refuse("unknown_action", f"{rnd.name(actor)} has no command '{verb}'. Known: {known}.")
-    definition = rnd.world.commands[cid]
-    extra = set(params) - set(definition.params)
-    missing = [p for p in definition.params if p not in params]
-    if extra or missing:
-        return refuse("malformed_proposal", f"{verb} takes {sorted(definition.params)}"
-                      + (f"; missing {missing}" if missing else "") + (f"; unknown {sorted(extra)}" if extra else ""))
-    for name, wanted in definition.params.items():
-        failure = _type_failure(rnd, name, wanted, params[name])
-        if failure:
-            return refuse(*failure)
-    failure = first_failure(Ctx(rnd=rnd, actor=actor, params=params), definition.requires)
+    failure = shape_failure(rnd, cid, verb, params)
     if failure:
         return refuse(*failure)
+    definition = rnd.world.commands[cid]
+    ctx = Ctx(rnd=rnd, actor=actor, params=params)
+    failure = first_failure(ctx, definition.requires)
+    if failure:
+        return refuse(*failure, reach=ctx.out.get("reach"))
     return Outcome(True, actor, verb, params, f"{verb} is possible.", command=cid)
 
 
@@ -138,7 +154,7 @@ def run(rnd: Round, actor: str, verb: str, params: dict[str, Any], *, facts: lis
 
     A deed is recorded in the chronicle before its effects, so the world reads in order: the shot, then
     what it does. A walk is recorded after, once the engine knows how far she went. Speech records itself
-    (conversations.speak), because only it knows who heard."""
+    (speech.speak), because only it knows who heard."""
     verdict = check(rnd, actor, verb, params)
     if not verdict.ok:
         rnd.log("verdict", **verdict.summary())

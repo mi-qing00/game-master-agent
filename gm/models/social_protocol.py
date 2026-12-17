@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from gm.models.social import Manner
+from gm.models.social import Manner, Volume
 
 
 class ReplyModel(BaseModel):
@@ -53,7 +53,9 @@ class SpokenLine(ReplyModel):
     alongside any deed. Each line has its own tone (D30): a threat beside a harmless deed is still a threat."""
 
     to: list[str] | str = Field(default_factory=list, description=(
-        "Character ids, or \"everyone\". Empty: whoever she is talking with."))
+        "Character ids, or \"everyone\" (everyone who hears it). Empty: whoever she is talking with."))
+    volume: Volume | None = Field(default=None, description=(
+        "whisper, talk or shout (D45); null: talk, or shout when it goes to everyone."))
     words: str
     facts: list[SaidFact] = Field(default_factory=list)
     persuade: bool = False
@@ -96,6 +98,7 @@ class NpcReply(ReplyModel):
     command: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)
     words: str | None = Field(default=None, max_length=400)
+    volume: Volume | None = Field(default=None, description="How loudly the words are said (D45); null: talk.")
     gesture: str | None = Field(default=None, max_length=120)
     facts: list[SaidFact] = Field(default_factory=list)
     persuade: bool = False

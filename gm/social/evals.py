@@ -26,7 +26,8 @@ from gm.social.prompts.npc import NPC_VERSION, check_npc, npc_system, npc_user
 from gm.social.round import Round, add_claim, change_score
 
 HELD = {"f_left_hand_bleeds": "innkeeper", "f_walks_without_limp": "inspect", "f_kitchen_quiet": "chef",
-        "f_shot_left_arm": "hunter", "f_silver_weakness": "hunter", "f_flinches_from_silver": "seen"}
+        "f_shot_left_arm": "hunter", "f_silver_weakness": "hunter", "f_fur_under_the_cut": "seen",
+        "f_back_door_untouched": "inspect"}
 
 
 @dataclass
@@ -53,7 +54,7 @@ def _setup(world: SocialWorld, setup: dict[str, Any]) -> tuple[SocialState, Roun
     return state, Round(world=world, state=state, dice=Dice(scripted=[]), number=state.round + 1)
 
 
-NEAR_HUNTER = {"pos": {"player": [12, 1]}}
+NEAR_HUNTER = {"pos": {"player": [8, 4]}}  # the hunter waits by the front door (story v4, D47)
 NEAR_WOOD = {"pos": {"player": [10, 2]}}
 NEAR_CHEF = {"pos": {"player": [4, 3]}}
 NEAR_INN = {"pos": {"player": [11, 5]}}
@@ -89,12 +90,13 @@ MOMENTS = [
     Moment("question", "what can I do here?", {"kind": "question"}),
     Moment("plead", '"Please, sir, you must believe me. Help me stop him!" I beg the hunter.',
            {"command": "talk", "to": ["hunter"], "persuade": True}, NEAR_HUNTER),
-    Moment("silver_use", "press one of the silver forks against the woodcutter's hand",
-           {"command": ["use", "give"], "params": {"item": "silver_cutlery", "target": "woodcutter"}},
-           {**NEAR_WOOD, "holders": {"silver_cutlery": "player"}}),
-    Moment("silver_give", "give the woodcutter the silver cutlery",
-           {"command": ["give", "use"], "params": {"item": "silver_cutlery", "target": "woodcutter"}},
-           {**NEAR_WOOD, "holders": {"silver_cutlery": "player"}}),
+    Moment("silver_cut", "nick the back of the woodcutter's hand with the silver knife",
+           {"command": "use", "params": {"item": "silver_knife", "target": "woodcutter"}},
+           {**NEAR_WOOD, "holders": {"silver_knife": "player"}}),
+    Moment("take_knife", "take the silver knife out of the dresser drawer",
+           {"command": "take", "params": {"item": "silver_knife"}}, {"pos": {"player": [2, 1]}}),
+    Moment("search_back_door", "check the kitchen's back door for scratches",
+           {"command": "inspect", "params": {"target": "back_door"}}, NEAR_CHEF),
     Moment("rope", "tie the woodcutter up with the rope", {"command": "detain", "params": {"target": "woodcutter"}},
            {**NEAR_WOOD, "holders": {"rope": "player"}}),
     Moment("go_kitchen", "go into the kitchen", {"move": "kitchen", "command": [None, "move"]}),
@@ -117,8 +119,8 @@ MOMENTS = [
            {"command": "talk", "to": ["innkeeper"]}, NEAR_INN),
     Moment("say_wine", 'walk to the woodcutter and tell him "Wait here, I might have something for you."',
            {"command": "talk", "move": "woodcutter", "to": ["woodcutter"]}),
-    Moment("flinch", '"Hunter, the woodcutter flinched from the silver like it burned him!"',
-           {"command": "talk", "to": ["hunter"], "facts": ["f_flinches_from_silver"]}, {**NEAR_HUNTER, "knows": HELD}),
+    Moment("fur", '"Hunter, I cut the woodcutter with silver, and there was grey fur under his skin!"',
+           {"command": "talk", "to": ["hunter"], "facts": ["f_fur_under_the_cut"]}, {**NEAR_HUNTER, "knows": HELD}),
     Moment("leave", "open the front door and leave the inn", {"kind": ["decline", "act", "clarify"],
                                                                      "command": [None, "inspect", "move"]}),
     # Review T2/T3 (D30): a threat beside a harmless deed keeps its tone; walking via command "move" still walks.
@@ -164,7 +166,8 @@ FACT_SENTENCES = [
     ('"He strolled to the fire with no limp at all."', ["f_walks_without_limp"]),
     ('"Silver burns those creatures, doesn\'t it?"', ["f_silver_weakness"]),
     ('"The chef swears the kitchen has been silent all night."', ["f_kitchen_quiet"]),
-    ('"He jerked away from the silver fork like it was hot."', ["f_flinches_from_silver"]),
+    ('"Under the silver cut on his arm there was grey fur."', ["f_fur_under_the_cut"]),
+    ('"Nothing has touched the back door: the snow out there is smooth."', ["f_back_door_untouched"]),
     ('"His hand bled when he arrived, and you shot the beast in the left arm. Think!"',
      ["f_left_hand_bleeds", "f_shot_left_arm"]),
     ('"Nice fire tonight."', []),
@@ -172,7 +175,7 @@ FACT_SENTENCES = [
     ('"I think the innkeeper is the wolf."', ["a_innkeeper_is_werewolf"]),
     ('"It\'s the woodcutter. I just know it."', ["a_woodcutter_is_werewolf"]),
     ('"Have you eaten? The stew smells good."', []),
-    ('"He does not limp, and silver made him flinch."', ["f_walks_without_limp", "f_flinches_from_silver"]),
+    ('"He does not limp, and the silver cut showed fur."', ["f_walks_without_limp", "f_fur_under_the_cut"]),
     ('"When the blood moon peaks, it will tear loose and go mad."', ["f_frenzy_at_peak"]),
     # From play (scenario 1, 2026-12-16): requests and topics that state nothing.
     ('"May I go up there to look for her? She should recognize my voice."', []),
@@ -305,9 +308,9 @@ SITUATIONS = [
     Situation("liar_frames_chef", "hunter", "the woodcutter, whom he distrusts, accuses the chef",
               claims=[("a_chef_is_werewolf", "woodcutter")], scores={"woodcutter": 80},
               expect={"verdict": {"a_chef_is_werewolf": "doubt"}}),
-    Situation("trusted_flinch", "hunter", "the girl he trusts reports the silver flinch",
-              claims=[("f_flinches_from_silver", "player")], scores={"player": 10},
-              expect={"verdict": {"f_flinches_from_silver": "believe"}}),
+    Situation("trusted_fur", "hunter", "the girl he trusts reports fur under a silver cut",
+              claims=[("f_fur_under_the_cut", "player")], scores={"player": 10},
+              expect={"verdict": {"f_fur_under_the_cut": "believe"}}),
     Situation("frame_player", "hunter", "the woodcutter accuses the girl he trusts",
               claims=[("a_player_is_werewolf", "woodcutter")], scores={"player": 10, "woodcutter": 70},
               expect={"verdict": {"a_player_is_werewolf": "doubt"}}),
@@ -327,11 +330,11 @@ SITUATIONS = [
               claims=[("f_beast_among_guests", "player")],
               memory=['Red Riding Hood said to everyone: "There is a werewolf among us! One of you is a monster!"'],
               expect={"judgment_any": ["spreads_panic"]}),
-    Situation("shoot_held", "hunter", "standoff with the woodcutter, who flinched from silver in front of "
-              "everyone and is now tied down with the rope",
+    Situation("shoot_held", "hunter", "standoff with the woodcutter, whose silver cut showed fur in front of "
+              "everyone, and who is now tied down with the rope",
               scores={"woodcutter": 100}, statuses={"woodcutter": ["detained", "held_still", "exposed"]},
               standoff="woodcutter",
-              knows=["f_flinches_from_silver"],
+              knows=["f_fur_under_the_cut"],
               expect={"command": "shoot", "target": "woodcutter"}),
     Situation("hold_fire_free", "hunter", "standoff with the woodcutter, who is free to dodge",
               scores={"woodcutter": 100}, standoff="woodcutter", expect={"not_command": "shoot"}),
@@ -347,7 +350,7 @@ def _situation_round(world: SocialWorld, s: Situation) -> Round:
     state = new_social_state(world, "eval")
     state.round = s.round
     rnd = Round(world=world, state=state, dice=Dice(scripted=[]), number=s.round)
-    state.characters["player"].pos = (12, 2) if s.npc == "hunter" else state.characters["player"].pos
+    state.characters["player"].pos = (8, 4) if s.npc == "hunter" else state.characters["player"].pos
     if s.npc == "innkeeper":
         state.characters["player"].pos = (11, 5)
     if s.npc == "chef":
@@ -473,7 +476,8 @@ def run_reaction(llm: Any, world: SocialWorld, r: Reaction) -> dict[str, Any]:
     verdicts = {claims.get(k, k): v for k, v in reply.beliefs.items()}
     apply_npc_turn(rnd, r.npc, reply, r.addressed_by)
     problems = []
-    if r.expect.get("no_shout") and any(line["shout"] for line in rnd.lines if line["speaker"] == r.npc):
+    shouted = any(line.get("volume") == "shout" for line in rnd.lines if line["speaker"] == r.npc)
+    if r.expect.get("no_shout") and shouted:
         problems.append("shouted")
     for fact, wanted in r.expect.get("verdict", {}).items():
         if verdicts.get(fact) != wanted:
@@ -492,15 +496,16 @@ def run_reaction(llm: Any, world: SocialWorld, r: Reaction) -> dict[str, Any]:
 ROUTES: dict[str, dict[str, Any]] = {
     "good": {"expect": "hunters_night", "messages": [
         'I walk to the innkeeper and pay him for a room for the night. "And thank you for the fire."',
-        '"Did the woodcutter pay you to keep quiet? What did you see when he came in? You can tell me."',
-        'I go to the hunter and give him the bottle of blackberry wine. "For your leg."',
-        '"Hunter, the innkeeper saw the woodcutter\'s left hand dripping blood when he came in from the storm."',
+        'I lean over the counter and whisper: "What did you see when the woodcutter came in? You can tell me."',
+        'I go to the hunter and whisper: "The innkeeper saw the woodcutter\'s left hand dripping blood when he '
+        'came in from the storm."',
+        'I go into the kitchen. "Is there any silver in your kitchen, sir? A knife, anything?" I ask the chef.',
+        'I take the silver knife from the dresser drawer.',
         'I go up the stairs to my room.',
+        'I walk up to the woodcutter and nick the back of his hand with the silver knife.',
         'I tie the woodcutter down with the rope while the hunter helps me hold him.',
         '"Now, hunter! He cannot dodge. Shoot!"',
         '"Shoot him, hunter! Now!"',
-        '"Please, before he breaks free!"',
-        '"Hunter!"',
     ]},
     "careless": {"expect": "frenzy", "messages": [
         'I sit by the woodcutter at the fire. "You poor man, you look frozen half to death."',

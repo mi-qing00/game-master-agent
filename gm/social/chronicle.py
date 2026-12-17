@@ -93,7 +93,8 @@ class Chronicle:
 
 
 def sentence(text: str) -> str:
-    """Event text always starts with a capital: names are stored as "the innkeeper" (D43.6)."""
+    """Event text always starts with a capital: names are stored as they read mid-sentence, "the Innkeeper"
+    (D43.6, D48)."""
     return text[:1].upper() + text[1:]
 
 

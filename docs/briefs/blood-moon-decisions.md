@@ -881,3 +881,269 @@ now only "You are holding someone at rifle point.", with no preferred command; g
   hunter absorbs whoever speaks to her. Conversations must not merge: the hearing step (D43.7).
 - The woodcutter's gesture says he keeps "his left arm wrapped close": a tell in his own words. Story v4 (his
   card: hungry, hurt, hiding) and the leak check are where that belongs, not the engine.
+
+## D45. Hearing by distance and volume; talking with someone is read from the chronicle (D43.7) (2026-12-17)
+
+**The fault.** A `Conversation` was a stored group that merged with any group it touched, and everyone in
+it heard every line. Who was *talked to* and who could *hear* were one thing, so groups snowballed (3.7
+people on average), the hunter heard the woodcutter's line to the girl because she was talking with the
+hunter, and there was no way to say something privately except to be alone.
+
+**The design.** Two questions, answered apart:
+
+| Question | Answered by | Gives |
+| --- | --- | --- |
+| Who is this line *to*? | the `to` the speaker chose | a turn to answer (if they hear it), the persuasion roll |
+| Who *hears* it? | distance and volume (`hearing.audience`) | the words in their view of the chronicle, its claims to judge; never a turn |
+
+```
+ line (to, words, volume) ──▶ hearing.audience(world, state, speaker, volume, named)
+                                │  rules.hearing[volume] = Earshot(tiles, addressed_only,
+                                │                                  seen_by_watchful, other_rooms)
+                                ▼
+                    Heard: witnesses {id: full|partial}, addressed (named ∩ heard), unheard (named, same room)
+                                │
+        ┌───────────────────────┼─────────────────────────────┬───────────────────────────────┐
+   chronicle "said" event   guarded facts: every hearer     unheard → a notice to the    TurnScheduler: the
+   (witnesses as stamped)   must be someone the speaker     speaker ("X is too far away   addressed who heard
+                            would tell, or the words are    to hear you")                 get a turn
+                            withheld
+```
+
+- **Volumes** (world data, `rules.hearing`): whisper reaches only the people addressed within 1 tile, and
+  watchful people in the room see "X whispers to Y"; talk reaches anyone within 3 tiles, and watchful people
+  further off see "X talks quietly with Y"; shout reaches the whole room, and the other rooms hear "Someone
+  shouts in the hall." Tiles count diagonals as one step (D41). A volume left out is talk, or shout for a
+  line to everyone. `to: "everyone"` now means everyone who hears it, at whatever volume.
+- **Talking with** (`hearing.talking_with`) is not stored: it is the other side of one's latest exchange in
+  the chronicle (I named them and they heard, or they named me and I heard), within
+  `rules.engagement_rounds` (was `conversation_idle_rounds`), still in the room. Two exchanges can never
+  merge, and it cannot drift from what was said. `Conversation`, `SocialState.conversations` and
+  `speech.tidy` are gone; `conversations.py` is now `speech.py`. `SOCIAL_SCHEMA_VERSION = 3`.
+- **Secrets follow the room.** `guarded(rnd, speaker, fact, hearers)` checks everyone who would hear the
+  words, not only the people named. So the innkeeper will tell the girl what he saw only where nobody he
+  distrusts can hear: a whisper at the counter, or when the room is empty. This is the gameplay the
+  proposal asked for (section 4): the innkeeper can refuse to talk while the woodcutter is near.
+- **Fail visibly (agreed).** A line whose addressee would not hear it after the planned walk goes back
+  once: the interpreter's reading (`earshot_problem`, like D41's reach check) and the NPC reply (after the
+  dry run). Both checks ask the engine's own question on a scratch copy (`engine.heard_after_walk`). If it
+  comes back the same, the line is still said: whoever hears it hears it, the addressee gets nothing, and
+  the speaker is told ("The Hunter is too far away to hear Red Riding Hood.").
+- **Models choose the volume.** The interpreter's lines and the NPC reply gain `volume`; both prompts get
+  one sentence on how far each volume carries, generated from the data (`views.voice_docs`), and the view
+  lists who is in earshot of an ordinary voice. The check messages offer the choices (walk closer, raise
+  your voice, whisper, speak to someone else); none is prescribed.
+- **Commands may declare optional params** (`CommandDef.optional`, validated against `params`): talk's
+  `volume`, so every caller need not spell out the default.
+
+**Live check** (`saves/hear1`): the player typed "I lean in and whisper to the innkeeper"; the reading was a
+whisper, the innkeeper whispered back what he saw and who paid him, the hunter's view holds "Red Riding Hood
+whispers to the innkeeper." and the woodcutter's holds nothing of it.
+
+**Left for later.** Walls are not modelled inside a room (a room is a rectangle); a bigger map with
+partitions would make `audience` follow line of sight, behind the same function.
+
+## D46. No engine-made deeds; the loader refuses what would happen unseen or not at all; hand-overs match a deed (D43.4, 5, 8) (2026-12-17)
+
+**1. The rifle is raised by the hunter, not by the engine (D43.4).** `standoff_on_hostile` and
+`standoff_notice` are gone: the engine used to raise his rifle the moment his score crossed into hostile,
+a deed no model chose and the player could not answer. Now:
+
+- *Hold at gunpoint is the raise (agreed with the user).* `detain_gunpoint` sets `detained` on the target
+  and `standoff` (aimed at them) on him, both for 2 rounds. `shoot` still needs the standoff from an
+  earlier round, and now also that it has not lapsed. Renewing the hold on the same person extends it and
+  keeps when it began (`set_status` keeps `since` for a live status with the same name and target), so a
+  hunter who keeps his rifle up is still "held since last round".
+- *What gives him the turn.* A crossing is still not an event (D44). His enmity is a standing aim in the
+  data: "Someone in this room has become your enemy", `when: attitude toward anyone_here is hostile`.
+  `attitude` gained `toward: "anyone_here"` (any other living person in the room), so any world can write
+  such an aim. The goal states his situation and suggests nothing; the choice to hold, test or wait is his.
+- *Scenarios.* (a) The girl tells him about the bleeding hand: he believes it in his reply and may level
+  the rifle in the same reply (shoot next round), or wait. (b) He believes it while she is out of the room:
+  the enmity aim gives him a turn next round in the room he is in. (c) Careless hunter: hold on round N,
+  shot on N+1 before any silver, "died a man", as before, but now it is visibly his choice ("The Hunter
+  levels the rifle at the Woodcutter and orders him not to move"), and the girl has a round to answer it.
+- His hostile behaviour line no longer says the rifle is raised ("Cold and silent toward them, the rifle
+  never far from hand").
+
+**2. The loader refuses what would happen unseen or not at all (D43.5).**
+
+- Every effect declares how it looks (`@effect(..., seen=...)`, required, so a new effect cannot skip it):
+  `UNSEEN` (a belief, bookkeeping), `TELLS` (writes its own record: notice, transfer, inspect, speak, the
+  ending), `SHOWS` (a visible change with no words: move, consume, kill, wound, a fixture's state, a status
+  unless the world marks it hidden, a reveal to the whole room).
+- A rule whose effects show something must have a `look`, or a telling effect beside them (for `cases`,
+  beside or around the branch). A command must broadcast a `describe` for the same reason; a fixture's
+  `on_arrive` needs a notice. A command with no effects must have an event rule that reacts to it
+  (`use` does: silver, wine), or it would succeed and change nothing. `CommandDef.optional` must name
+  params.
+- This found a real gap at once: `a_beast_frightens_the_fearful` made the innkeeper `panicked` with nothing
+  in anyone's view, and belief rules never showed their look at all. Belief rules now record their look
+  in the believer's room like the other two kinds; the rule's look is "{actor} goes grey and starts at
+  every sound."
+
+**3. A gesture or a line that hands over an item must match a deed (D43.8).** Only a command moves an
+item. `gm/social/handover.py` finds hand-overs by data: `rules.handover` words (gesture: hands, slides,
+passes...; speech: "here's", "take this"...) in one sentence with a word that names an item
+(`ItemDef.called`, plus the last word of its id). The NPC check sends the reply back once:
+
+- the item is not his: "your gesture hands over the stew, but you do not hold it";
+- the item is his but no command in the reply names it (gestures only, since words may offer before the
+  deed): "nothing in your reply does it: if you mean to, do it with a command that names the item; if
+  not, rewrite the gesture".
+
+This goes a little past the narrow check agreed in D43 (only "not held"). A held item handed over by a
+gesture alone splits the record from the story the same way, so it is the same fault.
+Refusals already come back with the engine's own message (D37: "as things stand you cannot give: ...").
+
+**Left for later.** The player's own words are hers to say; the interpreter maps a hand-over she
+describes to `give`, so no check is needed on her side.
+
+## D47. Story v4: memory before play, suspicion before proof, wants that let go, the kitchen's evidence (2026-12-17)
+
+The playtest notes behind story v4 were mostly about the story, not the engine. Four of them showed a
+missing piece the data could not express, so those were built first as general pieces (any world can use
+them), then the story was rewritten with them.
+
+**1. Memory before play: seed events.** The hunter told the girl at the door what he hunts, but nothing in
+the record said so: in play he greeted her like a stranger. `SocialWorld.seed` holds what happened before
+round 1, as round-0 chronicle events (`said` with actor, to, words; or `notice` with text), each with its
+`witnesses`. Only witnesses remember them, through the same chronicle views as any event, so there is no
+second memory channel and no card line that hands out knowledge (the card-rule from D40 stands). The
+loader refuses a seed that names an unknown character or a `said` with no words. A fact the hunter knows
+first-hand ("she came in after me; everyone else was inside before me") is a fact in his `knows`, not a
+seed: the seed is what was said, the fact is what he knows.
+
+*Scenario (live check `saves/v4check`).* "Who do you think it is?" whispered to the hunter: he answered
+from the door talk without being told it ("Get them talking, girl. Start with the woodcutter").
+
+**2. Suspicion before certainty.** One clue chain (the bleeding hand + his shot in the left arm) used to
+make the hunter sure, and sure made him hostile, and hostile let him shoot an unproven man. The user's
+lore: men hang for killing men, so he wants proof the room has seen. Now:
+
+- `believe` takes `"strong": false`: a conclusion from clues is a believed suspicion even when a premise
+  was first-hand. `clue_chain` uses it.
+- Proof is first-hand: `silver_cut` (a `use` with a `silver_blade` on a werewolf) shows fur under the cut
+  to the room (`f_fur_under_the_cut`, revealed to the area, `exposed`), and `silver_conclusion` makes that
+  certainty. A cut on a man "bleeds red, like any man's". The bullet carries `silver`, not `silver_blade`:
+  it is for the kill and proves nothing.
+- A third independent clue also makes certainty (`three_clues`: hand + shot + walks without a limp), so
+  talk alone can still win, but only by the harder road.
+- Objectives follow the belief's strength: suspicion says "suspicion is not proof... find silver"; knowing
+  the knife is in the dresser points at it; certainty (`sure`) says hold him for the shot.
+
+**3. Wants that let go: `Aim.times` and `Aim.every`.** The woodcutter asked for the wine every round after
+a refusal. A drive is still the right shape (he is starving and hurt), but a drive with no memory of being
+refused is a script. `times` caps how many turns an aim may give; `every` spaces them; `aim_turns` on the
+character's state records which rounds it gave (`took_turn`, called by the loop when the turn is taken).
+Aims also gained the `none` requirement ("he has not been fed": `none: [received stew]`). The goal line
+states his state ("You are starving, and the wound under your cloak will not stop aching"), never an
+instruction to ask anyone; whether to beg, and whom, is his.
+
+**4. Taking an item: `take` + `within_reach`.** The kitchen needed something to find. An item may lie at a
+fixture (holder = the fixture). `within_reach` holds when that fixture is next to the actor; an item in
+someone's hands is never within reach. `take` is plain data in the world file.
+
+**5. The story (world v4).**
+
+- *The hunter by the door*, next to the girl at the start (8,5)/(7,5), with the door talk as a seed.
+- *The kitchen's evidence.* The stove (beet juice, a butchered joint) reveals `f_chef_cooking_blood` by
+  looking, clearing the chef. The back door (snow smooth, no scratch) reveals `f_back_door_untouched`,
+  which exposes the woodcutter's "scratching at the door" lie. The dresser holds the silver knife.
+- *The innkeeper's secrets are layered*: the bleeding hand at trustful (a room or a supper buys it), who
+  paid him only at cooperative (the whole purse outbids the woodcutter). Paying is -20, the purse -40.
+  Behaviour lines are dispositions ("loose-tongued with whoever has paid you well, as long as the wrong
+  ears are not near"), not scripts.
+- *The room upstairs* says sleep will not come with a beast under the roof.
+- *The layout is a list*, like the people in sight: "Around you:" then one line per fixture or doorway.
+  The prompts read the same list as data (`screens.layout`).
+
+**6. A reply is judged from where its walk ends.** Found in the live check, not planned. The innkeeper
+walked into the kitchen and spoke to the girl without naming her. The NPC check judged his audience from
+the hall, where he was mid-exchange with the woodcutter, so it passed; the engine walked him first, found
+no one in the kitchen he was talking with, and dropped the words ("no_audience"). The narrator then
+invented a "wordless gesture" to cover the gap. Root cause: the check and the turn it guards looked at
+different moments. `engine.after_walk` is now the one scratch walk every reply check uses (the audience
+default, who hears, guarded words), so they cannot disagree again. Test:
+`test_the_npc_check_judges_an_unnamed_audience_from_where_the_walk_ends`.
+
+**Left for later.** "I look around the room" reads as `inspect hall` and is refused with an engine message
+("target must be a inspectable, but 'hall' is a area"). Looking around is what /look does; whether the
+interpreter should map it there, or `inspect` should accept a room, is a design question for its own step.
+
+## D48. Names are proper nouns and each has its colour (D43.6) (2026-12-17)
+
+**Spelling is data; the terminal keeps every text to it.**
+
+- A character's `name` is written as it reads mid-sentence: "the Innkeeper", "Red Riding Hood". Every
+  engine sentence (chronicle events and screen notices alike) starts with a capital, so "the Chef handles
+  the silver" prints "The Chef handles the silver". `CharacterDef.proper_name` is the name without its
+  article; the leak check uses it too.
+- Model prose does not always follow the prompt's spelling. The terminal, not the prompts, settles it:
+  `gm.core.terminal.set_names` registers each proper name, and story, speech, game-master and notice text
+  is respelled before wrapping ("the innkeeper" prints "the Innkeeper"; whole words only, so "innkeepers"
+  is left alone). Saved records keep what was produced; only the screen is normalised.
+
+**Colour is data too.** `CharacterDef.color` names a hue from `terminal.PALETTE` (plain and bright ANSI
+colours); the loader refuses any other. The terminal paints each name after wrapping, so escape codes never
+count toward the line width, a name split across a line break is still painted, and the line's own role
+colour (magenta for a notice, yellow for the game master) resumes after the name. Without colour
+(NO_COLOR, or not a terminal) the spelling still holds. The goblin game registers no names and is unchanged.
+
+The inn: Red Riding Hood bright red, the Hunter green, the Innkeeper bright blue, the Chef bright cyan, the
+Woodcutter yellow. A test keeps every inn character on a colour of their own.
+
+**Trade-off.** Spelling is by whole word, so a generic "a hunter's patience" in model prose also prints
+"a Hunter's patience". In this world the four nouns are the four people, so it reads as intended; a world
+whose names are common nouns used for other things too would want aliases instead (left for later).
+
+## D49. What the sample run found: one reply plan, her own deeds, positions from the map, helpers, reach (2026-12-17)
+
+Re-recording `docs/sample_run_inn` for story v4 failed four times. Each failure was traced to a cause before
+anything changed; the user agreed the fixes for the first four (helper rule, reply plan, her own deeds,
+positions), and the last three are the same kind of gap.
+
+1. **A helper is anyone who wants the target held (agreed).** The Hunter, rifle levelled at the exposed
+   beast, told her "Tie his arms", and the rope was refused because he was only trustful toward her. The
+   `helper` requirement takes an optional `against_target`: an attitude toward the target that also makes
+   someone lend a hand. The inn's rope: cooperative toward her, or hostile toward him.
+2. **One reply plan (agreed).** D47.6 made the checks judge from where the walk ends; the round-8 answer to a
+   girl who had left showed the same disease elsewhere: `dry_run` skipped words with no named listener, and
+   the default listener (whoever addressed the NPC) was never checked for being in the room. `ReplyPlan`
+   (engine) is now the one statement of what a reply will do after its walk: the deed, then the words, to
+   whom, how loud. `apply_npc_turn` carries it out; `dry_run`, the no-audience check and `reply_heard` all
+   read it. The default listener must be in the speaker's room.
+3. **Walking up to someone ends in their room.** A walk to the girl stopped on the doorway tile, which
+   belongs to the other room: side by side, and unable to talk. `goals_for` prefers tiles in the target's room.
+4. **The narrator is told which deeds are hers (agreed).** Her deeds reached it as "Red Riding Hood climbs
+   ...", and twice it wrote her as someone beside "you". Events now come keyed `you did` / `you tried` for
+   hers, `happened` / `refused` for others' (narrator-9.1).
+5. **Positions come from the map (agreed).** The Hunter's appearance said "by the front door"; the narrator
+   kept him there after he followed her into the kitchen, so she cut the Woodcutter where the Hunter could
+   not see. Appearances lost their places; the loader refuses a placing phrase ("by the fire", "at the
+   counter", "in the kitchen") in an appearance; the prompts' people rows carry `where`, in the screen's words
+   ("right beside you", "by the dresser"). `whereabouts` moved to `grid` so screens and prompts share it.
+6. **A refusal for want of reach names the place.** "Go into the kitchen and take the knife" walked her to
+   the kitchen, not the dresser; the reach check knew only `target_not_adjacent`. `adjacent` and
+   `within_reach` now record `reach` (the person or fixture to stand by) on the refusal (`Outcome.reach`).
+   The engine's walk-up-first fix (D18) and the interpreter's reach check both use it, so a drawer counts as
+   well as a person.
+7. **A reading that does not fit its command is sent back.** `take` read with an extra `fixture` param was
+   refused as if the world said no. `commands.shape_failure` (missing, unknown or mistyped params) is shared
+   by `commands.check` and the interpreter check, which now sends it back once: a slip of the reading, not
+   a fact of the world.
+
+8. **The moon's dread (the user's call).** The fourth recording lost the night on timing: the Hunter held the
+   exposed beast at gunpoint, she tied it down, and he answered her instead of firing; the rope lapsed, and
+   his shot at a free beast was wasted. The user's direction: as the peak nears, a beast loose is the greater
+   danger, so shooting the one he suspects, proof or not, should come to feel like the smaller harm, carried
+   as a mood. `moon_dread` is a mood (D40) that the round-end rule `the_moon_presses_the_hunter` starts from
+   the end of round 6. It tells him how the choice feels, not what to do, and it is hidden: it shows in what
+   he says and does. No engine change: moods, round-end rules, `turn_at_least` and `not_status` already
+   existed. Expect more bad endings for a player who has not set things up by then; that is the clock
+   biting.
+
+**Seen and left as the story working.** In one run the player, without proof, shouted "Shoot!" and the
+Hunter did: He Died a Man. In another the Hunter fired at a free beast the moment the fur showed ("I fire
+now or it slips away"), against his card: a judgment the engine allows on purpose, and the reaction judge
+flags (D35).

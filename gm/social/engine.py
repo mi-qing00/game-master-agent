@@ -5,6 +5,7 @@ The loop (gm/social/loop.py) calls these in order and makes the model calls in b
 """
 
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from gm.core.dice import Dice
@@ -12,6 +13,7 @@ from gm.models.social import (
     SOCIAL_SCHEMA_VERSION,
     Belief,
     CharacterState,
+    ChronicleEvent,
     Detector,
     FactKind,
     Manner,
@@ -21,10 +23,12 @@ from gm.models.social import (
 )
 from gm.models.social_protocol import InterpreterReply, NpcReply, SaidFact, SpokenLine
 from gm.social import commands
-from gm.social.conversations import speak, tidy
+from gm.social.chronicle import sentence
 from gm.social.grid import area_of
+from gm.social.hearing import Heard, audience, is_everyone, talking_with, volume_of
 from gm.social.primitives import Ctx, requirements_hold, run_effects
 from gm.social.round import Action, Round, appraise, judge_claim, pending_claims
+from gm.social.speech import speak
 
 WHY_PRIORITY = {"addressed": 0, "reaction": 1, "schedule": 2, "aim": 3}
 
@@ -42,7 +46,28 @@ def new_social_state(world: SocialWorld, session_id: str) -> SocialState:
         session_id=session_id, characters=characters,
         holders={item: d.holder for item, d in world.items.items()},
         fixtures={name: d.state for name, d in world.fixtures.items()},
+        chronicle=seed_events(world, characters),
     )
+
+
+def seed_events(world: SocialWorld, characters: dict[str, CharacterState]) -> list[ChronicleEvent]:
+    """The world's seed as round-0 chronicle events (D47): what the characters remember from before play."""
+    def name(who: str) -> str:
+        return world.characters[who].name
+
+    events = []
+    for i, seed in enumerate(world.seed):
+        area = world.area_of(characters[seed.actor].pos) if seed.actor else None
+        if seed.kind == "said":
+            text = f'{name(seed.actor)} said to {" and ".join(name(t) for t in seed.to)}: "{seed.words}"'
+            data = {"words": seed.words, "to": list(seed.to), "told": list(seed.to), "everyone": False,
+                    "volume": "talk", "facts": [], "seeded": True}
+        else:
+            text, data = seed.text, {"seeded": True}
+        events.append(ChronicleEvent(seq=i, round=0, kind=seed.kind, actor=seed.actor, targets=list(seed.to),
+                                     area=area, text=sentence(text), importance=seed.importance,
+                                     witnesses={w: "full" for w in seed.witnesses}, data=data))
+    return events
 
 
 # ====================================================================== the player's action
@@ -118,18 +143,21 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
             break
         manner = line.manner or (Manner.CALM if deed else reading.manner)
         # T4/D32: empty means whoever she walked up to or is talking with; with no one, she speaks to the room.
-        to = line.to or default_audience(rnd, player, None, move) or "everyone"
+        to = line.to or default_audience(rnd, player, None, move)
+        # Words to no one in particular go to whoever hears them, at an ordinary voice unless she raises it.
+        volume = volume_of(line.volume or (None if to else "talk"), to or "everyone")
         facts = grounded(rnd, player, line.facts, line.words)
-        outcomes.append(commands.run(rnd, player, speech, {"to": to, "words": line.words}, facts=facts,
+        outcomes.append(commands.run(rnd, player, speech, {"to": to or "everyone", "words": line.words,
+                                                           "volume": volume}, facts=facts,
                                      persuade=line.persuade, manner=manner))
     if deed and rnd.state.ending is None:
         params = dict(reading.params)
         verdict = commands.check(rnd, player, deed, params)
-        target = params.get("target")
-        if not reading.move and verdict.reason == "target_not_adjacent" and isinstance(target, str):
-            # D18: the one refusal with a mechanical fix: walk up to the target first (still one move).
-            rnd.log("fix", fix="walk to the target first", target=target)
-            outcomes.append(commands.run(rnd, player, "move", {"to": target}, manner=Manner.CALM))
+        if not reading.move and verdict.reach:
+            # D18: the one refusal with a mechanical fix: walk up to what the deed needs her next to first
+            # (still one move). D49: the refusal names the place, so a drawer counts as well as a person.
+            rnd.log("fix", fix="walk there first", target=verdict.reach)
+            outcomes.append(commands.run(rnd, player, "move", {"to": verdict.reach}, manner=Manner.CALM))
         outcomes.append(commands.run(rnd, player, deed, params, manner=reading.manner))
     return outcomes
 
@@ -195,15 +223,14 @@ def default_audience(rnd: Round, speaker: str, addressed_by: str | None,
                      walked_to: str | None = None, aimed: str | None = None) -> list[str] | None:
     """Who words go to when the speaker named nobody (D32): whoever addressed it (an answer), else the person
     its deed is aimed at ("It's done running." as the hunter fires), else the person it just walked up to,
-    else its conversation. None when there is no one: a shout is never a default, because a shout reaches the
-    whole room, persuades everyone and alarms the watchful."""
+    else whoever it is talking with (its latest exchange, D45). None when there is no one: a shout is never a
+    default, because a shout reaches the whole room, persuades everyone and alarms the watchful."""
+    here = area_of(rnd.world, rnd.state, speaker)
     for person in (addressed_by, aimed, walked_to):
-        if person and person != speaker and person in rnd.world.characters:
-            return [person]
-    for conversation in rnd.state.conversations:
-        if speaker in conversation.participants:
-            return [p for p in conversation.participants if p != speaker]
-    return None
+        if (person and person != speaker and person in rnd.world.characters
+                and area_of(rnd.world, rnd.state, person) == here):
+            return [person]  # D49: someone who has left the room is no one's default listener
+    return talking_with(rnd, speaker) or None
 
 
 def walk_target(reply) -> str | None:
@@ -214,23 +241,101 @@ def walk_target(reply) -> str | None:
     return to if isinstance(to, str) else None
 
 
-def reply_audience(rnd: Round, npc: str, reply, addressed_by: str | None) -> list[str] | None:
-    """default_audience for an NPC reply, as apply_npc_turn and the reply check both see it."""
-    speech = rnd.world.rules.speech_command
-    deed = reply.command if reply.command not in (None, speech, "move") else None
-    return default_audience(rnd, npc, addressed_by, walk_target(reply),
-                            commands.aimed_at(rnd, npc, deed, reply.params))
+@dataclass(frozen=True)
+class ReplyPlan:
+    """What an NPC reply will do once its walk is made (D49). Built once, by plan_reply, from the state as it
+    stands after the walk; apply_npc_turn carries it out and every reply check tests the same plan on a scratch
+    copy, so a check and the turn it guards can never work the reply out differently.
+
+        walk ──► deed (a non-speech command, if any) ──► words (to `to` at `volume`; None: no one hears)
+    """
+    deed: str | None
+    deed_params: dict[str, Any]
+    words: str | None
+    to: list[str] | str | None
+    volume: Any
+    spoken: bool  # the words are the talk command itself (not said beside a deed)
+
+    def steps(self, speech: str) -> list[tuple[str, dict[str, Any]]]:
+        """The commands the engine will run, in order: the deed, then the words if anyone will hear them."""
+        out = [(self.deed, self.deed_params)] if self.deed else []
+        if self.words is not None and self.to is not None:
+            out.append((speech, {"to": self.to, "words": self.words, "volume": self.volume}))
+        return out
+
+
+def plan_reply(walked: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> ReplyPlan:
+    """The plan for an NPC reply, on a round where its walk is already made (the real one in apply_npc_turn,
+    after_walk's scratch copy in the checks). Words with no talk command become talk; words beside a deed are
+    said to the default audience after it (D27). Nothing is logged here."""
+    speech = walked.world.rules.speech_command
+    command = None if reply.command == "move" else reply.command
+    params = {} if command is None else dict(reply.params)
+    deed = command if command not in (None, speech) else None
+    words = reply.words if (reply.words or command == speech) else None
+    if words is None:
+        return ReplyPlan(deed, params if deed else {}, None, None, None, False)
+    default = default_audience(walked, npc, addressed_by, walk_target(reply),
+                               commands.aimed_at(walked, npc, deed, params if deed else {}))
+    named = params.get("to") if command == speech else None
+    to = named or default
+    asked = params.get("volume") if command == speech else None
+    return ReplyPlan(deed, params if deed else {}, words or "", to, volume_of(asked or reply.volume, to),
+                     spoken=deed is None)
+
+
+def after_walk(rnd: Round, actor: str, move: str | None) -> Round:
+    """The round as it will stand once `actor` has made its planned walk, on a scratch copy (D45, D47).
+
+    The engine walks before anything is said, so whoever hears a reply, and whom it goes to when it names no
+    one, depends on where the speaker ends up. Every check that judges a reply's words judges them here, so a
+    check and the turn it guards can never disagree (scenario: the innkeeper walked into the kitchen talking
+    to the girl; the check saw him still in the hall, mid-exchange with the woodcutter, and passed words the
+    engine then dropped for want of anyone to hear them)."""
+    if not move:
+        return rnd
+    scratch = Round(world=rnd.world, state=rnd.state.model_copy(deep=True), dice=Dice(scripted=[]),
+                    number=rnd.number)
+    return scratch if commands.run(scratch, actor, "move", {"to": move}).ok else rnd
+
+
+def heard_after_walk(rnd: Round, actor: str, move: str | None, to: Any, volume: Any) -> Heard:
+    """Who would hear a line said after the planned walk, worked out exactly as speech will (D45), so a reply
+    check can send back words their addressee could not hear."""
+    walked = after_walk(rnd, actor, move)
+    everyone = is_everyone(to)
+    named = [] if everyone else [t for t in (to if isinstance(to, list) else [to]) if t]
+    return audience(rnd.world, walked.state, actor, volume_of(volume, to), named, everyone)
+
+
+def reply_heard(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> Heard | None:
+    """Who an NPC reply's words would reach, by its plan; None without words or without anyone to hear."""
+    walked = after_walk(rnd, npc, walk_target(reply))
+    plan = plan_reply(walked, npc, reply, addressed_by)
+    if plan.words is None or plan.to is None:
+        return None
+    everyone = is_everyone(plan.to)
+    named = [] if everyone else [t for t in (plan.to if isinstance(plan.to, list) else [plan.to]) if t]
+    return audience(rnd.world, walked.state, npc, plan.volume, named, everyone)
+
+
+def unheard_words(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> bool:
+    """Words in the reply that, by its plan, go to no one: nobody named, addressed, aimed at, walked up to or
+    talked with in the room where they will be said (D32, D45, D49)."""
+    plan = plan_reply(after_walk(rnd, npc, walk_target(reply)), npc, reply, addressed_by)
+    return bool(plan.words) and plan.to is None
 
 
 def last_words(rnd: Round, speaker: str, audience: list[str], words: str, manner: Manner) -> None:
     """Words said with the deed that ended the night ("It's done running." as the shot lands) are still
     heard. Nothing is left to persuade or judge, so they carry no facts and roll nothing."""
     rnd.log("last_words", speaker=speaker, words=words)
-    speak(Ctx(rnd=rnd, actor=speaker, params={"to": audience, "words": words},
+    speak(Ctx(rnd=rnd, actor=speaker, params={"to": audience, "words": words, "volume": "talk"},
               out={"manner": manner, "last_words": True}))
 
 
-def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply) -> commands.Outcome | None:
+def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply,
+            addressed_by: str | None = None) -> commands.Outcome | None:
     """The first refusal the engine would give this reply, found on a scratch copy of the state: the walk
     first, then the deed checked from where the walk ends. None when both would happen. Model proposes,
     engine decides; this lets a reply check send a refused plan back instead of losing the turn. Used for
@@ -242,15 +347,23 @@ def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply) -> comma
         walked = commands.run(scratch, actor, "move", {"to": move})
         if not walked.ok:
             return walked
-    command = None if reply.command == "move" else reply.command
-    params = dict(reply.params)
     speech = rnd.world.rules.speech_command
-    if command is None or (command == speech and not params.get("to")):
-        return None  # words with no named audience: the audience check decides
-    if command == speech:
-        params["words"] = getattr(reply, "words", None) or params.get("words") or ""
-    verdict = commands.check(scratch, actor, command, params)
-    return None if verdict.ok else verdict
+    if isinstance(reply, NpcReply):
+        # D49: the deed and the words exactly as apply_npc_turn will run them, defaults included.
+        steps = plan_reply(scratch, actor, reply, addressed_by).steps(speech)
+    else:
+        command = None if reply.command == "move" else reply.command
+        params = dict(reply.params)
+        if command is None or (command == speech and not params.get("to")):
+            return None  # her lines are checked one by one by the interpreter check
+        if command == speech:
+            params["words"] = params.get("words") or ""
+        steps = [(command, params)]
+    for command, params in steps:
+        verdict = commands.check(scratch, actor, command, params)
+        if not verdict.ok:
+            return verdict
+    return None
 
 
 def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> list[commands.Outcome]:
@@ -265,36 +378,28 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
     apply_verdicts(rnd, npc, reply.beliefs, reply.judgments)
     outcomes = []
     move = merged_move(rnd, npc, reply.move, reply.command, reply.params)
-    command, params = (None, {}) if reply.command == "move" else (reply.command, dict(reply.params))
     if move and rnd.state.ending is None:
-        step = Manner.CALM if command is not None or reply.words else reply.manner
-        outcomes.append(commands.run(rnd, npc, "move", {"to": move}, manner=step))
+        acts = reply.command not in (None, "move") or reply.words
+        outcomes.append(commands.run(rnd, npc, "move", {"to": move}, manner=Manner.CALM if acts else reply.manner))
+    plan = plan_reply(rnd, npc, reply, addressed_by)
     speech = rnd.world.rules.speech_command
-    if command is None and reply.words:
-        command, params = speech, {}
-    audience = reply_audience(rnd, npc, reply, addressed_by)
-    if command == speech:
-        params["words"] = reply.words or ""
-        if not params.get("to"):
-            params["to"] = audience
-        if params["to"] is None:
-            # D32: the reply check sends this back; if it still arrives (retries spent), the words go unsaid.
-            rnd.log("no_audience", npc=npc, words=reply.words)
-            command = None
+    if plan.words is not None and plan.to is None:
+        # D32: the reply check sends this back; if it still arrives (retries spent), the words go unsaid.
+        rnd.log("no_audience", npc=npc, words=plan.words)
     facts = grounded(rnd, npc, reply.facts, reply.words or "") if reply.words else []
     ended_here = False
-    if command and rnd.state.ending is None:
-        talking = command == speech
-        outcomes.append(commands.run(rnd, npc, command, params, facts=facts if talking else [],
-                                     persuade=reply.persuade and talking, manner=reply.manner))
+    if plan.deed and rnd.state.ending is None:
+        outcomes.append(commands.run(rnd, npc, plan.deed, plan.deed_params, manner=reply.manner))
         ended_here = rnd.state.ending is not None
-    if reply.words and command not in (None, speech) and ended_here and audience:
-        last_words(rnd, npc, audience, reply.words, reply.manner)
-    elif reply.words and command not in (None, speech) and rnd.state.ending is None and audience:
-        # D27: an NPC may act and speak in one reply (detain someone and answer the girl); both happen. Only
-        # talk reads facts and persuasion, so nothing counts twice.
-        outcomes.append(commands.run(rnd, npc, speech, {"to": audience, "words": reply.words},
-                                     facts=facts, persuade=reply.persuade, manner=reply.manner))
+    if plan.words is not None and plan.to is not None:
+        if ended_here:
+            last_words(rnd, npc, plan.to, plan.words, reply.manner)
+        elif rnd.state.ending is None:
+            # D27: an NPC may act and speak in one reply (detain someone and answer the girl); both happen. Only
+            # talk reads facts and persuasion, so nothing counts twice.
+            outcomes.append(commands.run(rnd, npc, speech, {"to": plan.to, "words": plan.words,
+                                                            "volume": plan.volume},
+                                         facts=facts, persuade=reply.persuade, manner=reply.manner))
     if reply.gesture:
         rnd.log("gesture", npc=npc, gesture=reply.gesture)
         for line in rnd.lines[::-1]:
@@ -303,7 +408,7 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
                 break
         else:
             rnd.lines.append({"speaker": npc, "to": [], "listeners": [], "words": "", "facts": [], "manner":
-                              str(reply.manner), "shout": False, "gesture": reply.gesture, "conversation": None})
+                              str(reply.manner), "everyone": False, "volume": None, "gesture": reply.gesture})
             here = area_of(rnd.world, rnd.state, npc)
             rnd.chronicle.record("said", f"{rnd.name(npc)} {reply.gesture.strip().rstrip('.')}.",
                                  witnesses=rnd.chronicle.policy.room(rnd, here), actor=npc, area=here,
@@ -342,11 +447,23 @@ def aims_due(rnd: Round) -> list[QueuedTurn]:
     for npc in rnd.world.rules.npc_order:
         if not rnd.state.characters[npc].alive:
             continue
-        for aim in rnd.world.characters[npc].aims:
+        used = rnd.state.characters[npc].aim_turns
+        for index, aim in enumerate(rnd.world.characters[npc].aims):
+            taken = used.get(str(index), [])
+            if aim.times is not None and len(taken) >= aim.times:
+                continue  # D47: a want pressed as often as the data allows is let go
+            if taken and rnd.number - taken[-1] < aim.every:
+                continue
             if aim.from_turn <= rnd.number <= aim.to_turn and requirements_hold(Ctx(rnd=rnd, actor=npc), aim.when):
-                turns.append(QueuedTurn(npc=npc, why="aim", detail=aim.goal, since=rnd.number))
+                turns.append(QueuedTurn(npc=npc, why="aim", detail=aim.goal, since=rnd.number, aim=index))
                 break
     return turns
+
+
+def took_turn(rnd: Round, entry: QueuedTurn) -> None:
+    """Note that a queued turn was taken: an aim's turns count toward its `times` and `every` (D47)."""
+    if entry.why == "aim" and entry.aim is not None:
+        rnd.state.characters[entry.npc].aim_turns.setdefault(str(entry.aim), []).append(rnd.number)
 
 
 def order_queue(world: SocialWorld, entries: list[QueuedTurn]) -> list[QueuedTurn]:
@@ -365,7 +482,7 @@ def order_queue(world: SocialWorld, entries: list[QueuedTurn]) -> list[QueuedTur
 
 
 def end_round(rnd: Round) -> None:
-    """Round-end rules and endings, then statuses tick down and conversations tidy up."""
+    """Round-end rules and endings, then statuses tick down."""
     world, state = rnd.world, rnd.state
     for rule in world.world_rules:
         if rule.on != "round_end" or state.ending is not None:
@@ -380,7 +497,6 @@ def end_round(rnd: Round) -> None:
         for status in expired:
             rnd.log("status_ended", who=name, status=status.name)
         me.statuses = [s for s in me.statuses if s not in expired]
-    tidy(rnd)
     if state.ending:
         ending = world.endings[state.ending]
         rnd.notice("ending", f"Ending: {ending.title} ({ending.type.value}).")

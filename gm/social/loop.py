@@ -38,6 +38,7 @@ from gm.social.engine import (
     order_queue,
     player_action,
     run_schedules,
+    took_turn,
 )
 from gm.social.grid import area_of
 from gm.social.log import append_social_transcript, format_engine_record
@@ -214,6 +215,7 @@ class SocialLoop:
             for entry, by, (reply, record) in zip(wave, addressed, results, strict=True):
                 self._call(calls, record)
                 acted.append(entry.npc)
+                took_turn(rnd, entry)
                 apply_npc_turn(rnd, entry.npc, reply, by)
                 for new in rnd.queue:
                     if new.npc in acted:
@@ -311,7 +313,7 @@ class SocialLoop:
         ok = [r for r in rnd.records if r["kind"] == "verdict" and r.get("actor") == self.world.player_id]
         outcome = "; ".join(("done: " if r["ok"] else "refused: ") + r["message"] for r in ok) or reading.kind
         spoke_to = [t for line in rnd.lines if line["speaker"] == self.world.player_id
-                    for t in (["everyone"] if line["shout"] else line["to"])]
+                    for t in (["everyone"] if line["everyone"] else line["to"]) if t not in line.get("unheard", [])]
         entry = {"turn": rnd.number, "said": said, "intent": reading.intent, "outcome": outcome,
                  "time_passed": time_passed, **({"spoke_to": spoke_to} if spoke_to else {})}
         if time_passed:
@@ -363,7 +365,7 @@ def recap(rnd: Round) -> dict[str, Any]:
         if event.actor == player:
             continue
         if event.kind == "said" and sense == "full" and event.data.get("words"):
-            to = "everyone" if event.data.get("shout") else (
+            to = "everyone" if event.data.get("everyone") else (
                 ["you" if t == player else t for t in event.data.get("to", [])] or "nobody")
             heard.append({"from": event.actor, "to": to, "words": event.data["words"]})
         else:

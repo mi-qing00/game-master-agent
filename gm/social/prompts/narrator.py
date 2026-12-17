@@ -17,14 +17,14 @@ from typing import Any
 
 from gm.models.social import ChronicleEvent, SocialWorld
 from gm.social.chronicle import NARRATOR_VIEW, ChronicleView, render
-from gm.social.conversations import WITHHELD
 from gm.social.grid import area_of
 from gm.social.prompts.views import people
 from gm.social.round import Round
-from gm.social.screens import layout_text
+from gm.social.screens import layout
+from gm.social.speech import WITHHELD
 from gm.social.witness import Sense
 
-NARRATOR_VERSION = "narrator-9.0"
+NARRATOR_VERSION = "narrator-9.1"
 SLOT = re.compile(r"\{L(\d+)\}")
 QUIET = "The fire crackles. Nobody moves."
 
@@ -37,7 +37,9 @@ World: {world.title}.
 
 Each message gives what the player typed, then EVENTS: everything she perceived this round, in the order it
 happened. A spoken line is given with a slot such as {{L2}}: wherever you put the slot, the game prints that
-line word for word with the speaker's gesture beside it.
+line word for word with the speaker's gesture beside it. Every other event says whose it is: "you did" and
+"you tried" are her own deeds (the record names her, {world.characters[world.player_id].name}, but she is
+"you"); "happened" and "refused" are what she saw others do or try.
 
 Write one passage that tells the round in order:
 1. Put every slot in the passage exactly once, in the order given, each on a line of its own. Around them,
@@ -45,9 +47,11 @@ Write one passage that tells the round in order:
    plenty; a round with little in it is a short passage.
 2. A line speaks for itself: do not quote, repeat or sum up its words. You may show how someone takes it
    ("Her eyes narrow.").
-3. An event marked refused did not happen. Tell it as an attempt that fails, or leave it out; never as done.
+3. An event marked refused or "you tried" did not happen. Tell it as an attempt that fails, or leave it out;
+   never as done.
 4. Tell what the events give and nothing more: no new people, items, wounds or happenings, and no hidden truth
    (who the werewolf is, or anything she did not perceive). What someone claims in a line is only a claim.
+   Each person is where the SCENE puts them ("where", "room"); someone in another room is not in sight.
 5. Dice rolls and system notices are not part of the story.
 6. If PLAYER INTENT is a question for the game master, answer it plainly from the SCENE, then tell the round.
 Reply with the passage only."""
@@ -89,15 +93,19 @@ class RoundPassage:
         for b in self.beats:
             e = b.event
             if b.slot:
-                to = "everyone" if e.data.get("shout") else [
+                to = "everyone" if e.data.get("everyone") else [
                     "you" if t == self.viewer else self.rnd.name(t) for t in e.data.get("to", [])]
                 speaker = "you" if e.actor == self.viewer else self.rnd.name(e.actor)
+                volume = e.data.get("volume")
                 out.append({"slot": f"{{L{b.slot}}}", "speaker": speaker, "to": to,
+                            **({"volume": volume} if volume and volume != "talk" else {}),
                             "words": e.data.get("words") or "(a gesture, no words)"})
             elif e.kind == "refused":
-                out.append({"refused": render(e, b.sense)})
+                out.append({"you tried" if e.actor == self.viewer else "refused": render(e, b.sense)})
             elif e.kind != "said" or b.sense == "partial":
-                out.append({"happened": render(e, b.sense)})
+                # D49: her own deeds are marked as hers; given only as "Red Riding Hood climbs...", the narrator
+                # twice told her as someone beside "you" (sample run, rounds 6 and 8).
+                out.append({"you did" if e.actor == self.viewer else "happened": render(e, b.sense)})
         return out
 
     def check(self, text: str) -> str | None:
@@ -153,7 +161,7 @@ def narrator_user(rnd: Round, player_input: str, intent: str | None, passage: Ro
     scene = {"room": area_of(world, state, player), "people": people(rnd, player),
              "fixtures": {f: world.fixtures[f].description for f in world.fixtures
                           if area_of(world, state, f) == area_of(world, state, player)},
-             "layout": layout_text(world, state, player)}
+             "layout": layout(world, state, player)}
     return "\n\n".join([
         f"PLAYER TYPED: {player_input}",
         *([f"PLAYER INTENT: {intent}"] if intent else []),
@@ -180,7 +188,7 @@ def dialogue_lines(rnd: Round, lines: list[dict[str, Any]], viewer: str) -> list
         if line["words"] == WITHHELD:
             out.append((name, "starts to say something, then thinks better of it."))
             continue
-        if line["shout"]:
+        if line["everyone"]:
             to = " (to everyone)"
         elif line["to"]:
             to = " (to " + ", ".join("you" if t == viewer else rnd.name(t) for t in line["to"]) + ")"

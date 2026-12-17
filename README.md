@@ -129,6 +129,9 @@ Both games print through `gm/core/terminal.py`, one style per role:
 Text wraps at word boundaries to the terminal width (at most 88 columns). Every role has a text marker, so
 nothing depends on color; set `NO_COLOR=1` to turn color off.
 
+In Blood Moon Inn every character's name has its own color (world data, `color`), wherever it appears, and is
+spelled the same way everywhere ("the Innkeeper"), model prose included (D48).
+
 ### Reading the transcript
 
 Every turn is also written to `saves/demo/transcript.md`: the observation the model was given, each
@@ -148,9 +151,11 @@ A second world on a new social engine. You are Little Red Riding Hood, caught by
 Grandmother's and stranded at an inn with a hunter, an innkeeper, a chef and a woodcutter. At the door the
 hunter warns you: the beast he tracked tonight is among the guests, wearing one of them, and it will tear
 loose when the blood moon peaks. Help him find it, win the others to your side, and see it put down first
-(10 rounds). The innkeeper talks for money and frightens easily; the chef feeds anyone who looks cold.
-Only silver proves what he is: shoot him before the silver test and he dies a man, and the soldiers take the
-hunter; shoot him free after it and he dodges; tied down after it, the night is yours.
+(10 rounds). The innkeeper talks for money and frightens easily; the chef feeds anyone who looks cold; the
+kitchen holds evidence for anyone who looks. Clues make the hunter suspect; only a cut from a silver blade,
+showing the fur beneath, or a third clue makes him sure, and he will not shoot an unproven man. Shoot him
+before the proof and he dies a man, and the soldiers take the hunter; shoot him free after it and he dodges;
+tied down after it, the night is yours.
 The map (world v3, everyone at their start) is `docs/blood_moon_map.png`. The brief is `docs/briefs/blood-moon.md`; every decision
 it did not settle is logged, with the player scenarios behind it, in `docs/briefs/blood-moon-decisions.md`.
 
@@ -174,8 +179,8 @@ game understood them; each speaker's gesture in brackets after their line), then
 `debug`, notices (») follow: persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals,
 the ending. Everything is saved under `saves/<session>/` as it happens: `chronicle.jsonl` (what happened and
 who perceived it, D44), `transcript.md`, `live.jsonl`, `events.jsonl`, `state.json`. A save from before the
-chronicle cannot be resumed; start it again with `--new`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`; it
-was played on world v2 (the Grandmother-upstairs story), so it replays for the record but cannot be resumed.
+chronicle cannot be resumed; start it again with `--new`. A recorded run that reaches The Hunter's Night on story v4 is in
+`docs/sample_run_inn/` (D49); `python scripts/replay_inn.py docs/sample_run_inn` replays it.
 
 After playing, `python scripts/review_session.py saves/<session>` asks the reaction judge about every NPC turn:
 does it follow from what that NPC knows, did its words or gesture give away something it keeps, did it use
@@ -195,7 +200,9 @@ interpreter (1 call) ── act / question / clarify / decline: one move, spoken
 engine: move, lines, then the deed ── requirements checked, effects applied, verdict logged
    │   a fact is kept only if its quote is in the words it came with (and holds a `said_with` word, if set)
    │   each deed, line, rule look and item passing becomes a chronicle event, its witnesses stamped
-   │   then and there (full, or partial: "speaks quietly with the hunter") ── appraisals move scores
+   │   then and there ── a line is heard by distance and volume (whisper: only its listener, next to
+   │   her; talk: 3 tiles; shout: the room), the watchful see "X whispers to Y" ── a guarded fact is
+   │   said only where everyone who would hear it is trusted ── appraisals move scores
    │   turns come only from events: spoken to, handed something, accused, alarmed; or a standing aim
    │   queue: addressed > reaction > aim, one turn per NPC, a reply right after the line it answers;
    │   turns past the budget are dropped, never carried into the next round
@@ -292,12 +299,13 @@ a wolf in two rooms), not on the shipped story, so rewriting the story cannot br
 
 | Test file | What it proves |
 | --- | --- |
-| `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception and conversations, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, moods and calming, items at fixtures and on-arrival effects, next to with diagonals, walking past people, fixtures set in walls, the layout paragraph, the standoff and every rung of the shoot ladder, exposure and hidden statuses, world rules, invariants |
-| `test_inn_views.py` | What each prompt includes and leaves out (visible items, kept facts, evidence behind an accusation, no gestures for the narrator) and what each reply check sends back. Not prompt wording |
+| `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, moods and calming, helpers who want the target held, refusals that name the place to stand, items at fixtures and on-arrival effects, next to with diagonals, walking past people, fixtures set in walls, the layout list, seed events, aims that let go (`times`, `every`), `none`, taking an item within reach, suspicion before proof, holding at gunpoint and every rung of the shoot ladder, exposure and hidden statuses, world rules and their looks, the loader's refusals (no-effect commands, visible changes with no look, an appearance that places its character), invariants, walking up to someone ends in their room, the reply plan the engine and its checks share |
+| `test_hearing.py` | Hearing by distance and volume (D45): whisper, talk and shout ranges, what the watchful and the next room perceive, who one is talking with, and the reply checks that send back a line its listener would not hear, judged from where the walk ends, including an answer to someone who has left |
+| `test_inn_views.py` | What each prompt includes and leaves out (visible items, kept facts, evidence behind an accusation, no gestures for the narrator) and what each reply check sends back, hand-overs of items included. Not prompt wording, where each person in her room stands, her own deeds marked as hers for the narrator, readings whose params do not fit their command sent back |
 | `test_inn_loop.py` | The round loop with a scripted model: waves, queue order and budget, the cook's routine and aims, retries, timeouts and fallbacks, one scripted run per ending, replay and tamper detection |
 | `test_inn_screens.py` | The terminal (slash commands, wrapping, NO_COLOR), the scene, /state and objective, dialogue and gesture lines, resume recap, saves |
 | `test_judge.py` | The reaction judge (feedback only) and the session review that rebuilds each NPC prompt from the log |
-| `test_inn_world.py` | The shipped Blood Moon Inn: it loads, story facts and cards keep their secrets, cards hold traits and drives with no if-then lines, the room and supper deeds, the rope at the stairs, the innkeeper's panic, and each ending reached by its intended route |
+| `test_inn_world.py` | The shipped Blood Moon Inn: it loads, story facts and cards keep their secrets, cards hold traits and drives with no if-then lines, the room and supper deeds, the rope at the stairs, the innkeeper's layered secrets and panic, the kitchen's evidence and the silver knife, the hunter's memory of the door, suspicion before proof, the hungry woodcutter asking at most twice, and each ending reached by its intended route, the knife taken from the dresser, the Hunter's dread of the moon |
 | `test_goblin_commands.py` | The goblin world through its data-declared commands |
 | `test_layers.py` | Package boundaries: `core` imports neither engine, and the engines never import each other |
 
@@ -510,6 +518,11 @@ presentation/          slides (PPTX) and the script that builds them
 | A new action (for example a persuasion check) | One module in `gm/tool_engine/tools/`, one `ActionName`, one registry entry |
 | A new item effect (for example healing) | One effect model, one `ItemEffectType`, one handler in `gm/tool_engine/effects.py` |
 | A new monster behavior | One function in `gm/tool_engine/behaviors.py`, one `Behavior` value |
+
+For the inn's social engine: a new character, item, rule or command is a change to `data/blood_moon.json`
+only. A new requirement or effect kind is one function in `gm/social/primitives.py`, registered with its
+arguments; an effect also declares how it looks (`seen=`), and the loader then refuses any rule that shows
+it with no look.
 
 After changing anything in `gm/models/`, run `python scripts/export_schemas.py` and commit the
 `schemas/` folder; a test fails until you do.

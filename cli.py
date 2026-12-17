@@ -26,7 +26,7 @@ from gm.core.llm import ZhipuClient
 from gm.core.storage import WORLDS, SessionFiles, WorldMismatchError
 from gm.social.display import LEVELS, printer
 from gm.social.loop import RoundOutcome, SocialLoop
-from gm.social.screens import how_to_play, player_card, resume_recap, round_title, scene_text
+from gm.social.screens import how_to_play, name_styles, player_card, resume_recap, round_title, scene_text
 from gm.social.storage import load_social_world, open_social, read_social_events
 from gm.tool_engine.agent import Agent, TurnOutcome
 from gm.tool_engine.scene import HOW_TO_PLAY, state_card
@@ -164,6 +164,7 @@ def print_round(world, outcome: RoundOutcome, show: str) -> None:
 def play_social(args: argparse.Namespace, settings: Settings) -> None:
     """The Blood Moon Inn: one message is one round; NPCs act on their own."""
     world = load_social_world(WORLDS[args.world])
+    term.set_names(name_styles(world))  # D48: every name spelled and colored the same, model prose included
     files = SessionFiles(args.session)
     if args.new and files.folder.exists():
         shutil.rmtree(files.folder)

@@ -8,13 +8,30 @@ character, item or rule is a world-file change.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any
 
 from gm.models.social import FactKind, Node, Status
 from gm.social.grid import area_of, goals_for, next_to, path_to, people_in, position
 from gm.social.round import Round, believe, believes, label, persuasion_roll
 
+if TYPE_CHECKING:
+    from gm.models.social import SocialWorld
+
 Failure = tuple[str, str]  # (reason code, message the model can read)
+
+
+class Seen(StrEnum):
+    """What an effect looks like to the people in the room, for the loader's look check (D46, D43.5).
+
+    A rule or command whose effects change something people can see must say how it looks: a rule by its
+    `look`, a command by its broadcast `describe`, or either by an effect that writes its own record
+    (a notice, an ending). Otherwise the world changes with nothing in anyone's view of it.
+    """
+
+    UNSEEN = "unseen"  # a change inside someone (a belief) or engine bookkeeping
+    TELLS = "tells"    # records its own chronicle text
+    SHOWS = "shows"    # a visible change with no text of its own
 
 
 @dataclass
@@ -41,8 +58,11 @@ class Ctx:
 Requirement = Callable[[Ctx, Node], Failure | None]
 Effect = Callable[[Ctx, Node], None]
 
+Sight = Seen | Callable[[Node, "SocialWorld"], Seen]
+
 REQUIREMENTS: dict[str, tuple[Requirement, tuple[str, ...]]] = {}
 EFFECTS: dict[str, tuple[Effect, tuple[str, ...]]] = {}
+EFFECT_SIGHT: dict[str, Sight] = {}
 
 
 def requirement(name: str, *args: str) -> Callable[[Requirement], Requirement]:
@@ -52,9 +72,11 @@ def requirement(name: str, *args: str) -> Callable[[Requirement], Requirement]:
     return register
 
 
-def effect(name: str, *args: str) -> Callable[[Effect], Effect]:
+def effect(name: str, *args: str, seen: Sight) -> Callable[[Effect], Effect]:
+    """Register an effect. `seen` is required, so a new effect cannot slip past the loader's look check."""
     def register(fn: Effect) -> Effect:
         EFFECTS[name] = (fn, args)
+        EFFECT_SIGHT[name] = seen
         return fn
     return register
 
@@ -66,13 +88,37 @@ def check_node(node: Node) -> list[str]:
     if table is None:
         return [f"unknown primitive {op!r}"]
     problems = [f"{op} needs {arg!r}" for arg in table[op][1] if arg not in node]
-    for key in ("all", "any"):
+    for key in ("all", "any", "none"):
         for child in node.get(key, []):
             problems += check_node(child)
     for case in node.get("cases", []):
         for child in [*case.get("when", []), *case.get("then", [])]:
             problems += check_node(child)
     return problems
+
+
+def sight(world: "SocialWorld", node: Node) -> Seen:
+    seen = EFFECT_SIGHT[node["op"]]
+    return seen(node, world) if callable(seen) else seen
+
+
+def shown_without_words(world: "SocialWorld", nodes: list[Node], told: bool = False) -> list[str]:
+    """The visible effects in `nodes` that nothing describes: no effect beside them (or around them, for
+    the branches of `cases`) writes its own record. For the loader: they need a look."""
+    told = told or any(sight(world, n) is Seen.TELLS for n in nodes)
+    unseen: list[str] = []
+    for node in nodes:
+        if node.get("op") == "cases":
+            for case in node.get("cases", []):
+                unseen += shown_without_words(world, case.get("then", []), told)
+        elif not told and sight(world, node) is Seen.SHOWS:
+            unseen.append(" ".join(str(node[k]) for k in ("op", "name", "item", "fixture") if k in node))
+    return unseen
+
+
+def _status_sight(node: Node, world: "SocialWorld") -> Seen:
+    look = world.rules.statuses.get(node["name"])
+    return Seen.UNSEEN if look is not None and look.hidden else Seen.SHOWS
 
 
 def first_failure(ctx: Ctx, nodes: list[Node]) -> Failure | None:
@@ -138,6 +184,7 @@ def _adjacent(ctx: Ctx, node: Node) -> Failure | None:
     target = ctx.get(node["who"])
     here, there = position(world, state, ctx.actor), position(world, state, target)
     if here is None or there is None or not next_to(world, here, there):
+        ctx.out["reach"] = target  # D49: where standing would make this pass
         return "target_not_adjacent", f"{_name(ctx, target)} is not next to {_name(ctx, ctx.actor)}."
     return None
 
@@ -217,12 +264,30 @@ def _not_status(ctx: Ctx, node: Node) -> Failure | None:
     return None
 
 
+ANYONE_HERE = "anyone_here"
+
+
 @requirement("attitude", "toward")
 def _attitude(ctx: Ctx, node: Node) -> Failure | None:
-    """The actor's attitude label toward someone is one of `is`, and none of `not`."""
-    who, toward = ctx.get(node.get("who", "actor")), ctx.get(node["toward"])
-    feeling = label(ctx.rnd.world, ctx.rnd.state, who, toward)
-    if ("is" in node and feeling not in node["is"]) or feeling in node.get("not", []):
+    """The actor's attitude label toward someone is one of `is`, and none of `not`. `toward: "anyone_here"`
+    holds when it is so toward at least one other living person in the same room (an aim such as "someone
+    here has become your enemy", D46)."""
+    who = ctx.get(node.get("who", "actor"))
+
+    def fits(toward: str) -> bool:
+        feeling = label(ctx.rnd.world, ctx.rnd.state, who, toward)
+        return ("is" not in node or feeling in node["is"]) and feeling not in node.get("not", [])
+
+    if node["toward"] == ANYONE_HERE:
+        world, state = ctx.rnd.world, ctx.rnd.state
+        here = area_of(world, state, who)
+        if any(other != who and c.alive and area_of(world, state, other) == here and fits(other)
+               for other, c in state.characters.items()):
+            return None
+        return "attitude", f"{_name(ctx, who)} feels that way toward no one here."
+    toward = ctx.get(node["toward"])
+    if not fits(toward):
+        feeling = label(ctx.rnd.world, ctx.rnd.state, who, toward)
         return "attitude", f"{_name(ctx, who)} is {feeling} toward {_name(ctx, toward)}."
     return None
 
@@ -232,6 +297,7 @@ def _standoff_ready(ctx: Ctx, node: Node) -> Failure | None:
     """A standoff with the target declared on an earlier round (one round to intervene, C2)."""
     target = ctx.get(node["target"])
     ready = any(s.name == "standoff" and s.target == target and s.since < ctx.rnd.number
+                and (s.until is None or s.until >= ctx.rnd.number)
                 for s in ctx.rnd.state.characters[ctx.actor].statuses)
     if not ready:
         return "no_standoff", f"{_name(ctx, ctx.actor)} has not yet held {_name(ctx, target)} at gunpoint a full round."
@@ -293,14 +359,22 @@ def _can_see(ctx: Ctx, node: Node) -> Failure | None:
 
 @requirement("helper", "attitude")
 def _helper(ctx: Ctx, node: Node) -> Failure | None:
-    """Another living character in the area whose attitude toward the actor is one of `attitude`."""
+    """Another living character in the area who will lend a hand: its attitude toward the actor is one of
+    `attitude`, or (optional `against_target`) its attitude toward the target is one of those. Someone who
+    already wants the target held helps hold him, however warm he is toward the one tying the knots (D49:
+    the Hunter, rifle levelled at the exposed beast, told the girl "Tie his arms" and was not counted)."""
     world, state = ctx.rnd.world, ctx.rnd.state
     here = area_of(world, state, ctx.actor)
     target = ctx.params.get("target")
+    against = node.get("against_target", [])
     for other, me in state.characters.items():
         if other in (ctx.actor, target) or not me.alive or area_of(world, state, other) != here:
             continue
-        if other != world.player_id and label(world, state, other, ctx.actor) in node["attitude"]:
+        if other == world.player_id:
+            continue
+        willing = label(world, state, other, ctx.actor) in node["attitude"]
+        opposed = bool(target) and target in state.characters and label(world, state, other, target) in against
+        if willing or opposed:
             ctx.out["helper"] = other
             return None
     return "no_helper", f"nobody here is willing to help {_name(ctx, ctx.actor)} hold them down."
@@ -326,10 +400,33 @@ def _any(ctx: Ctx, node: Node) -> Failure | None:
     return None if any(f is None for f in failures) else failures[0]
 
 
+@requirement("none", "none")
+def _none(ctx: Ctx, node: Node) -> Failure | None:
+    """Holds when no child holds: "he has not been fed" is `none: [received stew]` (D47)."""
+    for child in node["none"]:
+        if first_failure(ctx, [child]) is None:
+            return "requirement_failed", f"not wanted: {child.get('op')} holds."
+    return None
+
+
+@requirement("within_reach", "item")
+def _within_reach(ctx: Ctx, node: Node) -> Failure | None:
+    """The item lies at a fixture the actor stands at or next to (a drawer, a shelf), not in anyone's hands."""
+    world, state = ctx.rnd.world, ctx.rnd.state
+    item = ctx.get(node["item"])
+    holder = state.holders.get(item)
+    if holder not in world.fixtures:
+        return "not_within_reach", f"the {_name(ctx, item)} is not lying anywhere to be taken."
+    if not next_to(world, position(world, state, ctx.actor), world.fixtures[holder].pos):
+        ctx.out["reach"] = holder
+        return "not_within_reach", f"{_name(ctx, ctx.actor)} is not next to {_name(ctx, holder)}."
+    return None
+
+
 # ====================================================================== effects
 
 
-@effect("move", "to")
+@effect("move", "to", seen=Seen.SHOWS)
 def _move(ctx: Ctx, node: Node) -> None:
     world, state = ctx.rnd.world, ctx.rnd.state
     place = ctx.get(node["to"])
@@ -349,7 +446,7 @@ def _move(ctx: Ctx, node: Node) -> None:
         run_effects(Ctx(rnd=ctx.rnd, actor=ctx.actor, params={"target": place}, out=ctx.out), fixture.on_arrive)
 
 
-@effect("transfer_item", "item", "to")
+@effect("transfer_item", "item", "to", seen=Seen.TELLS)
 def _transfer_item(ctx: Ctx, node: Node) -> None:
     item, to = ctx.get(node["item"]), ctx.get(node["to"])
     state = ctx.rnd.state
@@ -370,14 +467,14 @@ def _transfer_item(ctx: Ctx, node: Node) -> None:
                              area=area_of(ctx.rnd.world, state, ctx.actor), importance="low", item=item)
 
 
-@effect("consume", "item")
+@effect("consume", "item", seen=Seen.SHOWS)
 def _consume(ctx: Ctx, node: Node) -> None:
     item = ctx.get(node["item"])
     ctx.rnd.state.holders.pop(item, None)
     ctx.rnd.log("effect", op="consume", item=item)
 
 
-@effect("reveal", "fact", "to")
+@effect("reveal", "fact", "to", seen=lambda node, world: Seen.SHOWS if node["to"] == "area" else Seen.UNSEEN)
 def _reveal(ctx: Ctx, node: Node) -> None:
     """First-hand knowledge: to the actor, the target, or everyone alive in the actor's area."""
     world, state = ctx.rnd.world, ctx.rnd.state
@@ -391,7 +488,7 @@ def _reveal(ctx: Ctx, node: Node) -> None:
     ctx.rnd.log("effect", op="reveal", fact=fact, to=who)
 
 
-@effect("notice", "text")
+@effect("notice", "text", seen=Seen.TELLS)
 def _notice(ctx: Ctx, node: Node) -> None:
     """A visible happening with no fact behind it: everyone in the area sees and remembers it."""
     world, state = ctx.rnd.world, ctx.rnd.state
@@ -401,52 +498,56 @@ def _notice(ctx: Ctx, node: Node) -> None:
                              actor=ctx.actor, area=here, importance="normal")
 
 
-@effect("set_fixture_state", "fixture", "state")
+@effect("set_fixture_state", "fixture", "state", seen=Seen.SHOWS)
 def _set_fixture_state(ctx: Ctx, node: Node) -> None:
     fixture = ctx.get(node["fixture"])
     ctx.rnd.state.fixtures[fixture] = node["state"]
     ctx.rnd.log("effect", op="set_fixture_state", fixture=fixture, state=node["state"])
 
 
-@effect("set_status", "who", "name")
+@effect("set_status", "who", "name", seen=_status_sight)
 def _set_status(ctx: Ctx, node: Node) -> None:
     who = ctx.get(node["who"])
     rounds = node.get("rounds")
+    target = ctx.get(node.get("target"))
     me = ctx.rnd.state.characters[who]
+    # Renewing a status that already holds (the same name, aimed at the same person) extends it and keeps
+    # when it began: a rifle held on someone again is still the rifle raised since last round (D46).
+    same = next((s for s in me.statuses if s.name == node["name"] and s.target == target
+                 and (s.until is None or s.until >= ctx.rnd.number)), None)
+    since = same.since if same else ctx.rnd.number
     me.statuses = [s for s in me.statuses if s.name != node["name"]]
     until = ctx.rnd.number + rounds - 1 if rounds else None
-    me.statuses.append(Status(name=node["name"], target=ctx.get(node.get("target")), since=ctx.rnd.number,
-                              until=until))
+    me.statuses.append(Status(name=node["name"], target=target, since=since, until=until))
     ctx.rnd.log("effect", op="set_status", who=who, status=node["name"], until=until)
 
 
-@effect("clear_status", "who", "name")
+@effect("clear_status", "who", "name", seen=_status_sight)
 def _clear_status(ctx: Ctx, node: Node) -> None:
     me = ctx.rnd.state.characters[ctx.get(node["who"])]
     me.statuses = [s for s in me.statuses if s.name != node["name"]]
 
 
-@effect("kill", "who")
+@effect("kill", "who", seen=Seen.SHOWS)
 def _kill(ctx: Ctx, node: Node) -> None:
     who = ctx.get(node["who"])
     ctx.rnd.state.characters[who].alive = False
-    ctx.rnd.state.conversations = [c for c in ctx.rnd.state.conversations if who not in c.participants]
     ctx.rnd.log("effect", op="kill", who=who)
 
 
-@effect("wound", "who")
+@effect("wound", "who", seen=Seen.SHOWS)
 def _wound(ctx: Ctx, node: Node) -> None:
     who = ctx.get(node["who"])
     ctx.rnd.state.characters[who].wounded = True
     ctx.rnd.log("effect", op="wound", who=who)
 
 
-@effect("count_shot")
+@effect("count_shot", seen=Seen.UNSEEN)
 def _count_shot(ctx: Ctx, node: Node) -> None:
     ctx.rnd.state.shots += 1
 
 
-@effect("end_game", "ending")
+@effect("end_game", "ending", seen=Seen.TELLS)
 def _end_game(ctx: Ctx, node: Node) -> None:
     if ctx.rnd.state.ending is None:
         rnd, world = ctx.rnd, ctx.rnd.world
@@ -459,7 +560,7 @@ def _end_game(ctx: Ctx, node: Node) -> None:
                              ending=node["ending"])
 
 
-@effect("cases", "cases")
+@effect("cases", "cases", seen=Seen.UNSEEN)
 def _cases(ctx: Ctx, node: Node) -> None:
     """The first case whose `when` holds runs its `then`."""
     for case in node["cases"]:
@@ -468,14 +569,16 @@ def _cases(ctx: Ctx, node: Node) -> None:
             return
 
 
-@effect("believe", "fact")
+@effect("believe", "fact", seen=Seen.UNSEEN)
 def _believe(ctx: Ctx, node: Node) -> None:
-    """A rule's conclusion: strong when the rule had a first-hand premise (C2)."""
+    """A rule's conclusion: strong when the rule had a first-hand premise (C2), unless the node says
+    `"strong": false`: a conclusion drawn from clues is suspicion, never certainty (D47)."""
     who = ctx.get(node.get("who", "actor"))
-    believe(ctx.rnd, who, ctx.get(node["fact"]), "rule", strong=bool(ctx.out.get("rule_strong")))
+    strong = bool(ctx.out.get("rule_strong")) and node.get("strong", True)
+    believe(ctx.rnd, who, ctx.get(node["fact"]), "rule", strong=strong)
 
 
-@effect("inspect")
+@effect("inspect", seen=Seen.TELLS)
 def _inspect(ctx: Ctx, node: Node) -> None:
     world, state = ctx.rnd.world, ctx.rnd.state
     what = ctx.params["target"]
@@ -498,20 +601,20 @@ def _inspect(ctx: Ctx, node: Node) -> None:
         believe(ctx.rnd, ctx.actor, fact, "inspect")
 
 
-@effect("speak")
+@effect("speak", seen=Seen.TELLS)
 def _speak(ctx: Ctx, node: Node) -> None:
-    # Late import, a real cycle: conversations build a Ctx and run effects; this effect starts a conversation.
-    from gm.social.conversations import speak
+    # Late import, a real cycle: speech builds a Ctx and runs effects; this effect is speech.
+    from gm.social.speech import speak
 
     speak(ctx)
 
 
-@effect("v5_tool", "tool")
+@effect("v5_tool", "tool", seen=Seen.UNSEEN)
 def _v5_tool(ctx: Ctx, node: Node) -> None:
     """Compatibility: the goblin world's commands hand the call to a v5 tool (D1). It never runs in a
     social world; gm.tool_engine.engine.run_tool reads the node and calls the tool itself."""
     raise RuntimeError("v5_tool runs in the v5 engine only")
 
 
-__all__ = ["Ctx", "EFFECTS", "REQUIREMENTS", "check_node", "first_failure", "persuasion_roll",
-           "requirements_hold", "run_effects", "FactKind"]
+__all__ = ["Ctx", "EFFECTS", "EFFECT_SIGHT", "REQUIREMENTS", "Seen", "check_node", "first_failure",
+           "persuasion_roll", "requirements_hold", "run_effects", "shown_without_words", "FactKind"]

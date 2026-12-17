@@ -10,14 +10,14 @@ import pytest
 from gm.core import terminal as term
 from gm.core.dice import Dice
 from gm.core.storage import SessionFiles, WorldMismatchError
-from gm.models.social import Status
-from gm.social.conversations import WITHHELD
+from gm.models.social import SocialWorld, Status
 from gm.social.loop import SocialLoop
 from gm.social.prompts.narrator import dialogue, dialogue_lines
 from gm.social.round import believe
 from gm.social.screens import current_objective, how_to_play, player_card, resume_recap, round_title, scene_text
+from gm.social.speech import WITHHELD
 from gm.social.storage import open_social
-from tests.rules_world import fresh_rules, rules_round
+from tests.rules_world import fresh_rules, rules_round, rules_world_data
 from tests.social_support import Script, act
 
 # ====================================================================== terminal
@@ -46,6 +46,62 @@ def test_story_wraps_at_word_boundaries(monkeypatch):
     assert "fingers close" in text.replace("\n", " ")
     monkeypatch.setenv("COLUMNS", "300")
     assert all(len(line) <= term.MAX_WIDTH for line in term.story("word " * 100).split("\n"))
+
+
+# ====================================================================== names (D48)
+
+
+@pytest.fixture
+def names():
+    term.set_names({"Innkeeper": "bright_blue", "Red Riding Hood": "bright_red", "Chef": None})
+    yield
+    term.set_names({})
+
+
+def test_names_are_spelled_the_same_everywhere_even_in_model_prose(names, monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert term.story("the innkeeper nods. THE CHEF hums.") == "the Innkeeper nods. THE Chef hums."
+    assert term.speech("the innkeeper:", '"Ask red riding hood."') == 'the Innkeeper: "Ask Red Riding Hood."'
+    assert "the Innkeeper" in term.notice("the innkeeper takes the purse.")
+    assert term.story("innkeepers and chefs") == "innkeepers and chefs"  # whole words only
+
+
+def test_a_name_wrapped_across_lines_keeps_its_spelling_and_its_color(names, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "20")
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    text = term.story("You wave at the girl called red riding hood.")
+    plain = text.replace("\033[91m", "").replace("\033[0m", "")
+    assert all(len(line) <= 20 for line in plain.split("\n"))  # color never counts toward the width
+    assert "\033[91mRed" in text and "Hood\033[0m" in text
+
+
+def test_a_name_in_a_colored_line_resumes_the_line_color(names, monkeypatch):
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    line = term.notice("the innkeeper takes the purse.")
+    assert line.startswith("\033[35m") and "\033[94mInnkeeper\033[0m\033[35m takes" in line
+
+
+def test_an_unknown_color_is_refused():
+    with pytest.raises(ValueError, match="unknown color"):
+        term.set_names({"Innkeeper": "mauve"})
+    term.set_names({})
+    data = rules_world_data()
+    data["characters"]["keeper"]["color"] = "mauve"
+    with pytest.raises(ValueError, match="mauve"):
+        SocialWorld.model_validate(data)
+
+
+def test_the_inn_names_every_character_as_a_proper_name_with_its_own_color():
+    from gm.social.screens import name_styles
+    from tests.social_support import inn
+
+    world = inn()
+    styles = name_styles(world)
+    assert styles["Innkeeper"] and styles["Woodcutter"] and styles["Red Riding Hood"]
+    assert len(set(styles.values())) == len(styles)  # no two people share a color
+    assert all(name[0].isupper() for name in styles)
 
 
 def test_bullet_lines_wrap_under_their_text(monkeypatch):
@@ -128,7 +184,7 @@ def test_help_names_every_command_and_the_round_count():
 
 def _line(speaker, words, gesture=None, to=("player",)):
     return {"speaker": speaker, "to": list(to), "listeners": list(to), "words": words, "facts": [],
-            "manner": "calm", "shout": False, "gesture": gesture, "conversation": "t1"}
+            "manner": "calm", "everyone": False, "volume": "talk", "gesture": gesture}
 
 
 def test_dialogue_is_printed_verbatim_after_the_narration_with_her_own_line_first():

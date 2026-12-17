@@ -11,7 +11,6 @@ import pytest
 from gm.models.social import Belief, Manner, SocialWorld, Status
 from gm.models.social_protocol import InterpreterReply, NpcReply, SaidFact
 from gm.social import commands
-from gm.social.conversations import WITHHELD, guarded, speak
 from gm.social.engine import (
     apply_npc_turn,
     end_round,
@@ -22,9 +21,10 @@ from gm.social.engine import (
     split_by_quote,
 )
 from gm.social.grid import area_of, next_to, people_in
+from gm.social.hearing import talking_with
 from gm.social.leaks import check_round, mentions
 from gm.social.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
-from gm.social.prompts.npc import npc_user
+from gm.social.prompts.npc import check_npc, npc_user
 from gm.social.prompts.views import kept_facts
 from gm.social.round import (
     add_claim,
@@ -37,7 +37,8 @@ from gm.social.round import (
     persuasion_roll,
     resolve_choice,
 )
-from gm.social.screens import layout_text
+from gm.social.screens import layout, scene_text
+from gm.social.speech import WITHHELD, guarded, speak
 from tests.rules_world import (
     BY_COOK,
     BY_GUARD,
@@ -72,10 +73,146 @@ def test_world_loads_with_every_handle_type():
     assert world.area_of((4, 2)) == "front"  # the doorway belongs to the front room
 
 
+def _rule(data, rule_id):
+    return next(r for r in data["world_rules"] if r["id"] == rule_id)
+
+
+def test_hidden_changes_and_self_describing_effects_need_no_look():
+    data = rules_world_data()
+    data["rules"]["statuses"]["rattled"] = {"hidden": True}
+    _rule(data, "wolf_scares_the_fearful").pop("look")
+    SocialWorld.model_validate(data)  # a hidden status is engine bookkeeping
+    data = rules_world_data()
+    rule = _rule(data, "wolf_scares_the_fearful")
+    rule.pop("look")
+    rule["then"] = [{"op": "notice", "text": "{actor} goes pale."},
+                    {"op": "cases", "cases": [{"when": [], "then": rule["then"]}]}]
+    SocialWorld.model_validate(data)  # the notice tells it, for every branch beside it
+
+
+def test_every_effect_declares_whether_it_can_be_seen():
+    from gm.social.primitives import EFFECT_SIGHT
+
+    assert set(EFFECT_SIGHT) == set(EFFECTS)
+
+
+def test_a_belief_rule_shows_its_look_to_the_room():
+    from gm.social.round import believe
+
+    world, state = fresh_rules()
+    world.characters["keeper"].tags.append("fearful")
+    rnd = make_round(world, state)
+    believe(rnd, "keeper", "a_wolf", "test")
+    assert "The keeper goes pale." in seen(rnd, "player")
+    assert any(s.name == "rattled" for s in state.characters["keeper"].statuses)
+
+
+# ====================================================================== memory, wants, reach (D47)
+
+
+def test_a_seed_is_remembered_only_by_those_who_were_there():
+    from gm.social.chronicle import perceived
+    from gm.social.engine import new_social_state
+
+    data = rules_world_data()
+    data["seed"] = [{"kind": "said", "actor": "guard", "to": ["player"], "witnesses": ["guard", "player"],
+                     "words": "You came in after me."}]
+    world = SocialWorld.model_validate(data)
+    state = new_social_state(world, "t")
+    assert perceived(state.chronicle, "guard") == ['The guard said to the hero: "You came in after me."']
+    assert perceived(state.chronicle, "player") == perceived(state.chronicle, "guard")
+    assert perceived(state.chronicle, "keeper") == []
+    assert state.chronicle[0].round == 0
+
+
+@pytest.mark.parametrize("seed,message", [
+    ({"kind": "said", "actor": "ghost", "words": "Boo.", "witnesses": []}, "ghost"),
+    ({"kind": "said", "actor": "guard", "to": ["player"], "witnesses": ["guard"]}, "words"),
+    ({"kind": "notice", "text": "Snow.", "witnesses": ["nobody"]}, "nobody"),
+])
+def test_a_bad_seed_is_refused(seed, message):
+    data = rules_world_data()
+    data["seed"] = [seed]
+    with pytest.raises(ValueError, match=message):
+        SocialWorld.model_validate(data)
+
+
+def test_an_aim_is_let_go_after_its_times_and_waits_its_every():
+    from gm.social.engine import aims_due, took_turn
+
+    data = rules_world_data()
+    data["characters"]["keeper"]["aims"] = [{"from_turn": 1, "to_turn": 10, "goal": "Ask for supper money.",
+                                            "times": 2, "every": 3}]
+    world = SocialWorld.model_validate(data)
+    state = fresh_rules()[1]
+    asked = []
+    for number in range(1, 11):
+        rnd = make_round(world, state, number=number)
+        for turn in aims_due(rnd):
+            if turn.npc == "keeper":
+                took_turn(rnd, turn)
+                asked.append(number)
+    assert asked == [1, 4]
+    assert state.characters["keeper"].aim_turns == {"0": [1, 4]}
+
+
+def test_none_holds_only_when_no_child_holds():
+    world, state = fresh_rules()
+    ctx = Ctx(rnd=make_round(world, state), actor="player")
+    assert first_failure(ctx, [{"op": "none", "none": [{"op": "holds", "item": "rope", "who": "player"}]}]) is None
+    failure = first_failure(ctx, [{"op": "none", "none": [{"op": "holds", "item": "gift", "who": "player"}]}])
+    assert failure is not None and failure[0] == "requirement_failed"
+
+
+def _take_world():
+    data = rules_world_data()
+    data["commands"]["take"] = {"name": "take", "description": "Take an item lying at a fixture.",
+                                "params": {"item": "item"}, "requires": [{"op": "within_reach", "item": "$item"}],
+                                "effects": [{"op": "transfer_item", "item": "$item", "to": "actor"}],
+                                "describe": "{actor} takes the {item}"}
+    data["characters"]["player"]["commands"].append("take")
+    data["fixtures"]["stove"].pop("on_arrive")
+    return SocialWorld.model_validate(data)
+
+
+def test_an_item_lying_at_a_fixture_is_taken_only_within_reach():
+    world = _take_world()
+    state = fresh_rules()[1]
+    rnd = make_round(world, state)
+    refused = commands.run(rnd, "player", "take", {"item": "lantern"})  # at (5, 3); the stove is at (1, 3)
+    assert not refused.ok and refused.reason == "not_within_reach"
+    place(state, "player", (2, 3))
+    assert commands.run(rnd, "player", "take", {"item": "lantern"}).ok
+    assert state.holders["lantern"] == "player"
+    held = commands.run(rnd, "player", "take", {"item": "rope"})  # in the keeper's hands, not lying anywhere
+    assert not held.ok and held.reason == "not_within_reach"
+
+
+def test_a_conclusion_from_clues_is_suspicion_until_proof():
+    from gm.social.round import believe
+
+    data = rules_world_data()
+    _rule(data, "clue_chain")["then"][0]["strong"] = False
+    world = SocialWorld.model_validate(data)
+    state = fresh_rules()[1]
+    rnd = make_round(world, state)
+    believe(rnd, "guard", "f_bloody_hand", "player")
+    wolf = state.characters["guard"].beliefs["a_wolf"]
+    assert wolf.stance == "believed" and not wolf.strong  # his own shot is first-hand, but it is still a hunch
+    believe(rnd, "guard", "f_flinch", "seen")
+    assert state.characters["guard"].beliefs["a_wolf"].strong  # what he saw makes him sure
+
+
 @pytest.mark.parametrize("change,message", [
     (lambda d: d["commands"]["move"].update(effects=[{"op": "teleport"}]), "unknown primitive 'teleport'"),
     (lambda d: d["characters"]["guard"]["commands"].append("detain_rope"), "share a name"),
     (lambda d: d["items"]["gift"].update(holder="ghost"), "holder"),
+    # D46 (D43.5): nothing may happen unseen or not at all.
+    (lambda d: d["commands"].update(wave={"name": "wave", "description": "Wave."}),
+     "wave has no effects and no event rule reacts to it"),
+    (lambda d: _rule(d, "wolf_scares_the_fearful").pop("look"), "rattled can be seen, so the rule needs a look"),
+    (lambda d: d["commands"]["move"].update(broadcast=False), "move can be seen but the command neither broadcasts"),
+    (lambda d: d["commands"]["talk"].update(optional=["shout"]), "optional"),
 ])
 def test_world_rejects_bad_data(change, message):
     data = rules_world_data()
@@ -262,16 +399,38 @@ def test_watchful_see_everything_others_only_what_is_aimed_at_them():
     assert seen(rnd, "wolf") == []                                      # not watchful, not aimed at
 
 
-def test_conversation_privacy_and_join():
+def test_a_whisper_reaches_only_its_listener_and_the_watchful_see_it():
     _, state, rnd = rules_round()
     place(state, "player", BY_WOLF)
-    commands.run(rnd, "player", "talk", {"to": ["wolf"], "words": "Are you hurt?"})
-    assert not any("Are you hurt" in t for t in seen(rnd, "guard"))
-    assert any("speaks quietly" in t for t in seen(rnd, "guard"))
+    commands.run(rnd, "player", "talk", {"to": ["wolf"], "words": "Are you hurt?", "volume": "whisper"})
     assert any("Are you hurt" in t for t in seen(rnd, "wolf"))
-    commands.run(rnd, "guard", "talk", {"to": ["player"], "words": "Careful."})
-    assert state.conversations[0].participants == ["guard", "player", "wolf"]
-    assert any("Careful" in t for t in seen(rnd, "wolf"))  # a participant hears it
+    assert not any("Are you hurt" in t for t in seen(rnd, "guard"))
+    assert "The hero whispers to the wolf." in seen(rnd, "guard")  # watchful
+    assert seen(rnd, "keeper") == []                                # not watchful
+
+
+def test_talk_is_heard_within_three_tiles_and_seen_further_off():
+    _, state, rnd = rules_round()  # the hero at (5, 3): the wolf 2 tiles off, the keeper 3, the guard 4
+    commands.run(rnd, "player", "talk", {"to": ["wolf"], "words": "Are you hurt?"})
+    assert any("Are you hurt" in t for t in seen(rnd, "keeper"))  # overheard: no turn
+    assert "The hero talks quietly with the wolf." in seen(rnd, "guard")
+    assert [q.npc for q in rnd.queue if q.why == "addressed"] == ["wolf"]
+
+
+def test_two_exchanges_side_by_side_never_merge():
+    world, state, rnd = rules_round()
+    place(state, "player", BY_GUARD)
+    commands.run(rnd, "player", "talk", {"to": ["guard"], "words": "Evening."})
+    commands.run(rnd, "wolf", "talk", {"to": ["keeper"], "words": "Cold out."})
+    assert talking_with(rnd, "player") == ["guard"] and talking_with(rnd, "guard") == ["player"]
+    assert talking_with(rnd, "wolf") == ["keeper"]
+
+
+def test_a_line_to_someone_out_of_earshot_is_said_but_does_not_reach_them():
+    _, _, rnd = rules_round()  # the guard is 4 tiles from the hero
+    commands.run(rnd, "player", "talk", {"to": ["guard"], "words": "Sir?"})
+    assert not any("Sir?" in t for t in seen(rnd, "guard")) and not rnd.queue
+    assert "The guard is too far away to hear the hero." in seen(rnd, "player")
 
 
 def test_shout_reaches_everyone_in_the_area_only():
@@ -282,14 +441,13 @@ def test_shout_reaches_everyone_in_the_area_only():
     assert any(q.npc == "guard" and q.why == "reaction" for q in rnd.queue)  # a shout alarms him
 
 
-def test_conversation_ends_when_idle():
+def test_talking_with_ends_when_the_exchange_goes_quiet():
     world, state, rnd = rules_round()
     place(state, "player", BY_KEEPER)
     commands.run(rnd, "player", "talk", {"to": ["keeper"], "words": "Hello"})
-    end_round(rnd)
-    assert len(state.conversations) == 1
-    end_round(make_round(world, state, number=2))
-    assert state.conversations == []
+    rnd.chronicle.commit()
+    assert talking_with(make_round(world, state, number=2), "keeper") == ["player"]  # engagement_rounds 1
+    assert talking_with(make_round(world, state, number=3), "keeper") == []
 
 
 def test_npc_words_call_only_named_listeners():
@@ -305,8 +463,9 @@ def test_npc_words_call_only_named_listeners():
 
 
 def _group(rolls=None):
-    """The player, the keeper and the guard in one conversation."""
-    _, _, rnd = rules_round(rolls=rolls)
+    """The player next to the guard, the keeper 2 tiles off: both hear her talk."""
+    _, state, rnd = rules_round(rolls=rolls)
+    place(state, "player", (8, 2))
     commands.run(rnd, "player", "talk", {"to": ["keeper", "guard"], "words": "Good evening."})
     rnd.queue.clear()
     rnd.records.clear()
@@ -338,7 +497,7 @@ def test_naming_only_herself_addresses_nobody():
     rnd = _group(rolls=[20, 20])
     commands.run(rnd, "player", "talk", {"to": ["player"], "words": "Please help me!"}, persuade=True)
     assert not _rolls(rnd) and not rnd.queue
-    assert any(r["kind"] == "addressed_absent" for r in rnd.records)
+    assert rnd.lines[-1]["to"] == [] and not rnd.lines[-1]["everyone"]
 
 
 def test_naming_someone_in_another_room_is_refused():
@@ -360,7 +519,8 @@ def test_an_empty_to_goes_to_her_conversation():
 def test_her_unaddressed_line_with_no_conversation_is_said_to_the_room():
     _, _, rnd = rules_round(rolls=[10] * 6)
     player_action(rnd, InterpreterReply(kind="act", lines=[{"to": [], "words": "Is anyone awake?"}]))
-    assert any(line["speaker"] == "player" and line["shout"] for line in rnd.lines)
+    said = next(line for line in rnd.lines if line["speaker"] == "player")
+    assert said["everyone"] and said["volume"] == "talk"  # to whoever hears her ordinary voice
 
 
 # ====================================================================== her deeds and the tone of her lines
@@ -436,10 +596,22 @@ def test_a_second_destination_is_dropped_and_logged():
 
 
 def test_npc_command_move_with_words_moves_then_speaks():
-    world, _, rnd = rules_round()
+    world, state, rnd = rules_round()
+    place(state, "player", BY_COOK)  # she waits in the back room
     apply_npc_turn(rnd, "keeper", NpcReply(command="move", params={"to": "back"}, words="I'll fetch it."), "player")
     assert [r["command"] for r in _verdicts(rnd, "keeper")] == ["move", "talk"]
     assert area_of(world, rnd.state, "keeper") == "back"
+
+
+def test_words_said_after_walking_away_from_the_listener_reach_no_one():
+    """D49: the walk comes first, so whoever stays behind is no longer the default listener; the check sends
+    the reply back, and if it still arrives the words go unsaid (logged), never refused half-way."""
+    world, state, rnd = rules_round()
+    reply = NpcReply(command="move", params={"to": "back"}, words="I'll fetch it.")
+    assert "reach no one" in check_npc(rnd, "keeper", "player")(reply)
+    apply_npc_turn(rnd, "keeper", reply, "player")
+    assert [r["command"] for r in _verdicts(rnd, "keeper")] == ["move"]
+    assert any(r["kind"] == "no_audience" for r in rnd.records)
 
 
 def test_npc_words_with_a_deed_are_still_said():
@@ -456,7 +628,7 @@ def test_words_go_to_the_person_the_npc_walked_up_to():
     _, _, rnd = rules_round(rolls=[10] * 6)
     apply_npc_turn(rnd, "wolf", NpcReply(move="player", words="A sip, please?", persuade=True), None)
     line = next(line for line in rnd.lines if line["speaker"] == "wolf")
-    assert line["to"] == ["player"] and not line["shout"]
+    assert line["to"] == ["player"] and line["volume"] == "talk"
     assert not any(r["kind"] == "persuasion" and r["listener"] == "guard" for r in rnd.records)
 
 
@@ -481,7 +653,7 @@ def test_words_with_no_audience_go_unsaid_and_are_logged():
 def test_a_chosen_shout_is_still_a_shout():
     _, _, rnd = rules_round(rolls=[10] * 6)
     apply_npc_turn(rnd, "wolf", NpcReply(command="talk", params={"to": "everyone"}, words="Help!"), None)
-    assert any(line["speaker"] == "wolf" and line["shout"] for line in rnd.lines)
+    assert any(line["speaker"] == "wolf" and line["volume"] == "shout" for line in rnd.lines)
 
 
 # ====================================================================== a fact counts only with its quote
@@ -539,7 +711,7 @@ def test_two_speakers_make_hostile():
     assert label(world, state, "cook", "wolf") == "hostile"
 
 
-def test_strong_support_makes_hostile_and_raises_the_rifle():
+def test_strong_support_makes_hostile_and_leaves_the_rifle_to_him():
     world, state, rnd = rules_round(number=2)
     place(state, "player", BY_GUARD)
     claim = add_claim(rnd, "guard", "f_bloody_hand", "player")
@@ -549,10 +721,8 @@ def test_strong_support_makes_hostile_and_raises_the_rifle():
     assert state.characters["guard"].scores["player"] == 10  # logical_clue -30, on believing
     assert believes(state, "guard", "a_wolf") and state.characters["guard"].beliefs["a_wolf"].strong
     assert label(world, state, "guard", "wolf") == "hostile"
-    standoff = [s for s in state.characters["guard"].statuses if s.name == "standoff"]
-    assert standoff[0].target == "wolf" and standoff[0].since == 2
-    assert any("raises the rifle" in t for t in seen(rnd, "player"))
-    # D44: the crossing itself gives no turn; the raised rifle is a standing aim (tested in test_inn_loop).
+    assert not any(s.name == "standoff" for s in state.characters["guard"].statuses)  # D46: no engine-made deed
+    # D44: the crossing itself gives no turn; his enmity is a standing aim (tested in test_inn_loop).
     assert not any(q.npc == "guard" and q.why == "reaction" for q in rnd.queue)
 
 
@@ -648,10 +818,11 @@ def test_guarded_fact_is_held_back_until_cooperative():
     _, state, rnd = rules_round()
     place(state, "player", BY_KEEPER)
     words = "His hand was bloody when he came in."
-    commands.run(rnd, "keeper", "talk", {"to": ["player"], "words": words}, facts=["f_bloody_hand"])
+    whisper = {"to": ["player"], "words": words, "volume": "whisper"}  # the guard and wolf are 3 tiles off
+    commands.run(rnd, "keeper", "talk", whisper, facts=["f_bloody_hand"])
     assert "f_bloody_hand" not in state.characters["player"].beliefs
     change_score(rnd, "keeper", "player", "test", "test", -30)
-    commands.run(rnd, "keeper", "talk", {"to": ["player"], "words": words}, facts=["f_bloody_hand"])
+    commands.run(rnd, "keeper", "talk", whisper, facts=["f_bloody_hand"])
     assert believes(state, "player", "f_bloody_hand")
 
 
@@ -680,12 +851,13 @@ def test_a_shouted_persuasion_does_not_open_guarded_facts():
     assert "guard" in rnd.persuaded and "wolf" not in rnd.persuaded_by.get("guard", set())
 
 
-def _guard_says(words, facts=(), trusted=False):
+def _guard_says(words, facts=(), trusted=False, volume="talk"):
     world, state = guard_with_keeper()
     if trusted:
         state.characters["guard"].scores["player"] = 25
     rnd = make_round(world, state, rolls=[10] * 6)
-    speak(Ctx(rnd=rnd, actor="guard", params={"to": ["player"], "words": words}, facts=list(facts), persuade=True))
+    speak(Ctx(rnd=rnd, actor="guard", params={"to": ["player"], "words": words, "volume": volume},
+              facts=list(facts), persuade=True))
     return rnd
 
 
@@ -698,9 +870,14 @@ def test_unlisted_guarded_words_are_withheld_from_an_untrusted_listener():
     assert all("too quick" not in t for t in seen(rnd, "player"))
 
 
-def test_guarded_words_to_a_trusted_listener_count_as_sharing_the_fact():
-    line = _guard_says("It is too quick to hit unless it is held still.", trusted=True).lines[-1]
+def test_guarded_words_whispered_to_a_trusted_listener_count_as_sharing_the_fact():
+    line = _guard_says("It is too quick to hit unless it is held still.", trusted=True, volume="whisper").lines[-1]
     assert "too quick" in line["words"] and line["facts"] == ["f_fast"]
+
+
+def test_guarded_words_are_withheld_while_someone_untrusted_would_overhear():
+    line = _guard_says("It is too quick to hit unless it is held still.", trusted=True).lines[-1]
+    assert line["words"] == WITHHELD  # the keeper, 3 tiles off, would hear an ordinary voice (D45)
 
 
 def test_leak_words_need_every_word_of_one_set():
@@ -763,15 +940,43 @@ def test_a_landed_roll_reused_for_a_named_line_opens_guarded_facts():
 
 
 def _hostile_guard(world, state, target="wolf"):
-    change_score(make_round(world, state, number=1), "guard", target, "test", "test", 0, set_at_least=100)
+    """The guard turned against `target` and held them at rifle point on round 1."""
+    rnd = make_round(world, state, number=1)
+    change_score(rnd, "guard", target, "test", "test", 0, set_at_least=100)
+    assert commands.run(rnd, "guard", "detain", {"target": target}).ok
 
 
-def test_shoot_waits_one_round_after_the_standoff():
+def test_shoot_waits_one_round_after_the_rifle_is_raised():
     world, state = fresh_rules()
     change_score(make_round(world, state, number=2), "guard", "wolf", "test", "test", 0, set_at_least=100)
     assert commands.check(make_round(world, state, number=2), "guard", "shoot", {"target": "wolf"}).reason == (
+        "no_standoff")  # hostile is not enough: he has to hold him first
+    commands.run(make_round(world, state, number=2), "guard", "detain", {"target": "wolf"})
+    assert commands.check(make_round(world, state, number=2), "guard", "shoot", {"target": "wolf"}).reason == (
         "no_standoff")
     assert commands.check(make_round(world, state, number=3), "guard", "shoot", {"target": "wolf"}).ok
+
+
+def test_the_hold_lapses_unless_he_renews_it_and_a_renewal_keeps_its_start():
+    world, state = fresh_rules()
+    change_score(make_round(world, state, number=1), "guard", "wolf", "test", "test", 0, set_at_least=100)
+    commands.run(make_round(world, state, number=1), "guard", "detain", {"target": "wolf"})
+    assert not commands.check(make_round(world, state, number=3), "guard", "shoot", {"target": "wolf"}).ok
+    commands.run(make_round(world, state, number=2), "guard", "detain", {"target": "wolf"})
+    standoff = next(s for s in state.characters["guard"].statuses if s.name == "standoff")
+    assert standoff.since == 1 and standoff.until == 3
+    assert commands.check(make_round(world, state, number=3), "guard", "shoot", {"target": "wolf"}).ok
+
+
+def test_attitude_toward_anyone_here():
+    world, state = fresh_rules()
+    rnd = make_round(world, state)
+    node = {"op": "attitude", "toward": "anyone_here", "is": ["hostile"]}
+    assert first_failure(Ctx(rnd=rnd, actor="guard"), [node]) is not None
+    change_score(rnd, "guard", "cook", "test", "test", 0, set_at_least=100)  # the cook is in the back room
+    assert first_failure(Ctx(rnd=rnd, actor="guard"), [node]) is not None
+    change_score(rnd, "guard", "wolf", "test", "test", 0, set_at_least=100)
+    assert first_failure(Ctx(rnd=rnd, actor="guard"), [node]) is None
 
 
 # The ladder (D42): exposed and held -> good; exposed and free -> he dodges; not exposed -> he dies a man,
@@ -929,7 +1134,7 @@ def test_a_walk_goes_only_to_a_place_on_the_map():
 
 def test_words_said_with_the_deed_that_ends_the_night_are_still_heard():
     world, state = fresh_rules()
-    change_score(make_round(world, state, number=1), "guard", "wolf", "test", "test", 0, set_at_least=100)
+    _hostile_guard(world, state)
     rnd = make_round(world, state, number=2)
     run_effects(Ctx(rnd=rnd, actor="player"), [{"op": "set_status", "who": "wolf", "name": "held_still", "rounds": 2},
                                                {"op": "set_status", "who": "wolf", "name": "exposed"}])
@@ -945,7 +1150,7 @@ def test_words_said_with_the_deed_that_ends_the_night_are_still_heard():
 
 def test_a_gunshot_is_heard_in_the_other_room():
     world, state = fresh_rules()
-    change_score(make_round(world, state, number=1), "guard", "keeper", "test", "test", 0, set_at_least=100)
+    _hostile_guard(world, state, "keeper")
     place(state, "player", BY_COOK)
     rnd = make_round(world, state, number=2)
     commands.run(rnd, "guard", "shoot", {"target": "keeper"})
@@ -1013,11 +1218,12 @@ def test_a_mood_wears_off_after_its_rounds():
 
 def test_the_layout_is_told_from_where_she_stands():
     world, state = fresh_rules()
-    text = layout_text(world, state, "player")  # at (5, 3), facing north
-    assert "ahead and to your right, the hearth" in text
-    assert "to your left, through a doorway, the back" in text
+    around = layout(world, state, "player")  # at (5, 3), facing north
+    assert any(e.startswith("ahead and to your right, the hearth") for e in around)
+    assert "to your left, through a doorway, the back" in around
+    assert "- To your left, through a doorway, the back." in scene_text(world, state, "player").splitlines()
     place(state, "player", (8, 1))
-    assert "to your left, the hearth, right beside you" in layout_text(world, state, "player")
+    assert "to your left, the hearth, right beside you" in layout(world, state, "player")
 
 
 def test_no_one_comes_to_believe_an_accusation_about_themselves():
@@ -1052,4 +1258,50 @@ def test_a_fixture_set_in_a_wall_belongs_to_the_room_it_opens_onto():
     assert not walled.is_floor((7, 5)) and walled.room_of_fixture("hatch") == walled.area_of((7, 4))
     data["fixtures"]["hatch"]["pos"] = [0, 0]  # a corner touches no floor
     with pytest.raises(ValueError, match="neither floor nor a wall beside a room"):
+        SocialWorld.model_validate(data)
+
+
+def test_a_screen_notice_starts_with_a_capital():
+    _, _, rnd = rules_round()
+    rnd.notice("refusal", "the keeper will not take it.")
+    assert rnd.notices[-1]["text"] == "The keeper will not take it."
+
+
+def test_someone_who_wants_the_target_held_helps_hold_him():
+    world, state = fresh_rules()
+    rnd = make_round(world, state)
+    ctx = Ctx(rnd=rnd, actor="player", params={"target": "wolf"})
+    helper = [{"op": "helper", "attitude": ["cooperative"], "against_target": ["hostile"]}]
+    state.characters["keeper"].scores["player"] = 60  # wary of her
+    state.characters["guard"].scores["player"] = 60
+    assert first_failure(ctx, helper) is not None
+    state.characters["guard"].scores["wolf"] = 100  # hostile to the one she would tie down
+    assert first_failure(ctx, helper) is None and ctx.out["helper"] == "guard"
+    assert first_failure(ctx, [{"op": "helper", "attitude": ["cooperative"]}]) is not None  # not without the key
+
+
+def test_walking_up_to_someone_ends_in_their_room():
+    """D49: the doorway (4, 2) belongs to the front room; a walk to the hero in the back room ends beside her
+    inside it, not in the doorway where neither could talk to the other."""
+    world, state, rnd = rules_round()
+    place(state, "player", BY_COOK)
+    assert commands.run(rnd, "guard", "move", {"to": "player"}).ok
+    assert area_of(world, state, "guard") == "back"
+    assert next_to(world, state.characters["guard"].pos, BY_COOK)
+
+
+@pytest.mark.parametrize("appearance,refused", [
+    ("A broad man leaning on the hearth.", True),        # a fixture's name
+    ("A broad man warming his hands at the cellar.", True),
+    ("A broad man in from the back.", True),             # a room, in a placing phrase
+    ("A broad man with a scar across his back.", False),  # a body part, not a place
+    ("A broad man with a scar and a patch over one eye.", False),
+])
+def test_an_appearance_may_not_place_its_character(appearance, refused):
+    data = rules_world_data()
+    data["characters"]["guard"]["card"]["appearance"] = appearance
+    if refused:
+        with pytest.raises(ValueError, match="places them"):
+            SocialWorld.model_validate(data)
+    else:
         SocialWorld.model_validate(data)

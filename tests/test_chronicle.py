@@ -10,7 +10,7 @@ import json
 import pytest
 
 from gm.core.storage import SessionFiles, WorldMismatchError
-from gm.models.social import QueuedTurn
+from gm.models.social import QueuedTurn, Volume
 from gm.social import commands
 from gm.social.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView, ViewConfig, perceived, sentence
 from gm.social.display import DemoPrinter
@@ -60,10 +60,13 @@ def test_sentence_leaves_empty_text_alone():
 
 def test_speech_is_full_for_listeners_and_partial_for_watchful_bystanders():
     _, _, rnd = rules_round()
-    seen = WitnessPolicy().speech(rnd, "player", ["keeper"], "front")
-    assert seen["player"] == seen["keeper"] == "full"
-    assert seen["guard"] == "partial"  # watchful: sees that they talk
-    assert "wolf" not in seen and "cook" not in seen
+    heard = WitnessPolicy().speech(rnd, "player", Volume.WHISPER, ["keeper"], everyone=False)
+    assert heard.witnesses == {"player": "full", "guard": "partial"}  # the keeper is 3 tiles off: no whisper
+    assert heard.unheard == ["keeper"] and heard.addressed == []
+    place(rnd.state, "player", (7, 4))
+    heard = WitnessPolicy().speech(rnd, "player", Volume.WHISPER, ["keeper"], everyone=False)
+    assert heard.witnesses["keeper"] == "full" and heard.witnesses["guard"] == "partial"
+    assert "wolf" not in heard.witnesses and "cook" not in heard.witnesses
 
 
 def test_a_private_deed_is_seen_by_its_targets_and_watchful_people_only_if_broadcast():
@@ -173,7 +176,7 @@ def test_a_refusal_is_seen_only_by_the_one_who_tried():
 
 def _with_line(rnd, speaker="keeper", words="Rooms cost coin."):
     rnd.lines.append({"speaker": speaker, "to": ["player"], "listeners": ["player"], "words": words, "facts": [],
-                      "manner": "calm", "shout": False, "gesture": "", "conversation": "t1"})
+                      "manner": "calm", "everyone": False, "volume": "talk", "gesture": ""})
     rnd.chronicle.record("said", f'{speaker} said: "{words}"', witnesses=rnd.chronicle.policy.only(speaker, "player"),
                          actor=speaker, words=words, to=["player"], told=["player"], line=len(rnd.lines) - 1)
 
@@ -203,7 +206,7 @@ def test_the_engine_tells_the_round_when_the_narrator_fails():
 def test_a_refused_deed_reaches_the_narrator_marked_refused():
     _, _, rnd = rules_round()
     assert not commands.run(rnd, "player", "give", {"item": "rope", "target": "keeper"}).ok
-    assert any("refused" in beat for beat in RoundPassage(rnd, "player").events())
+    assert any("you tried" in beat for beat in RoundPassage(rnd, "player").events())  # hers: D49
 
 
 # ====================================================================== saves and display
@@ -224,3 +227,16 @@ def test_demo_shows_one_line_per_agent_call():
                                                      "latency_ms": 2100, "error": "named an unknown id"}})
     assert line is not None and "guard" in line[0] and "sent back once" in line[0]
     assert printer.line({"source": "engine", "data": {"record": {"kind": "belief"}}}) is None
+
+
+def test_the_narrator_is_told_which_deeds_are_hers():
+    """D49: her own deeds come marked "you did" / "you tried", so the record's "the hero climbs..." is never
+    told as someone beside her."""
+    _, _, rnd = rules_round()
+    commands.run(rnd, "player", "move", {"to": "hearth"})
+    commands.run(rnd, "keeper", "move", {"to": "hearth"})
+    commands.run(rnd, "player", "give", {"item": "rope", "target": "keeper"})  # she has no rope: refused
+    events = RoundPassage(rnd, "player").events()
+    keys = [next(iter(e)) for e in events]
+    assert keys[0] == "you did" and "happened" in keys and "you tried" in keys
+    assert "refused" not in keys

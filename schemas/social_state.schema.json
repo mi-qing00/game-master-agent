@@ -51,6 +51,17 @@
           "title": "Acted Round",
           "type": "integer"
         },
+        "aim_turns": {
+          "additionalProperties": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "description": "Aim index -> rounds that aim gave this character a turn (for `times` and `every`, D47).",
+          "title": "Aim Turns",
+          "type": "object"
+        },
         "alive": {
           "default": true,
           "title": "Alive",
@@ -283,38 +294,6 @@
       "title": "Claim",
       "type": "object"
     },
-    "Conversation": {
-      "additionalProperties": false,
-      "properties": {
-        "area": {
-          "title": "Area",
-          "type": "string"
-        },
-        "id": {
-          "title": "Id",
-          "type": "string"
-        },
-        "last_spoken": {
-          "title": "Last Spoken",
-          "type": "integer"
-        },
-        "participants": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Participants",
-          "type": "array"
-        }
-      },
-      "required": [
-        "id",
-        "area",
-        "participants",
-        "last_spoken"
-      ],
-      "title": "Conversation",
-      "type": "object"
-    },
     "JournalLine": {
       "additionalProperties": false,
       "properties": {
@@ -459,13 +438,6 @@
       "title": "Chronicle",
       "type": "array"
     },
-    "conversations": {
-      "items": {
-        "$ref": "#/$defs/Conversation"
-      },
-      "title": "Conversations",
-      "type": "array"
-    },
     "ending": {
       "anyOf": [
         {
@@ -516,7 +488,7 @@
     },
     "next_id": {
       "default": 1,
-      "description": "Counter for claim and conversation ids.",
+      "description": "Counter for claim ids.",
       "title": "Next Id",
       "type": "integer"
     },

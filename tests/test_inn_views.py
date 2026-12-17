@@ -11,7 +11,7 @@ from gm.social.prompts.narrator import RoundPassage, narrator_user
 from gm.social.prompts.npc import check_npc, npc_user
 from gm.social.prompts.views import claim_row, kept_facts, people
 from gm.social.round import add_claim, believe, believes
-from tests.rules_world import BY_KEEPER, fresh_rules, guard_with_keeper, rules_round
+from tests.rules_world import BY_GUARD, BY_KEEPER, fresh_rules, guard_with_keeper, rules_round
 from tests.social_support import make_round, place
 
 # ====================================================================== protocol
@@ -115,8 +115,8 @@ def test_a_plain_fact_claim_has_no_evidence_field():
 def test_narrator_never_sees_gestures():
     _, _, rnd = rules_round()
     rnd.lines.append({"speaker": "keeper", "to": ["player"], "listeners": ["player"], "words": "Rooms cost coin.",
-                      "facts": [], "manner": "calm", "shout": False, "gesture": "eyes dart to the wolf",
-                      "conversation": "t1"})
+                      "facts": [], "manner": "calm", "everyone": False, "volume": "talk",
+                      "gesture": "eyes dart to the wolf"})
     rnd.chronicle.record("said", 'The keeper said to the hero: "Rooms cost coin."',
                          witnesses=rnd.chronicle.policy.only("keeper", "player"), actor="keeper",
                          words="Rooms cost coin.", to=["player"], told=["player"], line=0)
@@ -144,13 +144,15 @@ def test_npc_check_refuses_its_own_id():
 
 
 def test_reply_with_unsaid_facts_keeps_its_turn():
-    _, _, rnd = rules_round()
+    _, state, rnd = rules_round()
+    place(state, "player", BY_GUARD)
     reply = NpcReply(command="talk", params={"to": ["player"]}, words="Step out.", facts=["f_shot_arm"])
     assert check_npc(rnd, "guard", "player")(reply) is None
 
 
 def test_reply_that_skips_a_claim_is_sent_back():
-    _, _, rnd = rules_round()
+    _, state, rnd = rules_round()
+    place(state, "player", BY_GUARD)
     add_claim(rnd, "guard", "a_cook", "player")
     check = check_npc(rnd, "guard", "player")
     assert "missing" in check(NpcReply(words="Hm."))
@@ -240,6 +242,7 @@ def test_an_answer_goes_to_whoever_just_spoke_to_her():
 def test_a_line_continues_only_with_whom_she_was_talking():
     _, state, rnd = rules_round()
     state.recent.append({"turn": 0, "said": "hi", "time_passed": True, "spoke_to": ["guard"]})
+    place(state, "player", BY_GUARD)
     check = check_interpreter(rnd)
     assert check(_line(["guard"], "continues")) is None
     assert "not talking with ['wolf']" in check(_line(["wolf"], "continues"))
@@ -277,3 +280,73 @@ def test_reading_refused_for_a_reason_true_of_the_world_is_not_sent_back():
     unheld = next(i for i, who in state.holders.items() if who != "player")
     reply = InterpreterReply(kind="act", move="keeper", command="give", params={"item": unheld, "target": "keeper"})
     assert check_interpreter(rnd)(reply) is None  # she tries, and hears she has no such thing
+
+
+# ====================================================================== hand-overs (D46)
+
+
+def test_handed_finds_an_item_given_in_one_sentence():
+    from gm.social.handover import handed
+
+    world, _ = fresh_rules()
+    assert handed(world, "He hands her the rope.", speech=False) == ["rope"]
+    assert handed(world, "He eyes the rope. He hands her nothing.", speech=False) == []  # not one sentence
+    assert handed(world, "Here's the rope.", speech=True) == ["rope"]
+    assert handed(world, "The rope is by the stairs.", speech=True) == []
+
+
+def test_a_gesture_handing_over_what_he_does_not_hold_is_sent_back():
+    _, state, rnd = rules_round()
+    place(state, "player", BY_GUARD)
+    check = check_npc(rnd, "guard", "player")
+    problem = check(NpcReply(command="talk", params={"to": ["player"]}, words="Take it.",
+                             gesture="He hands her the rope."))
+    assert problem and "you do not hold it" in problem  # the keeper holds the rope
+
+
+def test_a_gesture_handing_over_what_he_holds_needs_the_deed():
+    _, state, rnd = rules_round()
+    place(state, "player", BY_KEEPER)
+    check = check_npc(rnd, "keeper", "player")
+    problem = check(NpcReply(command="talk", params={"to": ["player"]}, words="There.",
+                             gesture="He slides the rope across the counter to her."))
+    assert problem and "nothing in your reply does it" in problem
+    assert check(NpcReply(command="give", params={"item": "rope", "target": "player"}, words="There.",
+                          gesture="He slides the rope across the counter to her.")) is None
+
+
+def test_words_offering_what_he_does_not_hold_are_sent_back():
+    _, state, rnd = rules_round()
+    place(state, "player", BY_GUARD)
+    problem = check_npc(rnd, "guard", "player")(NpcReply(command="talk", params={"to": ["player"]},
+                                                         words="Here's the rope, girl."))
+    assert problem and "your words hand over the rope" in problem
+
+
+def test_item_words_come_from_the_data():
+    from gm.social.handover import item_words
+
+    world, _ = fresh_rules()
+    world.items["rope"].called = ["cord"]
+    assert item_words(world, "rope") == ["cord", "rope"]
+
+
+def test_the_prompts_say_where_each_person_in_the_room_stands():
+    """D49: positions in the screen's words, so no one is placed by an old line on their card."""
+    _, state, rnd = rules_round()
+    rows = {r["id"]: r for r in people(rnd, "player")}
+    assert rows["keeper"]["where"] and rows["guard"]["where"].startswith(("by ", "across", "right beside"))
+    assert "where" not in rows["cook"]  # in the other room: only the room is given
+    place(state, "keeper", (6, 3))
+    assert {r["id"]: r for r in people(rnd, "player")}["keeper"]["where"] == "right beside you"
+
+
+def test_the_interpreter_check_sends_back_params_that_do_not_fit_the_command():
+    """Sample run (D49): take read with an extra "fixture" param was refused as if the world said no."""
+    from gm.models.social_protocol import InterpreterReply
+    from gm.social.prompts.interpreter import check_interpreter
+
+    _, _, rnd = rules_round()
+    problem = check_interpreter(rnd)(InterpreterReply(kind="act", command="give",
+                                                      params={"item": "gift", "target": "keeper", "how": "kindly"}))
+    assert problem and problem.startswith("params:") and "unknown ['how']" in problem
