@@ -20,9 +20,10 @@ import copy
 from typing import Any
 
 from gm.models.social import SocialState, SocialWorld
+from gm.social import commands
 from gm.social.engine import new_social_state
-from gm.social.round import Round
-from tests.social_support import make_round
+from gm.social.round import Round, change_score
+from tests.social_support import make_round, place
 
 # Places in the test world: beside the keeper, the wolf, the guard and the cook.
 BY_KEEPER, BY_WOLF, BY_GUARD, BY_COOK = (7, 4), (6, 2), (9, 2), (3, 2)
@@ -288,3 +289,24 @@ def guard_with_keeper() -> tuple[SocialWorld, SocialState]:
     world, state = fresh_rules()
     state.characters["player"].pos = (8, 2)  # next to the guard (9, 1); the keeper (8, 4) is 3 tiles from him
     return world, state
+
+
+def rule_named(data, rule_id):
+    return next(r for r in data["world_rules"] if r["id"] == rule_id)
+
+
+def group_round(rolls=None):
+    """The player next to the guard, the keeper 2 tiles off: both hear her talk."""
+    _, state, rnd = rules_round(rolls=rolls)
+    place(state, "player", (8, 2))
+    commands.run(rnd, "player", "talk", {"to": ["keeper", "guard"], "words": "Good evening."})
+    rnd.queue.clear()
+    rnd.records.clear()
+    return rnd
+
+
+def hostile_guard(world, state, target="wolf"):
+    """The guard turned against `target` and held them at rifle point on round 1."""
+    rnd = make_round(world, state, number=1)
+    change_score(rnd, "guard", target, "test", "test", 0, set_at_least=100)
+    assert commands.run(rnd, "guard", "detain", {"target": target}).ok

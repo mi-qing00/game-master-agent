@@ -296,12 +296,11 @@ class SocialLoop:
             text = f"You can't do that: {reading.reason or 'nothing here can make it happen'}."
             return text, "decline", [("prose", text)]
         passage = RoundPassage(rnd, self.world.player_id)
-        ending = self.world.endings[rnd.state.ending].epilogue if rnd.state.ending else None
         intent = reading.intent if reading.kind == "question" else None
         text, record = call_model(
             self.llm, key=f"r{rnd.number}:narrator:{len(calls)}", role="narrator", actor="narrator",
             why="narrate round", version=NARRATOR_VERSION, system=narrator_system(self.world),
-            user=narrator_user(rnd, player_input, intent, passage, ending), schema=None,
+            user=narrator_user(rnd, player_input, intent, passage, ends=rnd.state.ending is not None), schema=None,
             default=passage.engine_text(), check=passage.check, timeout_s=self.timeout_s)
         self._call(calls, record)
         parts = passage.render(text)

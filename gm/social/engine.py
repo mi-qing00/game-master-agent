@@ -497,9 +497,6 @@ def end_round(rnd: Round) -> None:
         for status in expired:
             rnd.log("status_ended", who=name, status=status.name)
         me.statuses = [s for s in me.statuses if s not in expired]
-    if state.ending:
-        ending = world.endings[state.ending]
-        rnd.notice("ending", f"Ending: {ending.title} ({ending.type.value}).")
 
 
 def invariants(world: SocialWorld, state: SocialState, rnd: Round | None = None,

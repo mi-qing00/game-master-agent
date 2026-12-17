@@ -24,7 +24,7 @@ from gm.social.screens import layout
 from gm.social.speech import WITHHELD
 from gm.social.witness import Sense
 
-NARRATOR_VERSION = "narrator-9.1"
+NARRATOR_VERSION = "narrator-9.2"
 SLOT = re.compile(r"\{L(\d+)\}")
 QUIET = "The fire crackles. Nobody moves."
 
@@ -154,7 +154,9 @@ def as_text(parts: list[tuple[str, Any]]) -> str:
 
 
 def narrator_user(rnd: Round, player_input: str, intent: str | None, passage: RoundPassage,
-                  ending_text: str | None) -> str:
+                  ends: bool = False) -> str:
+    """The narrator's input for one round. When the round ends the night, it says only that (D52): the ending's
+    own text is shown on its screen right after, and it may hold a hidden truth the passage must not tell."""
     world, state = rnd.world, rnd.state
     player = world.player_id
     clock = world.clock[rnd.number - 1] if 0 < rnd.number <= len(world.clock) else ""
@@ -168,7 +170,8 @@ def narrator_user(rnd: Round, player_input: str, intent: str | None, passage: Ro
         "EVENTS (in order): " + (json.dumps(passage.events()) if passage.beats else "(nothing happened)"),
         "SCENE: " + json.dumps(scene),
         f"MOON: {clock}",
-        *([f"THE NIGHT ENDS: {ending_text}"] if ending_text else []),
+        *(["THE NIGHT ENDS with these events. What comes after is told apart, so the passage can stop at the "
+           "last moment the events give."] if ends else []),
     ])
 
 

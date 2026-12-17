@@ -1,5 +1,8 @@
 # Brief: Blood Moon Inn, a social deduction world on v5
 
+> **Historical record:** the original brief for the Blood Moon Inn (2026-12-15). The story in Part 2 is story v1; the system has moved on since (the chronicle, hearing, story v4). Kept as written. The current documents are in
+> [docs/README.md](../README.md), and every decision since is in [decisions.md](../decisions.md).
+
 Date: 2026-12-15 (rev 3). Designed with Qing. Branch: `blood-moon` (from `v5-dialogue-acts`).
 Final hand-in: Thursday 2026-12-17, 11:59 p.m. Code stops Wednesday night.
 

@@ -13,12 +13,37 @@ from gm.core.storage import SessionFiles, WorldMismatchError
 from gm.models.social import SocialWorld, Status
 from gm.social.loop import SocialLoop
 from gm.social.prompts.narrator import dialogue, dialogue_lines
-from gm.social.round import believe
+from gm.social.round import (
+    believe,
+)
 from gm.social.screens import current_objective, how_to_play, player_card, resume_recap, round_title, scene_text
 from gm.social.speech import WITHHELD
 from gm.social.storage import open_social
-from tests.rules_world import fresh_rules, rules_round, rules_world_data
+from tests.rules_world import (
+    fresh_rules,
+    rules_round,
+    rules_world_data,
+)
 from tests.social_support import Script, act
+
+
+@pytest.fixture
+def names():
+    term.set_names({"Innkeeper": "bright_blue", "Red Riding Hood": "bright_red", "Chef": None})
+    yield
+    term.set_names({})
+
+
+def _line(speaker, words, gesture=None, to=("player",)):
+    return {"speaker": speaker, "to": list(to), "listeners": list(to), "words": words, "facts": [],
+            "manner": "calm", "everyone": False, "volume": "talk", "gesture": gesture}
+
+
+def test_a_screen_notice_starts_with_a_capital():
+    _, _, rnd = rules_round()
+    rnd.notice("refusal", "the keeper will not take it.")
+    assert rnd.notices[-1]["text"] == "The keeper will not take it."
+
 
 # ====================================================================== terminal
 
@@ -46,16 +71,6 @@ def test_story_wraps_at_word_boundaries(monkeypatch):
     assert "fingers close" in text.replace("\n", " ")
     monkeypatch.setenv("COLUMNS", "300")
     assert all(len(line) <= term.MAX_WIDTH for line in term.story("word " * 100).split("\n"))
-
-
-# ====================================================================== names (D48)
-
-
-@pytest.fixture
-def names():
-    term.set_names({"Innkeeper": "bright_blue", "Red Riding Hood": "bright_red", "Chef": None})
-    yield
-    term.set_names({})
 
 
 def test_names_are_spelled_the_same_everywhere_even_in_model_prose(names, monkeypatch):
@@ -177,14 +192,6 @@ def test_help_names_every_command_and_the_round_count():
     world, _ = fresh_rules()
     text = how_to_play(world)
     assert all(f"/{c}" in text for c in term.COMMANDS) and str(world.rules.max_turns) in text
-
-
-# ====================================================================== dialogue lines
-
-
-def _line(speaker, words, gesture=None, to=("player",)):
-    return {"speaker": speaker, "to": list(to), "listeners": list(to), "words": words, "facts": [],
-            "manner": "calm", "everyone": False, "volume": "talk", "gesture": gesture}
 
 
 def test_dialogue_is_printed_verbatim_after_the_narration_with_her_own_line_first():

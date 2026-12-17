@@ -11,7 +11,7 @@ The same runner serves the player and every NPC: a model never changes state any
 from dataclasses import dataclass, field
 from typing import Any
 
-from gm.models.social import CommandDef, Detector, HandleType, Manner, Rule, Volume
+from gm.models.social import CommandDef, Detector, HandleType, Manner, Rule, SocialWorld, Volume
 from gm.social.grid import area_of
 from gm.social.primitives import Ctx, first_failure, requirements_hold, run_effects
 from gm.social.round import Action, Round, appraise, matches
@@ -48,8 +48,7 @@ def menu(rnd: Round, actor: str) -> dict[str, CommandDef]:
 
 
 def command_id(rnd: Round, actor: str, verb: str) -> str | None:
-    world = rnd.world
-    return next((c for c in world.characters[actor].commands if world.commands[c].name == verb), None)
+    return rnd.world.command_id(actor, verb)
 
 
 def _type_failure(rnd: Round, name: str, wanted: HandleType, value: Any) -> tuple[str, str] | None:
@@ -139,13 +138,15 @@ def _targets(params: dict[str, Any], definition: CommandDef) -> list[str]:
     return [v for v in (value if isinstance(value, list) else [value]) if isinstance(v, str) and v != EVERYONE]
 
 
-def describe(rnd: Round, definition: CommandDef, actor: str, params: dict[str, Any]) -> str:
-    names = {k: rnd.name(v) if isinstance(v, str) else ", ".join(rnd.name(x) for x in v) for k, v in params.items()}
+def describe(world: SocialWorld, definition: CommandDef, actor: str, params: dict[str, Any]) -> str:
+    """The deed in words, from the command's `describe` template and the names of its handles."""
+    names = {k: world.name_of(v) if isinstance(v, str) else ", ".join(world.name_of(x) for x in v)
+             for k, v in params.items()}
     template = definition.describe or "{actor} uses " + definition.name
     try:
-        return template.format(actor=rnd.name(actor), **names)
+        return template.format(actor=world.name_of(actor), **names)
     except KeyError:
-        return f"{rnd.name(actor)} uses {definition.name}"
+        return f"{world.name_of(actor)} uses {definition.name}"
 
 
 def run(rnd: Round, actor: str, verb: str, params: dict[str, Any], *, facts: list[str] | None = None,
@@ -199,7 +200,7 @@ def refused(rnd: Round, actor: str, verb: str, verdict: Outcome) -> None:
 
 def record_deed(rnd: Round, action: Action, definition: CommandDef) -> None:
     witnesses = rnd.chronicle.policy.deed(rnd, action.actor, action.targets, action.area, definition.broadcast)
-    rnd.chronicle.record("did", describe(rnd, definition, action.actor, action.params), witnesses=witnesses,
+    rnd.chronicle.record("did", describe(rnd.world, definition, action.actor, action.params), witnesses=witnesses,
                          actor=action.actor, targets=action.targets, area=action.area,
                          importance="low" if action.verb == "move" else "normal", command=action.verb,
                          params=action.params, manner=str(action.manner))
@@ -214,7 +215,7 @@ def detect(rnd: Round, action: Action, definition: CommandDef) -> None:
     else:
         who = list(rnd.chronicle.policy.deed(rnd, action.actor, action.targets, action.area, definition.broadcast))
     rnd.log("perceived", actor=action.actor, command=action.verb, by=who)
-    text = describe(rnd, definition, action.actor, action.params)
+    text = describe(rnd.world, definition, action.actor, action.params)
     for witness in who:
         if witness in (action.actor, world.player_id) or not rnd.state.characters[witness].alive:
             continue

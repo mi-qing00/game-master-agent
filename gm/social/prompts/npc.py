@@ -26,7 +26,7 @@ from gm.social.prompts.views import (
 from gm.social.round import Round, label, moods_of, pending_claims
 from gm.social.speech import guarded, spoken_guarded
 
-NPC_VERSION = "npc-9.1"
+NPC_VERSION = "npc-9.2"
 WITNESS_VERSION = "witness-7.0"
 CHOICE_VERSION = "choice-6.1"
 
@@ -59,7 +59,8 @@ JUDGMENTS you may make (only these names; "toward" is the character it is about)
 {judgments}
 
 Reply with one JSON object:
-{{"move": "<where to walk first, or null>", "command": "<one command, or null>", "params": {{...}},
+{{"intent": "<what you want from this turn, a few words; private, no one hears it>",
+  "move": "<where to walk first, or null>", "command": "<one command, or null>", "params": {{...}},
   "words": "<what you say aloud, one to three sentences, or null>",
   "volume": "whisper|talk|shout (null: talk)",
   "gesture": "<what others see you do, third person, starting with a verb (\"wipes the mug\"), or null>",

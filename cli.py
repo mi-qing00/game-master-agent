@@ -136,9 +136,9 @@ def main() -> None:
 
 def print_round(world, outcome: RoundOutcome, show: str) -> None:
     """One round for the player, after the agents' lines: a header with the moon, then the passage in order,
-    prose and dialogue as they happened (D44), names in bold. Mechanical notices (rolls, refusals, the ending)
-    are shown at the demo and debug levels. Clarify and decline are the game master talking, not story, and
-    pass no time, so they get no round header."""
+    prose and dialogue as they happened (D44), names in bold. Mechanical notices (rolls, refusals) are shown
+    at the demo and debug levels; the ending is named only on its screen. Clarify and decline are the game
+    master talking, not story, and pass no time, so they get no round header."""
     print()
     if outcome.source in ("clarify", "decline"):
         print(term.gm(outcome.narration))
@@ -173,7 +173,7 @@ def play_social(args: argparse.Namespace, settings: Settings) -> None:
     except WorldMismatchError as exc:
         sys.exit(f"{exc}\nStart over with: python cli.py --world {args.world} --session {args.session} --new")
     loop = SocialLoop(world, state, ZhipuClient(settings), files=files,
-                      listeners=[printer("story" if args.quiet else args.show)])
+                      listeners=[printer("story" if args.quiet else args.show, world)])
     print(term.log(f"Model: {settings.model}   Session: {args.session}   Log: {files.folder}"))
     print()
     print(term.header(world.title))
@@ -214,7 +214,7 @@ def play_social(args: argparse.Namespace, settings: Settings) -> None:
     if loop.ended:
         ending = world.endings[loop.state.ending]
         print()
-        print(term.header(ending.title))
+        print(term.header(f"{ending.title} ({ending.type.value})"))  # the one place the ending is named (D52)
         print(term.story(ending.epilogue))
     print(term.log(f"\nProgress saved in {files.folder}"))
 

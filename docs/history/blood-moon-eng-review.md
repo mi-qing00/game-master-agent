@@ -1,5 +1,8 @@
 # Engineering review: blood-moon branch
 
+> **Historical record:** the engineering review of the first build (2026-12-16). Its fixes are logged as "Review fixes" and D30 in the decision log. Kept as written. The current documents are in
+> [docs/README.md](../README.md), and every decision since is in [decisions.md](../decisions.md).
+
 Reviewed 2026-12-16 at commit `bdc002e` against `main` (74 files, +14k lines). Scope was accepted as set by
 the brief (D1). Each finding below was quoted from the code before it was reported. Decisions D1 to D15 here
 are this review's questions, not the D1 to D19 in `blood-moon-decisions.md`.

@@ -264,7 +264,9 @@ def test_dice_are_deterministic_under_a_seed():
     assert [a.roll(20) for _ in range(5)] == [b.roll(20) for _ in range(5)]
 
 
-# ====================================================================== scripted runs, one per ending
+# ====================================================================== one scripted run end to end
+# Each shoot case's ending is checked once, in test_rules_shooting.py; each story ending on the real inn in
+# test_inn_world.py. Here one full route runs through the loop, and the round limit ends the night.
 
 
 def _clue_rounds():
@@ -310,34 +312,6 @@ def _held_still_route():
 def test_ending_held_still_is_good():
     loop = _play(Script(*_held_still_route()))
     assert loop.state.ending == "good" and not loop.state.characters["wolf"].alive
-
-
-def test_ending_dodged():
-    player, npcs = _clue_rounds()
-    player += [NOTHING, NOTHING]
-    npcs[(2, "guard")] = believe_all({"move": "wolf", "command": "use", "params": {"item": "bullet", "target": "wolf"},
-                                      "words": "The arm. Hold still."})
-    npcs[(3, "guard")] = {"command": "detain", "params": {"target": "wolf"}}
-    npcs[(4, "guard")] = {"command": "shoot", "params": {"target": "wolf"}}
-    loop = _play(Script(player, npcs))
-    assert loop.state.ending == "dodged" and loop.state.characters["wolf"].alive
-
-
-def test_ending_shot_before_the_silver_test_he_dies_a_man():
-    player, npcs = _clue_rounds()
-    player.append(NOTHING)
-    npcs[(2, "guard")] = believe_all({"command": "detain", "params": {"target": "wolf"}, "words": "Don't move."})
-    npcs[(3, "guard")] = {"command": "shoot", "params": {"target": "wolf"}}
-    loop = _play(Script(player, npcs))
-    assert loop.state.ending == "man" and not loop.state.characters["wolf"].alive
-    assert loop.world.endings["man"].type == "mixed"
-
-
-def test_ending_ghost():
-    punch = {"kind": "decline", "reason": "punch the guard", "manner": "violent"}
-    loop = _play(Script([punch, punch, NOTHING], {(2, "guard"): {"command": "detain", "params": {"target": "player"}},
-                                                  (3, "guard"): {"command": "shoot", "params": {"target": "player"}}}))
-    assert loop.state.ending == "ghost"
 
 
 def test_ending_at_the_round_limit():

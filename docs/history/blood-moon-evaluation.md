@@ -1,5 +1,8 @@
 # Blood Moon Inn: an evaluation from the player's chair and of the agent design
 
+> **Historical record:** the player-view evaluation of 2026-12-16 that led to the redesign (D43). Kept as written. The current documents are in
+> [docs/README.md](../README.md), and every decision since is in [decisions.md](../decisions.md).
+
 2026-12-16, world v3 with the ending ladder (commit 5e46302), model `glm-5.3-flash`.
 
 ## How this was evaluated

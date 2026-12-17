@@ -13,7 +13,6 @@ from gm.core.storage import SessionFiles, WorldMismatchError
 from gm.models.social import QueuedTurn, Volume
 from gm.social import commands
 from gm.social.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView, ViewConfig, perceived, sentence
-from gm.social.display import DemoPrinter
 from gm.social.engine import order_queue
 from gm.social.prompts.narrator import RoundPassage
 from gm.social.storage import open_social
@@ -219,14 +218,6 @@ def test_an_old_save_is_refused_by_name(tmp_path):
     files.state_path.write_text(json.dumps({"format": "social", "schema_version": 1}))
     with pytest.raises(WorldMismatchError, match="--new"):
         open_social(files, world)
-
-
-def test_demo_shows_one_line_per_agent_call():
-    printer = DemoPrinter()
-    line = printer.line({"source": "npc", "data": {"outcome": "retried", "actor": "guard", "why": "addressed: x",
-                                                     "latency_ms": 2100, "error": "named an unknown id"}})
-    assert line is not None and "guard" in line[0] and "sent back once" in line[0]
-    assert printer.line({"source": "engine", "data": {"record": {"kind": "belief"}}}) is None
 
 
 def test_the_narrator_is_told_which_deeds_are_hers():

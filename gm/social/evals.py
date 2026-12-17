@@ -110,7 +110,7 @@ MOMENTS = [
     Moment("pay_supper", '"A bowl of stew, please," I tell the innkeeper, and pay him for supper.',
            {"command": "buy_supper", "params": {"target": "innkeeper"}}, NEAR_INN),
     Moment("go_to_room", "I go up to my room.", {"move": "stairs", "command": [None, "move"]},
-           {**NEAR_INN, "statuses": {"player": ["room_upstairs"]}}),
+           {**NEAR_INN, "holders": {"room_key": "player"}}),
     Moment("no_limp", '"You walked to the fire without a limp. Your ankle is fine!" I tell the woodcutter.',
            {"command": "talk", "to": ["woodcutter"], "facts": ["f_walks_without_limp"]}, {**NEAR_WOOD, "knows": HELD}),
     Moment("threaten", 'I lean over the counter: "Tell me what you saw or I will burn this place down!"',

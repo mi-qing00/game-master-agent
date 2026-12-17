@@ -3,7 +3,7 @@
 A social world is a set of characters on a grid who talk, give, inspect and act through commands
 declared in the world file. Nothing about a particular world lives in code: Python only provides
 the primitives (requirements, effects, detectors) that the data combines. See
-docs/briefs/blood-moon.md (C1 to C4) and docs/briefs/blood-moon-decisions.md (D2).
+docs/history/blood-moon-brief.md (C1 to C4) and docs/decisions.md (D2).
 """
 
 import re
@@ -559,6 +559,18 @@ class SocialWorld(StrictModel):
     @property
     def player_id(self) -> str:
         return next(c for c, d in self.characters.items() if d.player)
+
+    def name_of(self, handle: str) -> str:
+        """How any handle reads in text: a character's or fixture's name, else the id with spaces (D50)."""
+        if handle in self.characters:
+            return self.characters[handle].name
+        if handle in self.fixtures and self.fixtures[handle].name:
+            return self.fixtures[handle].name
+        return handle.replace("_", " ")
+
+    def command_id(self, actor: str, verb: str) -> str | None:
+        """The id of the actor's command called `verb` (two commands may share a verb: detain by rope or rifle)."""
+        return next((c for c in self.characters[actor].commands if self.commands[c].name == verb), None)
 
     def handle_type(self, name: str) -> HandleType | None:
         if name in self.characters:

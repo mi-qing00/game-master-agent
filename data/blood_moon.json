@@ -2,7 +2,7 @@
   "format": "social",
   "schema_version": 1,
   "world_id": "blood_moon_inn",
-  "world_version": 4,
+  "world_version": 5,
   "title": "Blood Moon Inn",
   "intro": "The blood moon is rising, and in the forest the beasts are going mad; some have learned to walk like men. You are Little Red Riding Hood, on your way to Grandmother's cottage with a basket on your arm: a honey cake, a bottle of blackberry wine (Grandmother's healing draught), and a few coins. Halfway there the blizzard closed in, and you stumbled into the Broken Timber Inn at the forest's edge. Snow has buried the road; no one is leaving tonight. As you shake the snow from your cloak, a one-eyed hunter waiting by the door catches your arm and keeps his voice low. He tracked a werewolf here through the storm, he says, and it is wearing one of the men in this inn. They were all inside before he came in; you came in after him, so it is not you. When the blood moon reaches its peak, it will throw off the man's skin and go into a frenzy. The guests won't talk to him. They might talk to you. His last silver bullet is for the kill, he says; to prove which man it is, it takes silver to the skin, for silver burns through the man-skin and shows the fur beneath. Frightened people make noise, he warns, and noise lets a beast slip away.",
   "goal": "Help the Hunter find which guest the beast is wearing, and see it put down before the blood moon peaks.",
@@ -69,7 +69,7 @@
       "standoff": {"words": "rifle raised"},
       "exposed": {"hidden": true},
       "moon_dread": {"hidden": true},
-      "room_upstairs": {"hidden": true}
+      "storm_warned": {"hidden": true}
     }
   },
   "commands": {
@@ -217,16 +217,35 @@
       "requires": [
         {"op": "holds", "item": "coin_purse"},
         {"op": "target_tag", "tag": "innkeeper"},
+        {"op": "target_holds", "item": "room_key"},
         {"op": "adjacent", "who": "$target"}
       ],
       "effects": [
         {"op": "transfer_item", "item": "coin_purse", "to": "$target"},
-        {"op": "set_status", "who": "actor", "name": "room_upstairs"},
-        {"op": "notice", "text": "{target} pockets the coins and points up the stairs: the first room on the left is {actor}'s for the night."}
+        {"op": "transfer_item", "item": "room_key", "to": "actor"},
+        {"op": "notice", "text": "{target} pockets the coins, slips a key off his ring and points up the stairs: the first room on the left is {actor}'s for the night."}
       ],
       "aimed": "target",
       "describe": "{actor} pays {target} for a room",
       "reply": true
+    },
+    "leave": {
+      "name": "leave",
+      "description": "Unbar a door and go out into the storm, on toward Grandmother's (next to the front or back door).",
+      "params": {"door": "fixture"},
+      "requires": [
+        {"op": "any", "any": [{"op": "is", "who": "$door", "value": "front_door"}, {"op": "is", "who": "$door", "value": "back_door"}]},
+        {"op": "at_fixture", "fixture": "$door"}
+      ],
+      "effects": [{"op": "cases", "cases": [
+        {"when": [{"op": "status", "who": "actor", "name": "storm_warned"}],
+         "then": [{"op": "notice", "text": "{actor} draws back the bar and walks out into the white, rather than wait to be eaten under this roof."},
+                  {"op": "end_game", "ending": "into_the_storm"}]},
+        {"when": [],
+         "then": [{"op": "set_status", "who": "actor", "name": "storm_warned"},
+                  {"op": "notice", "text": "{actor} opens the door a hand's width and the storm shoves back: snow like thrown gravel, the road gone under the drifts, Grandmother's cottage hours away through the black wood. She is soaked through, shaking and worn out from the walk already; out there tonight the cold would have her long before morning. She pushes the door shut."}]}
+      ]}],
+      "describe": "{actor} tries to leave by {door}"
     },
     "buy_supper": {
       "name": "buy_supper",
@@ -257,15 +276,17 @@
     "counter": {"name": "the counter", "pos": [10, 4], "description": "The Innkeeper's scarred oak counter.",
       "inspect": "A cash box with a heavy lock; a ring of keys hangs on a hook behind it."},
     "front_door": {"name": "the front door", "pos": [8, 6], "description": "The inn's front door, barred.",
-      "inspect": "Snow is packed against it outside; nobody is leaving tonight.", "state": "barred"},
+      "inspect": "Barred against the wind. Beyond it the storm howls over a road buried in drifts; Grandmother's cottage is hours away through the wood.", "state": "barred"},
     "stairs": {"name": "the stairs", "pos": [13, 5], "description": "Narrow stairs up to the guest rooms.",
       "inspect": "Worn steps climb into the dark; the rooms up there are for paying guests.",
       "on_arrive": [{"op": "cases", "cases": [
-        {"when": [{"op": "status", "who": "actor", "name": "room_upstairs"}, {"op": "holds", "item": "rope", "who": "stairs"}],
+        {"when": [{"op": "holds", "item": "room_key"}, {"op": "holds", "item": "rope", "who": "stairs"}],
          "then": [{"op": "transfer_item", "item": "rope", "to": "actor"},
                   {"op": "notice", "text": "{actor} climbs to the room she paid for. The bed is turned down, but sleep will not come with a beast under this roof; she comes back down with a coil of strong rope she found hanging behind its door."}]},
-        {"when": [{"op": "status", "who": "actor", "name": "room_upstairs"}],
-         "then": [{"op": "notice", "text": "{actor} looks in on her room and comes back down: this is no night for sleeping."}]}
+        {"when": [{"op": "holds", "item": "room_key"}],
+         "then": [{"op": "notice", "text": "{actor} looks in on her room and comes back down: this is no night for sleeping."}]},
+        {"when": [{"op": "is", "who": "actor", "value": "player"}],
+         "then": [{"op": "notice", "text": "{actor} climbs the stairs, but every guest room is locked; the Innkeeper keeps the keys on the ring at his belt."}]}
       ]}]},
     "stove": {"name": "the stove", "pos": [1, 5], "description": "The kitchen's iron stove, its pots steaming.",
       "inspect": "A pot of mutton stew bubbles. Beside it stands a bowl of beet juice, and a butchered joint bleeds into the board: the red that stains the Chef to the wrists.",
@@ -292,6 +313,9 @@
       "description": "A small purse with a few silver pennies.",
       "inspect": "Enough for a night's lodging, or a bribe.",
       "use_hint": "Pay the Innkeeper for a room or a supper, or buy someone's cooperation."},
+    "room_key": {"called": ["key", "room key"], "holder": "innkeeper", "visible": true, "tags": [],
+      "description": "An iron key on a loop of red string, for the first guest room on the left upstairs.",
+      "inspect": "Heavy and cold, its teeth worn smooth; the Innkeeper keeps the rest on the ring at his belt."},
     "silver_knife": {"called": ["knife", "blade"], "holder": "dresser", "visible": false, "tags": ["silver", "silver_blade"],
       "description": "A small silver paring knife, the Chef's mother's.",
       "inspect": "Real silver, worn thin with polishing; the edge is still keen.",
@@ -405,6 +429,8 @@
       "epilogue": "The Woodcutter falls as any man would, and stays a man: no fur, no fangs, only blood on the floorboards. The inn erupts; the Chef screams, the Innkeeper runs out into the snow. At first light the storm breaks and the soldiers come. Whatever he was, the moon passes without him, but they take the Hunter away in irons for shooting a woodcutter by the fire."},
     "wrong_man": {"type": "bad", "title": "The Wrong Man",
       "epilogue": "The silver bullet takes an innocent life. In the screaming that follows, nobody watches the Woodcutter, and when the blood moon peaks he is no longer pretending."},
+    "into_the_storm": {"type": "bad", "title": "Into the Storm",
+      "epilogue": "She decided it was better to die on the road than to be eaten by a beast in a warm room, and the storm closed behind her red hood. In the morning, when the snow stops, they dig the road open and find her a mile on, curled beneath a pine, frozen stiff, frost in her lashes and Grandmother's honey cake still wrapped in her basket. Whatever wore a man's skin at the inn that night walked out with the others when the road cleared."},
     "moon_peak": {"type": "bad", "title": "The Blood Moon Peaks",
       "epilogue": "The moon reaches its height. By the fire, the Woodcutter's back splits along the spine, and what climbs out of him is all teeth. The lamps go out one by one."}
   },
@@ -417,7 +443,7 @@
       "name": "Red Riding Hood", "color": "bright_red", "player": true, "pos": [8, 5], "watchful": true, "charisma": 1,
       "tags": ["traveller"], "knows": ["f_wine_heals", "f_beast_among_guests", "f_frenzy_at_peak", "f_silver_weakness"],
       "inspect": "A girl in a red hooded cloak, snow melting on her shoulders, a basket on her arm.",
-      "commands": ["move", "talk", "give", "take", "inspect", "use", "detain_rope", "rent_room", "buy_supper"]
+      "commands": ["move", "talk", "give", "take", "inspect", "use", "detain_rope", "rent_room", "buy_supper", "leave"]
     },
     "hunter": {
       "name": "the Hunter", "color": "green", "pos": [7, 5], "watchful": true, "charisma": 0, "tags": ["hunter"],

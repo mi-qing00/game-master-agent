@@ -1,7 +1,44 @@
-# Blood Moon Inn: decisions the brief does not settle
+# Decision log
 
-Each entry: the question, two or three short player scenarios, the choice and why. Entries marked
-**Ask Qing** change what the player experiences and need her yes before the docs pass.
+Every design decision behind the Blood Moon Inn, D1 to D52, in the order they were made. Each entry gives the
+question, two or three short player scenarios, the choice and why. Entries marked **Ask Qing** changed what
+the player experiences and needed her yes. Summaries by subject are in [system-design.md](system-design.md)
+(section 16) and [agent-design.md](agent-design.md) (section 13); open questions are in
+[TODOS.md](../TODOS.md).
+
+**By subject**
+
+| Subject | Decisions |
+| --- | --- |
+| Worlds, schemas, packages | D1, D2, D29 |
+| Commands and the loader | D3, D18, D46 (loader checks), D49.7 |
+| Rounds, turns and time | D7, D10, D12, D13, D22, D38, D43.3, D44, D46.1, D47.3 |
+| Minds: claims, beliefs, persuasion | D4, D5, D14, D15, D24, D30.1, D33, D47.2 |
+| Secrets and leaks | D17, D19, Review fixes (T2), D32, D45 |
+| Speech, hearing and audience | D16, D20, D21, D27, D28, D30, D32, D39, D45 |
+| The interpreter | D8, D23, D39, D41, D49.7 |
+| NPC agents | D6, D9, D27, D32, D37, D47.6, D49.2, D50 |
+| The narrator and dialogue | D25, D34, D44, D49.4, D52 |
+| The chronicle | D43, D44, D47.1 |
+| The reaction judge | D35 |
+| The map | D37, D40, D41, D49.3, D49.5 |
+| Story and endings | D36, D40, D42, D47, D49.8, D51 |
+| The player's screen | D11, D26, D31, D48, D50, D52.3 |
+| Failures and reliability | D37, D49, D51.3 |
+
+**Replaced or narrowed later**
+
+| Decision | By |
+| --- | --- |
+| D13 (every participant replies) | D22 for the player's words; D45 removed stored conversations |
+| D16 (leaving a conversation) | D45: talking with is read from the chronicle, not stored |
+| D17 (guards check every listener) | D19, then D45 (everyone who would hear) |
+| D23 first answer (keyword lists) | D23 decision (quotes) |
+| D28 (calm lines beside a deed) | D30.2 (a manner per line) |
+| D36 (`f_innkeeper_paid_off` at cooperative with the hand) | D47 (layered: hand at trustful, payer at cooperative) |
+| D38's walk home, "home" as a place | D41 |
+| D40 (`room_upstairs` status) | D51 (the room key) |
+| D44 (engine raises the rifle on hostile) | D46.1 |
 
 ---
 
@@ -767,7 +804,7 @@ playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, No
 
 ## D43. The redesign after the player-view evaluation: settled, not yet built (2026-12-16)
 
-From [blood-moon-evaluation.md](blood-moon-evaluation.md), [blood-moon-redesign-proposal.md](blood-moon-redesign-proposal.md)
+From [blood-moon-evaluation.md](history/blood-moon-evaluation.md), [blood-moon-redesign-proposal.md](history/blood-moon-redesign-proposal.md)
 and the user's playtest of `saves/inn`. Agreed with the user; each part gets its own decision when built.
 
 1. **The chronicle.** One append-only, ordered event list per session (JSONL) becomes the single source of
@@ -1147,3 +1184,72 @@ positions), and the last three are the same kind of gap.
 Hunter did: He Died a Man. In another the Hunter fired at a free beast the moment the fur showed ("I fire
 now or it slips away"), against his card: a judgment the engine allows on purpose, and the reaction judge
 flags (D35).
+
+## D50. Demo mode shows each agent's decision; hues belong to the characters (2026-12-17)
+
+The point of `--show demo` is to watch the agents' design at work, but it showed only that each call
+happened (✓, seconds). What each agent decided was already in the log and was thrown away.
+
+1. **Intent and deed, in plain words (agreed).** Each agent's line gives who acted and why it got a turn,
+   its intent, and the deed it chose, written with the command's own `describe` template and the world's
+   names ("→ levels the rifle at the Woodcutter and orders them not to move"), never ids. Witness calls give
+   their beliefs and judgments counted; the engine line follows only where it adds something: a refusal
+   (bold), a deed other than talk or walk, a world rule, the ending by its title.
+2. **NPC replies carry a private `intent` (agreed, option B).** A few words on what the character wants from
+   the turn, as the interpreter already had. It is the agent's own account, so it can disagree with what it
+   did; showing the two side by side is the point. It is never said, seen or recorded in the chronicle
+   (npc-9.2).
+3. **The call record keeps the accepted reply as data** (`CallRecord.decision`), so every reader of the log
+   (demo, review, replay) reads the decision, not a truncated string.
+4. **Hues belong to the characters (agreed).** The log used green, cyan and red, which are also the Hunter's,
+   the Chef's and Red Riding Hood's colors. An agent that plays a character now prints in that character's
+   color; the interpreter prints in teal, a hue no character may have; the engine, narrator and round lines are
+   dim, refusals bold.
+   Debug mode colors agent calls the same way.
+5. **Names are readable everywhere:** `SocialWorld.name_of` gives any handle's name, and `describe` reads
+   from the world, so the display needs no round.
+
+Seen and left: the story area's `gm` (yellow) and `notice` (magenta) roles still use hues a world may give a
+character; the inn does not use magenta, and the Woodcutter's yellow is near the game master's.
+
+## D51 (interim). A room key, doors that say no; lasting facts left open (2026-12-17)
+
+A playtest saw the Innkeeper forget that Red Riding Hood had paid for her room, and saw her reach the room
+with no key. Resuming was not the cause: the payment was an event of normal importance, so it left his
+window of the past (the last 2 rounds) and nothing in the present state carried it; the room was a hidden
+status on her alone, which his prompt never shows, while his card and the counter spoke of keys.
+
+1. **The deal is a key she holds (agreed).** `room_key` (visible) starts with the Innkeeper; `rent_room` needs
+   him to hold it and hands it to her with the coins going the other way. The stairs check the key, not a
+   status; without one she finds the guest rooms locked. `room_upstairs` is gone. Every prompt that shows
+   her sees the key in her hand every round. World v5 (older saves need `--new`).
+2. **She may leave, at a cost (agreed).** A door that simply says "you cannot leave" made no sense: the doors
+   are barred against the wind, not locked. The player gets a `leave` command (next to the front or back
+   door). The first try opens the door on the storm and shows her what it means: soaked, spent, the road
+   under drifts, hours to Grandmother's; it sets a hidden `storm_warned` and nothing else. Trying again is her
+   choice: she walks out rather than wait to be eaten, and the night ends in a new bad ending, Into the
+   Storm (found frozen on the road in the morning). The warning is a notice the room sees, so the others
+   know she tried.
+3. **Replay checks the world version.** `scripts/replay_inn.py` refuses a recording from another world
+   version instead of reporting every round as different. The sample run was recorded on v4.
+4. **Open:** lasting facts that arise in play (deals, debts, promises, bribes) have no store between the
+   fading chronicle window and the world file's fixed facts. The analysis and a proposed design are in
+   TODOS.md ("Open question: lasting facts created during play").
+
+## D52. The narrator tells the way to the ending, the ending screen tells the ending (2026-12-17)
+
+The last round's narration retold the ending's epilogue nearly word for word, and the ending screen then
+printed it again. The narrator's input carried the whole epilogue (`THE NIGHT ENDS: <epilogue>`) with no rule
+for it, and some epilogues hold the hidden truth (who the beast was) that rule 4 forbids it to tell.
+
+1. **One owner per text (agreed).** The narrator is told only that the night ends with this round's events
+   and that what comes after is told apart, so the passage can stop at the last moment the events give. The
+   epilogue is shown only on the ending screen. Narrator prompt narrator-9.2.
+2. **Checked on every ending.** Each epilogue starts where the deciding deed stops (the shot, the cup, the
+   moon's peak, the door), and the deed is in the narrator's events. The flag also covers an ending the player
+   does not perceive: shot dead, she witnesses no ending event, and before this the narrator only knew the
+   night was over from the epilogue. A test on every ending played through the loop checks the narrator was
+   told the night ends, only in the last round, and never given an epilogue.
+3. **The ending is named once (agreed).** The engine no longer adds an "Ending: <title> (<type>)" notice; the
+   ending screen's title carries the type instead ("── Into the Storm (bad) ──"). The chronicle's ending event
+   and the demo's engine line are unchanged.

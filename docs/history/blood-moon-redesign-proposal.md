@@ -1,5 +1,8 @@
 # Blood Moon Inn: conversations, truth, narration and pacing (proposal)
 
+> **Historical record:** the proposal that became D43 to D45 (the chronicle and hearing). Kept as written. The current documents are in
+> [docs/README.md](../README.md), and every decision since is in [decisions.md](../decisions.md).
+
 2026-12-16. Follows [blood-moon-evaluation.md](blood-moon-evaluation.md). Nothing here is built yet. Numbers come
 from the same 10 sessions (50 rounds, 151 NPC turns, 135 NPC lines).
 

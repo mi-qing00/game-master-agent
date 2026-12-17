@@ -28,6 +28,12 @@ def main() -> int:
     args = parser.parse_args()
     world = load_social_world(WORLDS[args.world])
     events = read_social_events(args.folder / "events.jsonl")
+    recorded = events[0].state_before.world_version if events else None
+    if recorded is not None and recorded != world.world_version:
+        # A replay compares the engine against itself on the same story; another world version differs by design.
+        print(f"{args.folder} was recorded on {world.world_id} v{recorded}; the world file is now "
+              f"v{world.world_version}. Record the session again to compare.")
+        return 2
     failed = 0
     for event in events:
         problems = replay_round(world, event)

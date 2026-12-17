@@ -69,6 +69,7 @@ class Script:
         self.witness = witness
         self.choice = choice
         self.keys: list[str] = []
+        self.narrated: list[str] = []  # what the narrator was given, round by round
 
     def reply_for(self, key: str, messages: list[dict[str, str]], role: str) -> ModelReply:
         self.keys.append(key)
@@ -89,6 +90,7 @@ class Script:
         if ":choice:" in key:
             return self._text(self.choice or {"believe": "none"}, messages)
         # The narrator keeps the slot contract (D44): a fixed line, then every line slot it was given, in order.
+        self.narrated.append(messages[-1]["content"])
         slots = re.findall(r'"slot": "(\{L\d+\})"', messages[-1]["content"])
         return ModelReply(text="\n".join(["The fire crackles.", *slots]))
 
@@ -117,3 +119,11 @@ def play(script: Script, rolls: list[int] | None = None, world: SocialWorld | No
         outcome = loop.run_round("(scripted)")
         assert outcome.event.invariants == [], outcome.event.invariants
     return loop
+
+
+def verdicts(rnd, actor="player"):
+    return [r for r in rnd.records if r["kind"] == "verdict" and r["actor"] == actor]
+
+
+def persuasion_rolls(rnd):
+    return [r for r in rnd.records if r["kind"] == "persuasion" and not r.get("already_rolled")]

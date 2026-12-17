@@ -91,9 +91,7 @@ class Round:
     def name(self, who: str | None) -> str:
         if who is None:
             return "nobody"
-        if who in self.world.characters:
-            return self.world.characters[who].name
-        return who.replace("_", " ")
+        return self.world.name_of(who)
 
     def request(self, npc: str, why: str, detail: str, seq: int = 0) -> None:
         """Queue a turn (the TurnScheduler's only way to give one)."""

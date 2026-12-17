@@ -28,8 +28,13 @@ from dataclasses import dataclass
 MAX_WIDTH = 88
 COMMANDS = ("look", "state", "help", "quit")
 
-_CODES = {"header": "1", "name": "1", "gm": "33", "notice": "35", "log": "2", "error": "31", "agent": "36",
-          "monster": "33", "ok": "32"}
+# The log keeps to dim and bold: hues belong to the characters (D48), so an agent's line can wear its
+# character's color and nothing else in the log is mistaken for a person (D50).
+_CODES = {"header": "1", "name": "1", "gm": "33", "notice": "35", "log": "2", "error": "1", "agent": "2",
+          "monster": "33", "ok": "2"}
+
+# Agents that play no character have their own hues, outside PALETTE so no world can give one to a person.
+AGENT_CODES = {"interpreter": "38;5;30"}  # teal (256-color)
 
 # The colors a world may give a character. Plain and bright ANSI hues only, so every terminal shows them.
 PALETTE = {"red": "31", "green": "32", "yellow": "33", "blue": "34", "magenta": "35", "cyan": "36",
@@ -143,6 +148,13 @@ def notice(text: str) -> str:
 
 def log(text: str, role: str = "log") -> str:
     return paint(text, role)
+
+
+def log_block(text: str, color: str | None = None, indent: str = "", hanging: str = "") -> str:
+    """A log entry wrapped to the terminal, in a character's PALETTE color (an agent playing that character)
+    or dim; names inside it keep their own colors (D50)."""
+    code = PALETTE.get(color or "") or AGENT_CODES.get(color or "") or "log"
+    return _styled(wrap(spell(text), indent=indent, hanging=hanging), code)
 
 
 def slash_command(text: str) -> tuple[bool, str | None]:

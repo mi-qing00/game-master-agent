@@ -42,6 +42,7 @@ class CallRecord:
     attempts: int = 0
     outcome: str = "ok"  # ok | retried | default | timeout | error
     summary: str = ""
+    decision: dict[str, Any] | None = None  # the accepted reply as data, for the log's readers (D50)
     raw: list[str] = field(default_factory=list)
     error: str | None = None
     messages: list[dict[str, str]] = field(default_factory=list)
@@ -98,6 +99,8 @@ def call_model(llm: Any, *, key: str, role: str, actor: str, why: str, version: 
             record.outcome = "ok" if attempt == 1 else "retried"
             record.latency_ms = int((time.perf_counter() - started) * 1000)
             record.summary = _summary(value)
+            if isinstance(value, BaseModel):
+                record.decision = value.model_dump(mode="json", exclude_defaults=True)
             return value, record
         record.error = problem
         again = "one corrected JSON object only" if schema is not None else "the corrected text only"

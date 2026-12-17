@@ -121,7 +121,7 @@ def test_narrator_never_sees_gestures():
                          witnesses=rnd.chronicle.policy.only("keeper", "player"), actor="keeper",
                          words="Rooms cost coin.", to=["player"], told=["player"], line=0)
     passage = RoundPassage(rnd, "player")
-    text = narrator_user(rnd, "x", None, passage, None)
+    text = narrator_user(rnd, "x", None, passage)
     assert "eyes dart" not in text and "Rooms cost coin." in text and "{L1}" in text
     assert passage.render("He looks up.\n{L1}") == [
         ("prose", "He looks up."), ("line", ("The keeper (to you):", '"Rooms cost coin." [eyes dart to the wolf]'))]

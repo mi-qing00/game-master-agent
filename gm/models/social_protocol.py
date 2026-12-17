@@ -94,6 +94,10 @@ class Judgment(ReplyModel):
 class NpcReply(ReplyModel):
     """One NPC's turn: an optional move, at most one command, its line, and its verdicts (D6, D9)."""
 
+    intent: str = Field(default="", max_length=120, description=(
+        "What the character wants from this turn, in a few words. Private: no one in the story hears or sees "
+        "it; it is logged so the agent's choice can be read beside what it did (D50)."))
+
     move: str | None = None
     command: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)

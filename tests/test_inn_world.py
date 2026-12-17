@@ -1,13 +1,17 @@
 """The shipped Blood Moon Inn world file (data/blood_moon.json): it loads, and each ending is reachable by the
-route the story intends. Engine rules are tested on a small world in code (test_inn_rules.py), so this file
+route the story intends. Engine rules are tested on a small world in code (the test_rules_* files), so this file
 is the only one a story rewrite should have to change.
 """
+
+import json
+
+import pytest
 
 from gm.models.social import Status
 from gm.social import commands
 from gm.social.chronicle import perceived
 from gm.social.engine import invariants
-from gm.social.prompts.views import kept_facts
+from gm.social.prompts.views import kept_facts, people
 from gm.social.round import believe, believes, change_score, label
 from tests.social_support import Script, act, believe_all, fresh, make_round, play, seen
 
@@ -93,6 +97,15 @@ def test_the_clue_gives_suspicion_and_only_the_silver_cut_gives_certainty():
     assert any("coarse grey fur" in t for t in perceived(loop.state.chronicle, "hunter"))
 
 
+def assert_narrated_to_the_end(loop):
+    """D52: the last round is narrated up to the deed that ends the night; the narrator knows the night ends,
+    even when the player is dead and saw no ending, but never gets an ending's text (shown on its screen)."""
+    last = loop.llm.narrated[-1]
+    assert "THE NIGHT ENDS" in last
+    assert not any(e.epilogue[:40] in last for e in loop.world.endings.values())
+    assert all("THE NIGHT ENDS" not in earlier for earlier in loop.llm.narrated[:-1])
+
+
 def test_ending_hunters_night_held_still():
     player, npcs = _proof_rounds()
     player += [act("detain", params={"target": "woodcutter"}), NOTHING]  # the hunter, cooperative now, helps
@@ -100,6 +113,7 @@ def test_ending_hunters_night_held_still():
     npcs[(7, "hunter")] = SHOOT
     loop = play(Script(player, npcs))
     assert loop.state.ending == "hunters_night" and not loop.state.characters["woodcutter"].alive
+    assert_narrated_to_the_end(loop)
 
 
 def test_ending_wasted_bullet_exposed_but_free():
@@ -109,6 +123,7 @@ def test_ending_wasted_bullet_exposed_but_free():
     npcs[(7, "hunter")] = SHOOT
     loop = play(Script(player, npcs))
     assert loop.state.ending == "wasted_bullet" and loop.state.characters["woodcutter"].alive
+    assert_narrated_to_the_end(loop)
 
 
 def test_ending_died_a_man_shot_on_suspicion():
@@ -119,6 +134,7 @@ def test_ending_died_a_man_shot_on_suspicion():
                 world=world, state=state)
     assert loop.state.ending == "died_a_man" and not loop.state.characters["woodcutter"].alive
     assert loop.world.endings["died_a_man"].type == "mixed"
+    assert_narrated_to_the_end(loop)
 
 
 def test_ending_wrong_man_an_innocent_shot():
@@ -136,16 +152,19 @@ def test_ending_wrongful_ghost():
     loop = play(Script([punch, punch, punch, NOTHING], {(3, "hunter"): {"command": "detain", "params": {"target": "player"}},
                                                          (4, "hunter"): {"command": "shoot", "params": {"target": "player"}}}))
     assert loop.state.ending == "wrongful_ghost"
+    assert_narrated_to_the_end(loop)
 
 
 def test_ending_frenzy():
     loop = play(Script([act("give", move="woodcutter", params={"item": "blackberry_wine", "target": "woodcutter"})]))
     assert loop.state.ending == "frenzy"
+    assert_narrated_to_the_end(loop)
 
 
 def test_ending_moon_peak():
     loop = play(Script([NOTHING] * 10))
     assert loop.state.ending == "moon_peak" and loop.state.round == 10
+    assert_narrated_to_the_end(loop)
 
 
 # ====================================================================== the story's levers (world v3, D40)
@@ -158,6 +177,51 @@ def test_a_room_makes_the_innkeeper_trustful_and_the_rope_waits_at_the_stairs():
     assert state.holders["rope"] == "player"  # not on the first visit: she had no room then
     assert label(loop.world, state, "innkeeper", "player") == "trustful"  # D47: a room buys gossip, not his bribe
     assert any("rope" in t and "sleep" in t for t in perceived(state.chronicle, "player"))
+
+
+def test_a_paid_room_is_a_key_she_holds_and_he_sees():
+    """D51 interim: the deal lives in the present state, so the Innkeeper sees it every round, not only while
+    the payment is in his window of the past; and the stairs check the key, not a hidden flag."""
+    loop = play(Script([act(move="stairs"), act("rent_room", move="innkeeper", params={"target": "innkeeper"})]))
+    state = loop.state
+    assert state.holders["room_key"] == "player" and state.holders["coin_purse"] == "innkeeper"
+    told = perceived(state.chronicle, "player")
+    assert any("guest room is locked" in t for t in told)  # the first visit, before she paid
+    rnd = make_round(loop.world, state, number=state.round + 1)
+    row = next(p for p in people(rnd, "innkeeper") if p["id"] == "player")
+    assert "room_key" in json.dumps(row["holding"])  # he sees the key in her hand
+    assert not commands.check(rnd, "player", "rent_room", {"target": "innkeeper"}).ok  # no purse, no key: once
+
+
+@pytest.mark.parametrize("door", ["front_door", "back_door"])
+def test_leaving_is_warned_against_once_and_insisting_ends_the_night_in_the_storm(door):
+    """She may leave: the first try shows her the storm and how spent she is; trying again is her choice, and
+    the night ends with her frozen on the road (D51)."""
+    world, state = fresh()
+    first = make_round(world, state)
+    assert commands.run(first, "player", "move", {"to": door}).ok
+    assert commands.run(first, "player", "leave", {"door": door}).ok
+    assert state.ending is None and any("the cold would have her" in t for t in seen(first, "player"))
+    second = make_round(world, state, number=2)
+    assert commands.run(second, "player", "leave", {"door": door}).ok
+    assert state.ending == "into_the_storm" and world.endings["into_the_storm"].type == "bad"
+    assert "frozen" in world.endings["into_the_storm"].epilogue
+
+
+def test_leaving_twice_is_narrated_up_to_the_door():
+    loop = play(Script([act("leave", move="front_door", params={"door": "front_door"}),
+                        act("leave", params={"door": "front_door"})]))
+    assert loop.state.ending == "into_the_storm"
+    assert "walks out into the white" in loop.llm.narrated[-1]  # what led to it is hers to tell
+    assert_narrated_to_the_end(loop)
+
+
+def test_leave_needs_a_door_she_stands_at():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    assert not commands.check(rnd, "player", "leave", {"door": "fireplace"}).ok  # not a door
+    assert not commands.check(rnd, "player", "leave", {"door": "back_door"}).ok  # the kitchen's, far off
+    assert "leave" not in [world.commands[c].name for c in world.characters["hunter"].commands]
 
 
 def test_the_innkeepers_secrets_are_layered():
