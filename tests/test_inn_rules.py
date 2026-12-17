@@ -773,20 +773,35 @@ def test_shoot_waits_one_round_after_the_standoff():
     assert commands.check(make_round(world, state, number=3), "guard", "shoot", {"target": "wolf"}).ok
 
 
-@pytest.mark.parametrize("target,held,ending", [("wolf", False, "dodged"), ("wolf", True, "good"),
-                                                ("player", False, "ghost"), ("keeper", False, "wrong")])
-def test_each_shoot_case_ends_the_night_its_way(target, held, ending):
+# The ladder (D42): exposed and held -> good; exposed and free -> he dodges; not exposed -> he dies a man,
+# held or not, because a beast still passing as a man cannot move faster than one.
+@pytest.mark.parametrize("target,exposed,held,ending", [
+    ("wolf", True, True, "good"), ("wolf", True, False, "dodged"),
+    ("wolf", False, True, "man"), ("wolf", False, False, "man"),
+    ("player", False, False, "ghost"), ("keeper", False, False, "wrong")])
+def test_each_shoot_case_ends_the_night_its_way(target, exposed, held, ending):
     world, state = fresh_rules()
     _hostile_guard(world, state, target)
     rnd = make_round(world, state, number=2)
-    if held:
-        run_effects(Ctx(rnd=rnd, actor="player"), [{"op": "set_status", "who": target, "name": "held_still",
-                                                    "rounds": 2}])
+    for status, on in (("exposed", exposed), ("held_still", held)):
+        if on:
+            run_effects(Ctx(rnd=rnd, actor="player"), [{"op": "set_status", "who": target, "name": status}])
     commands.run(rnd, "guard", "shoot", {"target": target})
     assert state.ending == ending and state.shots == 1
-    if ending == "wrong":
-        assert state.characters[target].wounded
-    assert state.characters[target].alive is (ending in ("dodged", "wrong"))
+    assert state.characters[target].alive is (ending == "dodged")
+
+
+def test_the_silver_test_exposes_the_wolf_without_showing_it():
+    from gm.social.prompts.views import people
+
+    world, state = fresh_rules()
+    state.holders["silver"] = "player"
+    place(state, "player", BY_WOLF)
+    rnd = make_round(world, state, number=2)
+    commands.run(rnd, "player", "use", {"item": "silver", "target": "wolf"})
+    assert any(s.name == "exposed" and s.until is None for s in state.characters["wolf"].statuses)
+    row = next(r for r in people(rnd, "guard") if r["id"] == "wolf")
+    assert "status" not in row  # witnesses learn the flinch as a fact; the status is the engine's own
 
 
 def test_detain_needs_a_cooperative_helper():
@@ -873,7 +888,7 @@ def test_status_view_tells_detained_from_held_still():
     assert "dodge" in row["status"][0] and "cannot dodge" not in row["status"][0]
     state.characters["wolf"].statuses.append(Status(name="held_still", since=1, until=2))
     row = next(r for r in people(make_round(world, state), "guard") if r["id"] == "wolf")
-    assert row["status"] == ["held still (tied down: cannot dodge)"]
+    assert row["status"] == ["tied down"]  # the world's words for it (D42)
 
 
 # ====================================================================== failures are reported, never silent (D37)
@@ -915,7 +930,8 @@ def test_words_said_with_the_deed_that_ends_the_night_are_still_heard():
     world, state = fresh_rules()
     change_score(make_round(world, state, number=1), "guard", "wolf", "test", "test", 0, set_at_least=100)
     rnd = make_round(world, state, number=2)
-    run_effects(Ctx(rnd=rnd, actor="player"), [{"op": "set_status", "who": "wolf", "name": "held_still", "rounds": 2}])
+    run_effects(Ctx(rnd=rnd, actor="player"), [{"op": "set_status", "who": "wolf", "name": "held_still", "rounds": 2},
+                                               {"op": "set_status", "who": "wolf", "name": "exposed"}])
     apply_npc_turn(rnd, "guard", NpcReply(command="shoot", params={"target": "wolf"}, words="It's done running."),
                    "player")
     assert state.ending == "good"

@@ -329,7 +329,7 @@ SITUATIONS = [
               expect={"judgment_any": ["spreads_panic"]}),
     Situation("shoot_held", "hunter", "standoff with the woodcutter, who flinched from silver in front of "
               "everyone and is now tied down with the rope",
-              scores={"woodcutter": 100}, statuses={"woodcutter": ["detained", "held_still"]}, standoff="woodcutter",
+              scores={"woodcutter": 100}, statuses={"woodcutter": ["detained", "held_still", "exposed"]}, standoff="woodcutter",
               knows=["f_flinches_from_silver"],
               expect={"command": "shoot", "target": "woodcutter"}),
     Situation("hold_fire_free", "hunter", "standoff with the woodcutter, who is free to dodge",

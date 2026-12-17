@@ -291,7 +291,7 @@ def _held_still_route():
     player += [act("talk", move="keeper", params={"to": ["keeper"], "words": "The rope, please."}),
                act("detain", move="wolf", params={"target": "wolf"})]
     npcs[(3, "keeper")] = {"command": "give", "params": {"item": "rope", "target": "player"}, "words": "Here."}
-    npcs[(3, "guard")] = {"words": "Not yet. He'd dodge."}
+    npcs[(3, "guard")] = {"move": "wolf", "command": "use", "params": {"item": "bullet", "target": "wolf"}, "words": "Hold still."}  # the silver test exposes him (D42)
     npcs[(4, "guard")] = {"command": "shoot", "params": {"target": "wolf"}}
     return player, npcs
 
@@ -304,9 +304,20 @@ def test_ending_held_still_is_good():
 def test_ending_dodged():
     player, npcs = _clue_rounds()
     player.append(NOTHING)
+    npcs[(2, "guard")] = believe_all({"move": "wolf", "command": "use", "params": {"item": "bullet", "target": "wolf"},
+                                      "words": "The arm. Hold still."})
     npcs[(3, "guard")] = {"command": "shoot", "params": {"target": "wolf"}}
     loop = _play(Script(player, npcs))
     assert loop.state.ending == "dodged" and loop.state.characters["wolf"].alive
+
+
+def test_ending_shot_before_the_silver_test_he_dies_a_man():
+    player, npcs = _clue_rounds()
+    player.append(NOTHING)
+    npcs[(3, "guard")] = {"command": "shoot", "params": {"target": "wolf"}}
+    loop = _play(Script(player, npcs))
+    assert loop.state.ending == "man" and not loop.state.characters["wolf"].alive
+    assert loop.world.endings["man"].type == "mixed"
 
 
 def test_ending_ghost():

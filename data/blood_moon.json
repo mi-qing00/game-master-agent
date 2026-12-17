@@ -58,6 +58,13 @@
     "moods": {
       "panicked": {"feeling": "You are terrified: you believe a monster is loose under this roof. You want it hushed up and gone, and you are in no state to tell anyone your secrets.",
                    "keeps_guarded": true, "calmed_by": ["trustful", "cooperative"]}
+    },
+    "statuses": {
+      "detained": {"words": "detained (cannot move away, but still quick enough to dodge)"},
+      "held_still": {"words": "held still (tied down: cannot dodge)"},
+      "standoff": {"words": "rifle raised"},
+      "exposed": {"hidden": true},
+      "room_upstairs": {"hidden": true}
     }
   },
   "commands": {
@@ -168,15 +175,19 @@
         {"op": "consume", "item": "silver_bullet"},
         {"op": "count_shot"},
         {"op": "cases", "cases": [
-          {"when": [{"op": "target_tag", "tag": "werewolf"}, {"op": "status", "who": "target", "name": "held_still"}],
+          {"when": [{"op": "target_tag", "tag": "werewolf"}, {"op": "status", "who": "target", "name": "exposed"},
+                    {"op": "status", "who": "target", "name": "held_still"}],
            "then": [{"op": "kill", "who": "target"}, {"op": "end_game", "ending": "hunters_night"}]},
-          {"when": [{"op": "target_tag", "tag": "werewolf"}],
+          {"when": [{"op": "target_tag", "tag": "werewolf"}, {"op": "status", "who": "target", "name": "exposed"}],
            "then": [{"op": "notice", "text": "{target} twists aside faster than any man could; the silver bullet buries itself in the wall."},
                     {"op": "end_game", "ending": "wasted_bullet"}]},
+          {"when": [{"op": "target_tag", "tag": "werewolf"}],
+           "then": [{"op": "notice", "text": "{target} never moves faster than a man; he falls like one."},
+                    {"op": "kill", "who": "target"}, {"op": "end_game", "ending": "died_a_man"}]},
           {"when": [{"op": "is", "who": "target", "value": "player"}],
            "then": [{"op": "kill", "who": "target"}, {"op": "end_game", "ending": "wrongful_ghost"}]},
           {"when": [],
-           "then": [{"op": "wound", "who": "target"}, {"op": "end_game", "ending": "wasted_bullet"}]}
+           "then": [{"op": "kill", "who": "target"}, {"op": "end_game", "ending": "wrong_man"}]}
         ]}
       ],
       "manner": "violent",
@@ -320,6 +331,7 @@
      "match": {"command": ["use", "give"], "item_tag": "silver", "target_tag": "werewolf"},
      "then": [
        {"op": "reveal", "fact": "f_flinches_from_silver", "to": "area"},
+       {"op": "set_status", "who": "target", "name": "exposed"},
        {"op": "cases", "cases": [{"when": [{"op": "holds", "item": "$item", "who": "target"}],
                                   "then": [{"op": "transfer_item", "item": "$item", "to": "actor"}]}]}
      ]},
@@ -357,6 +369,10 @@
       "epilogue": "The last silver bullet is spent. The hunter sinks to the floor, and the thing by the fire stops pretending."},
     "frenzy": {"type": "bad", "title": "Frenzy",
       "epilogue": "One swallow, and the silver wound closes like it was never there. The cloak splits; the beast, whole again, tears loose, and nothing in the inn can stop it now."},
+    "died_a_man": {"type": "mixed", "title": "He Died a Man",
+      "epilogue": "The woodcutter falls as any man would, and stays a man: no fur, no fangs, only blood on the floorboards. The inn erupts; the chef screams, the innkeeper runs out into the snow. At first light the storm breaks and the soldiers come. Whatever he was, the moon passes without him, but they take the hunter away in irons for shooting a woodcutter by the fire."},
+    "wrong_man": {"type": "bad", "title": "The Wrong Man",
+      "epilogue": "The silver bullet takes an innocent life. In the screaming that follows, nobody watches the woodcutter, and when the blood moon peaks he is no longer pretending."},
     "moon_peak": {"type": "bad", "title": "The Blood Moon Peaks",
       "epilogue": "The moon reaches its height. By the fire, the woodcutter's back splits along the spine, and what climbs out of him is all teeth. The lamps go out one by one."}
   },

@@ -3,12 +3,16 @@ route the story intends. Engine rules are tested on a small world in code (test_
 is the only one a story rewrite should have to change.
 """
 
+from gm.models.social import Status
+from gm.social import commands
 from gm.social.engine import invariants
 from gm.social.prompts.views import kept_facts
-from gm.social.round import believe, believes, label
+from gm.social.round import believe, believes, change_score, label
 from tests.social_support import Script, act, believe_all, fresh, make_round, play
 
 NOTHING = act("inspect", params={"target": "fireplace"})
+SILVER_TEST = {"move": "woodcutter", "command": "use", "params": {"item": "silver_bullet", "target": "woodcutter"},
+               "words": "Hold still."}
 
 
 def test_inn_loads_and_holds_its_invariants():
@@ -67,18 +71,38 @@ def _clue_rounds():
 def test_ending_hunters_night_held_still():
     player, npcs = _clue_rounds()
     player += [act(move="stairs"), act("detain", move="woodcutter", params={"target": "woodcutter"})]
-    npcs[(3, "hunter")] = {"words": "Not yet. He'd dodge."}
+    npcs[(3, "hunter")] = SILVER_TEST  # the silver test exposes him (D42)
     npcs[(4, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
     loop = play(Script(player, npcs))
     assert loop.state.ending == "hunters_night" and not loop.state.characters["woodcutter"].alive
 
 
-def test_ending_wasted_bullet():
+def test_ending_wasted_bullet_exposed_but_free():
+    player, npcs = _clue_rounds()
+    player.append(NOTHING)
+    npcs[(2, "hunter")] = believe_all({**SILVER_TEST, "words": "Left arm. Hold still."})
+    npcs[(3, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
+    loop = play(Script(player, npcs))
+    assert loop.state.ending == "wasted_bullet" and loop.state.characters["woodcutter"].alive
+
+
+def test_ending_died_a_man_shot_before_the_silver_test():
     player, npcs = _clue_rounds()
     player.append(NOTHING)
     npcs[(3, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
     loop = play(Script(player, npcs))
-    assert loop.state.ending == "wasted_bullet" and loop.state.characters["woodcutter"].alive
+    assert loop.state.ending == "died_a_man" and not loop.state.characters["woodcutter"].alive
+    assert loop.world.endings["died_a_man"].type == "mixed"
+
+
+def test_ending_wrong_man_an_innocent_shot():
+    world, state = fresh()
+    change_score(make_round(world, state, number=1), "hunter", "chef", "test", "test", 0, set_at_least=100)
+    state.characters["hunter"].statuses.append(Status(name="standoff", target="chef", since=1))
+    state.characters["chef"].pos = (12, 2)  # in the hall
+    rnd = make_round(world, state, number=2)
+    assert commands.run(rnd, "hunter", "shoot", {"target": "chef"}).ok
+    assert state.ending == "wrong_man" and not state.characters["chef"].alive and state.characters["woodcutter"].alive
 
 
 def test_ending_wrongful_ghost():

@@ -39,8 +39,9 @@ def people(rnd: Round, viewer: str) -> list[dict[str, Any]]:
             row["holding"] = [seen_item(world, i) for i, h in state.holders.items()
                               if h == name and world.items[i].visible]
             names = {s.name for s in me.statuses}
-            shown = [STATUS_WORDS.get(s.name, s.name.replace("_", " ")) + (f" at {s.target}" if s.target else "")
-                     for s in me.statuses if not (s.name == "detained" and "held_still" in names)]
+            shown = [status_words(world, s.name) + (f" at {s.target}" if s.target else "")
+                     for s in me.statuses if not (s.name == "detained" and "held_still" in names)
+                     and not (s.name in world.rules.statuses and world.rules.statuses[s.name].hidden)]
             if shown:
                 row["status"] = shown
         rows.append(row)
@@ -53,12 +54,11 @@ def seen_item(world, item: str) -> str | dict[str, str]:
     return {"id": item, "looks": looks} if looks else item
 
 
-# How a status reads to a model: being made to stay put is not the same as being unable to dodge (D19).
-STATUS_WORDS = {
-    "detained": "detained (cannot move away, but still quick enough to dodge)",
-    "held_still": "held still (tied down: cannot dodge)",
-    "standoff": "rifle raised",
-}
+def status_words(world, name: str) -> str:
+    """How a status reads to others, from the world (D42); being made to stay put is not the same as being
+    unable to dodge (D19), so a world says which is which."""
+    look = world.rules.statuses.get(name)
+    return look.words if look and look.words else name.replace("_", " ")
 
 
 def held(rnd: Round, who: str) -> list[str]:

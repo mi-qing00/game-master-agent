@@ -723,3 +723,44 @@ playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, wa
 p95 40.7 s. Earlier the same day, `facts P 1.00 R 1.00, judgment 26/26, reactions 11/12`. The 3 leaks flagged
 are someone repeating a claim they just heard; the checker counts facts held, not facts heard, and needs to
 learn the difference.
+
+## D42. Exposure and the ending ladder (2026-12-16)
+
+Scenario 3 ended with the hunter shooting the woodcutter on a clue and a guess, and the game calling it a
+wasted bullet. The user asked for that to be its own ending: he dies in human form, everyone panics,
+soldiers arrest the hunter. The cooperative capture stays the one good ending. The question to settle was
+when the beast counts as exposed.
+- **Exposed means silver has touched him.** The silver test (`use` or `give` with a silver item on the
+  werewolf) now also sets `exposed` on him for the rest of the night. Someone always sees it: the one
+  holding the silver, and everyone in the room learns the flinch as a fact (`f_flinches_from_silver`).
+  Nothing else exposes him. A clue chain, an accusation or the hunter's certainty is belief; silver is proof.
+- **The ladder**, all in the shoot command's cases in the world file:
+
+  | Shot at | Exposed | Held still | Ending |
+  | --- | --- | --- | --- |
+  | the werewolf | yes | yes (tied) | The Hunter's Night (good) |
+  | the werewolf | yes | no | The Wasted Bullet (bad): he dodges, faster than any man |
+  | the werewolf | no | either | He Died a Man (mixed): he falls as a man, the night passes, soldiers take the hunter |
+  | the player | | | A Wrongful Ghost (bad) |
+  | anyone else | | | The Wrong Man (bad): an innocent dies, and the beast is free |
+
+  Before exposure he cannot dodge: a beast still passing as a man cannot move faster than one without
+  giving himself away. Shooting an innocent now kills them (it used to wound and call it a wasted bullet).
+- **A third ending type, `mixed`,** for a night survived at a price.
+- **Who sees a status is world data.** `exposed` is the engine's bookkeeping. Shown in someone's row, it
+  would tell a person who walked in later what the flinch told only those present. Statuses now have a look in
+  the world (`rules.statuses`: words, hidden), replacing a wording table that was hard-coded in the engine
+  with this story's names. `exposed` and `room_upstairs` are hidden; detained, held still and the raised
+  rifle keep their words.
+- **No prompt was told the rule.** The hunter's card already says he will not shoot a man on a hunch and
+  trusts silver; the engine supplies the consequences. That keeps prompts suggestive, and it shows in play:
+  in every good route run the hunter pressed silver to the woodcutter before he fired.
+
+Simulated: (1) she tells the hunter about the bleeding hand and he fires at once: the woodcutter dies a man,
+mixed. (2) The hunter presses silver to him in the hall, he flinches, and the hunter fires before anyone ties
+him: he dodges, wasted bullet. (3) Silver, the rope, the hunter's help, then the shot: Hunter's Night.
+(4) She convinces the hunter the chef's red hands are the beast's and he fires: The Wrong Man.
+
+Evals (`--only judgment reactions playthroughs --runs 2 --route-runs 3`): `judgment 26/26, reactions 11/12,
+playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, None]`, invariants 0, p95
+36.6 s. The 5 leaks flagged are all someone repeating a claim they just heard (see D41).

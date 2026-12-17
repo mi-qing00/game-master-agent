@@ -466,6 +466,7 @@
     "EndingType": {
       "enum": [
         "good",
+        "mixed",
         "bad"
       ],
       "title": "EndingType",
@@ -1063,6 +1064,14 @@
           "description": "The command that says words aloud (params to and words). Speech lines in replies run as this command (D28); its manner is tone of voice, for manner_repeat_rounds.",
           "title": "Speech Command",
           "type": "string"
+        },
+        "statuses": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StatusLook"
+          },
+          "description": "Status name -> how others see it (D42).",
+          "title": "Statuses",
+          "type": "object"
         }
       },
       "required": [
@@ -1071,6 +1080,26 @@
         "max_turns"
       ],
       "title": "SocialRules",
+      "type": "object"
+    },
+    "StatusLook": {
+      "additionalProperties": false,
+      "description": "How a status reads to others in the room (D42). A status the world does not list shows by its name.",
+      "properties": {
+        "hidden": {
+          "default": false,
+          "description": "Never shown to others: the engine's own bookkeeping (\"exposed\") or something no one can see by looking (a rented room). What witnesses learned reaches them as facts, not as a status.",
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "words": {
+          "default": "",
+          "description": "What others see, e.g. \"held still (tied down: cannot dodge)\".",
+          "title": "Words",
+          "type": "string"
+        }
+      },
+      "title": "StatusLook",
       "type": "object"
     },
     "Terrain": {

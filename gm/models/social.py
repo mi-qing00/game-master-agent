@@ -60,6 +60,7 @@ class Detector(StrEnum):
 
 class EndingType(StrEnum):
     GOOD = "good"
+    MIXED = "mixed"  # the night is survived at a price (D42)
     BAD = "bad"
 
 
@@ -229,6 +230,15 @@ class EndingDef(StrictModel):
     epilogue: str
 
 
+class StatusLook(StrictModel):
+    """How a status reads to others in the room (D42). A status the world does not list shows by its name."""
+
+    words: str = Field(default="", description="What others see, e.g. \"held still (tied down: cannot dodge)\".")
+    hidden: bool = Field(default=False, description=(
+        "Never shown to others: the engine's own bookkeeping (\"exposed\") or something no one can see by "
+        "looking (a rented room). What witnesses learned reaches them as facts, not as a status."))
+
+
 class Mood(StrictModel):
     """A passing state of mind the engine starts and ends; the NPC decides what to do with it (D40)."""
 
@@ -254,6 +264,8 @@ class SocialRules(StrictModel):
     facing: Literal["north", "east", "south", "west"] = Field(default="north", description=(
         "Which way the player is taken to face when the layout is told in left/right words (D40)."))
     moods: dict[str, Mood] = Field(default_factory=dict, description="Status name -> mood (D40).")
+    statuses: dict[str, StatusLook] = Field(default_factory=dict, description=(
+        "Status name -> how others see it (D42)."))
     near_tiles: int = Field(default=2, description=(
         "For describing where people are: within this many tiles of a fixture is \"by\" it (scene, /look)."))
     speech_command: str = Field(default="talk", description=(

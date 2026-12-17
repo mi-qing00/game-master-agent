@@ -149,6 +149,8 @@ Grandmother's and stranded at an inn with a hunter, an innkeeper, a chef and a w
 hunter warns you: the beast he tracked tonight is among the guests, wearing one of them, and it will tear
 loose when the blood moon peaks. Help him find it, win the others to your side, and see it put down first
 (10 rounds). The innkeeper talks for money and frightens easily; the chef feeds anyone who looks cold.
+Only silver proves what he is: shoot him before the silver test and he dies a man, and the soldiers take the
+hunter; shoot him free after it and he dodges; tied down after it, the night is yours.
 The map (world v3, everyone at their start) is `docs/blood_moon_map.png`. The brief is `docs/briefs/blood-moon.md`; every decision
 it did not settle is logged, with the player scenarios behind it, in `docs/briefs/blood-moon-decisions.md`.
 
@@ -263,6 +265,10 @@ moments): `interpreter 80/80, playthroughs: good 3/3 hunters_night; careless 3/3
 wasted_bullet]`, invariants 0, p95 40.7 s. Earlier the same day: `facts P 1.00 R 1.00, judgment 26/26,
 reactions 11/12`.
 
+The ending ladder (D42: exposure by silver, He Died a Man, The Wrong Man, statuses' look as world data),
+`--only judgment reactions playthroughs --runs 2 --route-runs 3`: `judgment 26/26, reactions 11/12,
+playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, None]`, invariants 0.
+
 - Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
   to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
 - The interpreter's misses mostly leave out a fact carried by the player's own words.
@@ -279,7 +285,7 @@ a wolf in two rooms), not on the shipped story, so rewriting the story cannot br
 
 | Test file | What it proves |
 | --- | --- |
-| `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception and conversations, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, moods and calming, items at fixtures and on-arrival effects, next to with diagonals, walking past people, fixtures set in walls, the layout paragraph, the standoff and every shoot case, world rules, invariants |
+| `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception and conversations, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, moods and calming, items at fixtures and on-arrival effects, next to with diagonals, walking past people, fixtures set in walls, the layout paragraph, the standoff and every rung of the shoot ladder, exposure and hidden statuses, world rules, invariants |
 | `test_inn_views.py` | What each prompt includes and leaves out (visible items, kept facts, evidence behind an accusation, no gestures for the narrator) and what each reply check sends back. Not prompt wording |
 | `test_inn_loop.py` | The round loop with a scripted model: waves, queue order and budget, the cook's routine and aims, retries, timeouts and fallbacks, one scripted run per ending, replay and tamper detection |
 | `test_inn_screens.py` | The terminal (slash commands, wrapping, NO_COLOR), the scene, /state and objective, dialogue and gesture lines, resume recap, saves |
@@ -372,7 +378,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `513 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `519 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |
