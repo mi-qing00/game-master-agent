@@ -12,6 +12,7 @@ from gm.core.harness import call_model
 from gm.core.llm import ModelReply
 from gm.core.storage import SessionFiles
 from gm.models.social_protocol import InterpreterReply, NpcReply
+from gm.social.chronicle import perceived
 from gm.social.loop import CLARIFY_DEFAULT, SocialLoop, recap, replay_round
 from gm.social.round import believes, label
 from gm.social.storage import read_social_events
@@ -38,7 +39,7 @@ def test_addressed_npc_replies_and_each_npc_acts_once():
                     npcs={(1, "keeper"): {"words": "Evening. Two pennies."}})
     loop = _play(script)
     assert [k for k in script.keys if ":npc:" in k].count("r1:npc:keeper") == 1
-    assert any("Two pennies" in m.text for m in loop.state.characters["player"].memory)
+    assert any("Two pennies" in text for text in perceived(loop.state.chronicle, "player"))
 
 
 def test_queue_order_addressed_first_in_the_fixed_tie_order():
@@ -47,13 +48,16 @@ def test_queue_order_addressed_first_in_the_fixed_tie_order():
     assert acted[:3] == ["keeper", "guard", "wolf"]
 
 
-def test_budget_overflow_defers_to_next_round():
+def test_turns_past_the_budget_are_dropped_not_carried():
     loop = _loop(Script([act("talk", params={"to": "everyone", "words": "Everyone, listen!"}), NOTHING]))
     loop.world.rules.npc_calls_per_round = 1
     first = loop.run_round("shout")
     assert first.event.queue["acted"] == ["keeper"]
-    assert {d["npc"] for d in first.event.queue["deferred"]} >= {"guard", "wolf"}
-    assert loop.run_round("wait").event.queue["acted"][0] == "guard"  # carried turns go first
+    assert {d["npc"] for d in first.event.queue["dropped"] if d["reason"] == "budget"} >= {"guard", "wolf"}
+    # D44: next round nobody answers the old shout; the guard still sees it in his view of the chronicle.
+    acted = loop.run_round("wait").event.queue["acted"]
+    assert "guard" not in acted and "wolf" not in acted  # (the keeper's own aim falls on round 2)
+    assert any("Everyone, listen!" in text for text in perceived(loop.state.chronicle, "guard"))
 
 
 def test_npc_talking_to_another_brings_it_into_the_next_wave():
@@ -158,7 +162,7 @@ def test_failed_npc_call_means_the_npc_does_nothing():
 
     loop = _play(Broken([act("talk", move="keeper", params={"to": ["keeper"], "words": "Hi"})]))
     assert loop.state.round == 1
-    assert not any(m.kind == "said" for m in loop.state.characters["keeper"].memory)
+    assert not any(e.kind == "said" and e.actor == "keeper" for e in loop.state.chronicle)
 
 
 def test_failed_narrator_gives_plain_system_lines():
@@ -383,6 +387,9 @@ def test_the_recap_leaves_out_lines_she_did_not_hear():
     world, state = fresh_rules()
     place(state, "player", (2, 4))  # the back room
     rnd = make_round(world, state, number=1)
-    rnd.lines += [{"speaker": "wolf", "to": ["guard"], "listeners": ["guard"], "shout": False, "words": "Cold."},
-                  {"speaker": "cook", "to": [], "listeners": ["player"], "shout": True, "words": "Soup!"}]
+    only = rnd.chronicle.policy.only
+    rnd.chronicle.record("said", 'The wolf said to the guard: "Cold."', witnesses=only("wolf", "guard"),
+                         actor="wolf", words="Cold.", to=["guard"], told=["guard"])
+    rnd.chronicle.record("said", 'The cook said to everyone: "Soup!"', witnesses=only("cook", "player"),
+                         actor="cook", words="Soup!", to=[], told=["player"], shout=True)
     assert recap(rnd)["heard"] == [{"from": "cook", "to": "everyone", "words": "Soup!"}]

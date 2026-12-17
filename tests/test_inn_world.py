@@ -5,10 +5,11 @@ is the only one a story rewrite should have to change.
 
 from gm.models.social import Status
 from gm.social import commands
+from gm.social.chronicle import perceived
 from gm.social.engine import invariants
 from gm.social.prompts.views import kept_facts
 from gm.social.round import believe, believes, change_score, label
-from tests.social_support import Script, act, believe_all, fresh, make_round, play
+from tests.social_support import Script, act, believe_all, fresh, make_round, play, seen
 
 NOTHING = act("inspect", params={"target": "fireplace"})
 SILVER_TEST = {"move": "woodcutter", "command": "use", "params": {"item": "silver_bullet", "target": "woodcutter"},
@@ -130,7 +131,7 @@ def test_a_room_makes_the_innkeeper_cooperative_and_the_rope_waits_at_the_stairs
     state = loop.state
     assert state.holders["rope"] == "player"  # not on the first visit: she had no room then
     assert label(loop.world, state, "innkeeper", "player") == "cooperative"
-    assert any("rope" in m.text for m in state.characters["player"].memory)
+    assert any("rope" in t for t in perceived(state.chronicle, "player"))
 
 
 def test_supper_brings_the_chefs_stew():
@@ -146,7 +147,7 @@ def test_the_innkeeper_sees_the_chef_give_stew_away():
 
     rnd = make_round(world, state)
     assert commands.run(rnd, "chef", "give", {"item": "stew", "target": "player"}).ok
-    assert any("stew" in t for t in rnd.perceived.get("innkeeper", []))
+    assert any("stew" in t for t in seen(rnd, "innkeeper"))
 
 
 def test_the_innkeeper_panics_at_a_beast_he_believes_in_and_keeps_his_secrets():

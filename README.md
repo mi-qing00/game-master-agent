@@ -165,12 +165,16 @@ the people in sight. `/look` shows the room again; `/state` shows who you are, r
 what you carry, your current objective, how each person seems toward you (a word, never a number) and your
 last notes; `/help` explains how to play. Any line starting with `/` is a command and never costs a round,
 nor does a question for the game master or a message it has to ask about. Resuming a save shows the moon, the
-last round's story and your objective. Each round prints the live log first (hide it with `--quiet`), then a
-header with the moon (`── Round 4 of 10 · ... ──`), the narration, the dialogue word for word (your own lines
-too, as the game understood them; each speaker's gesture in brackets after their line), and then the notices. Notices (») report what the engine decided:
-items changing hands, persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals, the
-ending. Everything is saved under `saves/<session>/` as it happens: `transcript.md`, `live.jsonl`,
-`events.jsonl`, `state.json`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`; it
+last round's story and your objective. While a round runs, `--show` sets how much of the agents' work you see:
+`demo` (the default: one line per model call, ✓ ok, ↺ sent back once, ✗ fell back, plus the deeds the engine
+allowed or refused and the rules that fired), `debug` (every engine record) or `story` (nothing; `--quiet` is
+the same). Then comes a header with the moon (`── Round 4 of 10 · ... ──`) and the round as one passage, in
+the order it happened: prose, then each line word for word where it was spoken (your own lines too, as the
+game understood them; each speaker's gesture in brackets after their line), then prose again. At `demo` and
+`debug`, notices (») follow: persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals,
+the ending. Everything is saved under `saves/<session>/` as it happens: `chronicle.jsonl` (what happened and
+who perceived it, D44), `transcript.md`, `live.jsonl`, `events.jsonl`, `state.json`. A save from before the
+chronicle cannot be resumed; start it again with `--new`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`; it
 was played on world v2 (the Grandmother-upstairs story), so it replays for the record but cannot be resumed.
 
 After playing, `python scripts/review_session.py saves/<session>` asks the reaction judge about every NPC turn:
@@ -190,13 +194,15 @@ interpreter (1 call) ── act / question / clarify / decline: one move, spoken
    ▼
 engine: move, lines, then the deed ── requirements checked, effects applied, verdict logged
    │   a fact is kept only if its quote is in the words it came with (and holds a `said_with` word, if set)
-   │   perception: who saw it ── appraisals (event, manner) move suspicion scores ── labels
-   │   speech: everyone in the conversation hears it and gets its claims; only those addressed get a
-   │   persuasion roll and a turn
-   │   queue: addressed > reaction > schedule > aim, one turn per NPC per round
+   │   each deed, line, rule look and item passing becomes a chronicle event, its witnesses stamped
+   │   then and there (full, or partial: "speaks quietly with the hunter") ── appraisals move scores
+   │   turns come only from events: spoken to, handed something, accused, alarmed; or a standing aim
+   │   queue: addressed > reaction > aim, one turn per NPC, a reply right after the line it answers;
+   │   turns past the budget are dropped, never carried into the next round
    ▼
 NPC waves (parallel calls, budget 4 per round)
-   │   each NPC sees only what it knows: labels, facts it holds, claims to judge, what it perceived
+   │   each NPC sees only what it knows: labels, facts it holds, claims to judge, its own view of
+   │   the chronicle (this round, and the last two rounds dated)
    │   reply: move, command, words, quoted facts, beliefs (verdict per claim), judgments
    │   code checks the reply (menu, facts it may share, every claim judged) ── retry once ── safe default
    │   engine applies replies in queue order; new reactions form the next wave
@@ -204,7 +210,8 @@ NPC waves (parallel calls, budget 4 per round)
 witness call (others' judgments), the cook's routine, round-end rules, moods wearing off, endings
    │
    ▼
-invariants checked ── narrator (1 call: actions and mood only) ── dialogue printed by code ── saved
+invariants checked ── narrator (1 call: the player's view in order, each line a slot {L1} it places but
+   never writes; a passage missing a slot goes back once, then the engine tells the round) ── saved
 ```
 
 Rules, commands, characters, facts and endings are data in `data/blood_moon.json`, checked against

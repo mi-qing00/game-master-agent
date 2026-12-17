@@ -154,10 +154,11 @@ def attempt(rnd: Round, actor: str, manner: Manner, what: str) -> None:
     here = area_of(world, state, actor)
     action = Action(actor=actor, verb="attempt", params={}, area=here, manner=manner)
     rnd.log("attempt", actor=actor, manner=str(manner), what=what)
+    rnd.chronicle.record("refused", f"{rnd.name(actor)} tried something that could not be done: {what}",
+                         witnesses=rnd.chronicle.policy.room(rnd, here), actor=actor, area=here, manner=str(manner))
     for witness, me in state.characters.items():
         if witness == actor or not me.alive or area_of(world, state, witness) != here:
             continue
-        rnd.remember(witness, "saw", f"{rnd.name(actor)} tried: {what}")
         if witness != world.player_id:
             appraise(rnd, witness, Detector.MANNER, actor, action=action)
             rnd.witnesses.setdefault(witness, []).append(f"{rnd.name(actor)} tried: {what} (manner: {manner})")
@@ -225,7 +226,8 @@ def last_words(rnd: Round, speaker: str, audience: list[str], words: str, manner
     """Words said with the deed that ended the night ("It's done running." as the shot lands) are still
     heard. Nothing is left to persuade or judge, so they carry no facts and roll nothing."""
     rnd.log("last_words", speaker=speaker, words=words)
-    speak(Ctx(rnd=rnd, actor=speaker, params={"to": audience, "words": words}, out={"manner": manner}))
+    speak(Ctx(rnd=rnd, actor=speaker, params={"to": audience, "words": words},
+              out={"manner": manner, "last_words": True}))
 
 
 def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply) -> commands.Outcome | None:
@@ -302,6 +304,10 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
         else:
             rnd.lines.append({"speaker": npc, "to": [], "listeners": [], "words": "", "facts": [], "manner":
                               str(reply.manner), "shout": False, "gesture": reply.gesture, "conversation": None})
+            here = area_of(rnd.world, rnd.state, npc)
+            rnd.chronicle.record("said", f"{rnd.name(npc)} {reply.gesture.strip().rstrip('.')}.",
+                                 witnesses=rnd.chronicle.policy.room(rnd, here), actor=npc, area=here,
+                                 importance="low", words="", gesture=reply.gesture, line=len(rnd.lines) - 1)
     return outcomes
 
 
@@ -344,14 +350,15 @@ def aims_due(rnd: Round) -> list[QueuedTurn]:
 
 
 def order_queue(world: SocialWorld, entries: list[QueuedTurn]) -> list[QueuedTurn]:
-    """One entry per NPC, its most urgent reason first; ties in the world's fixed order (C4)."""
+    """One entry per NPC, its most urgent reason first (the earliest event for that reason); then in the order
+    of the events they answer, so a reply follows the line it answers (D44); ties in the world's fixed order."""
     best: dict[str, QueuedTurn] = {}
     for entry in entries:
         current = best.get(entry.npc)
-        if current is None or WHY_PRIORITY[entry.why] < WHY_PRIORITY[current.why]:
+        if current is None or (WHY_PRIORITY[entry.why], entry.seq) < (WHY_PRIORITY[current.why], current.seq):
             best[entry.npc] = entry
     order = {name: i for i, name in enumerate(world.rules.npc_order)}
-    return sorted(best.values(), key=lambda e: (WHY_PRIORITY[e.why], order.get(e.npc, 99)))
+    return sorted(best.values(), key=lambda e: (WHY_PRIORITY[e.why], e.seq, order.get(e.npc, 99)))
 
 
 # ====================================================================== end of round
@@ -366,6 +373,7 @@ def end_round(rnd: Round) -> None:
         ctx = Ctx(rnd=rnd, actor=world.player_id)
         if requirements_hold(ctx, rule.requires):
             rnd.log("rule", rule=rule.id)
+            commands.show_rule(rnd, rule, None, None, area_of(world, state, world.player_id))
             run_effects(ctx, rule.then)
     for name, me in state.characters.items():
         expired = [s for s in me.statuses if s.until is not None and s.until <= rnd.number]

@@ -113,6 +113,9 @@ CHARACTERS: dict[str, dict] = {
               "knows": ["f_shot_arm", "f_fast"], "commands": [*BASIC, "detain_gunpoint", "shoot"],
               "start_scores": {"*": 40}, "guarded": {"f_fast": ["trustful", "cooperative"]},
               "standoff_on_hostile": True, "standoff_notice": "{actor} raises the rifle at {target}.",
+              # D44: no turn is carried; a rifle raised is a standing reason to act, given by a triggered aim.
+              "aims": [{"from_turn": 1, "to_turn": 5, "goal": "You are holding someone at rifle point.",
+                        "when": [{"op": "status", "who": "actor", "name": "standoff"}]}],
               "alarming": [{"command": ["detain"]}, {"command": ["talk"], "shout": True}],
               "appraisal": [
                   {"category": "lie_exposed", "detector": "contradiction", "change": 30},
@@ -228,6 +231,7 @@ WORLD: dict[str, Any] = {
          "then": [{"op": "believe", "fact": "a_wolf"}]},
         {"id": "silver_test", "on": "event",
          "match": {"command": ["use", "give"], "item_tag": "silver", "target_tag": "werewolf"},
+         "look": "{target} jerks back from the silver as if it burned.",
          "then": [{"op": "reveal", "fact": "f_flinch", "to": "area"},
                   {"op": "set_status", "who": "target", "name": "exposed"},
                   {"op": "cases", "cases": [{"when": [{"op": "holds", "item": "$item", "who": "target"}],

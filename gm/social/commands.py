@@ -11,7 +11,7 @@ The same runner serves the player and every NPC: a model never changes state any
 from dataclasses import dataclass, field
 from typing import Any
 
-from gm.models.social import CommandDef, Detector, HandleType, Manner
+from gm.models.social import CommandDef, Detector, HandleType, Manner, Rule
 from gm.social.conversations import EVERYONE
 from gm.social.grid import area_of
 from gm.social.primitives import Ctx, first_failure, requirements_hold, run_effects
@@ -134,82 +134,85 @@ def describe(rnd: Round, definition: CommandDef, actor: str, params: dict[str, A
 
 def run(rnd: Round, actor: str, verb: str, params: dict[str, Any], *, facts: list[str] | None = None,
         persuade: bool = False, manner: Manner = Manner.CALM) -> Outcome:
-    """Check, then apply effects, perception, detectors and event rules."""
+    """Check, then record the deed, apply its effects, run detectors and event rules.
+
+    A deed is recorded in the chronicle before its effects, so the world reads in order: the shot, then
+    what it does. A walk is recorded after, once the engine knows how far she went. Speech records itself
+    (conversations.speak), because only it knows who heard."""
     verdict = check(rnd, actor, verb, params)
     if not verdict.ok:
         rnd.log("verdict", **verdict.summary())
-        if actor == rnd.world.player_id:
-            rnd.notice("refusal", f"Not done: {verdict.message}")
+        refused(rnd, actor, verb, verdict)
         return verdict
     assert verdict.command is not None
     definition = rnd.world.commands[verdict.command]
     manner = definition.manner or manner
     ctx = Ctx(rnd=rnd, actor=actor, params=params, facts=list(facts or []), persuade=persuade,
               out={"manner": manner})
-    area = area_of(rnd.world, rnd.state, actor)
+    speech = verb == rnd.world.rules.speech_command
+    action = Action(actor=actor, verb=verb, params=params, area=area_of(rnd.world, rnd.state, actor),
+                    manner=manner, targets=_targets(params, definition), private=speech)
+    if not speech and verb != "move":
+        record_deed(rnd, action, definition)
+        if definition.heard_afar:
+            heard_afar(rnd, action, definition.heard_afar)  # the sound is part of the deed, before what it does
     run_effects(ctx, definition.effects)
     verdict.out = {k: v for k, v in ctx.out.items() if k != "manner"}
     rnd.log("verdict", **verdict.summary(), effects=verdict.out, manner=str(manner))
-    action = Action(actor=actor, verb=verb, params=params, area=area, manner=manner,
-                    targets=ctx.out.get("listeners") or _targets(params, definition),
-                    facts=ctx.out.get("facts", []), shout=bool(ctx.out.get("shout")),
-                    private=verb == rnd.world.rules.speech_command)
+    if speech:
+        action.targets = ctx.out.get("listeners") or action.targets
+        action.facts, action.shout = ctx.out.get("facts", []), bool(ctx.out.get("shout"))
+    if verb == "move" and ctx.out.get("moved"):
+        record_deed(rnd, action, definition)
     if verb != "move" or ctx.out.get("moved"):
-        perceive(rnd, action, definition)
-    if definition.heard_afar:
-        heard_afar(rnd, action, definition.heard_afar)
-    if definition.reply:
-        for target in action.targets:
-            rnd.request(target, "addressed", describe(rnd, definition, actor, params))
+        detect(rnd, action, definition)
     if rnd.state.ending is None:
         _event_rules(rnd, action)
     return verdict
 
 
-def perceivers(rnd: Round, action: Action, definition: CommandDef) -> list[str]:
-    world, state = rnd.world, rnd.state
-    seen = [action.actor, *action.targets]
-    if definition.broadcast and not action.private:
-        seen += [c for c, s in state.characters.items() if world.characters[c].watchful and s.alive
-                 and area_of(world, state, c) == action.area]
-    return [c for c in dict.fromkeys(seen) if c in state.characters and state.characters[c].alive]
+def refused(rnd: Round, actor: str, verb: str, verdict: Outcome) -> None:
+    """A refused command changes nothing; the one who tried knows it failed (the narrator tells her so)."""
+    if actor == rnd.world.player_id:
+        rnd.notice("refusal", f"Not done: {verdict.message}")
+    rnd.chronicle.record("refused", f"{rnd.name(actor)} tried to {verb.replace('_', ' ')} but could not: "
+                         f"{verdict.message}", witnesses=rnd.chronicle.policy.only(actor), actor=actor,
+                         area=area_of(rnd.world, rnd.state, actor), importance="low", command=verb,
+                         reason=verdict.reason)
 
 
-def perceive(rnd: Round, action: Action, definition: CommandDef) -> None:
-    """Deliver the action to everyone who perceives it, and run their engine-side detectors."""
+def record_deed(rnd: Round, action: Action, definition: CommandDef) -> None:
+    witnesses = rnd.chronicle.policy.deed(rnd, action.actor, action.targets, action.area, definition.broadcast)
+    rnd.chronicle.record("did", describe(rnd, definition, action.actor, action.params), witnesses=witnesses,
+                         actor=action.actor, targets=action.targets, area=action.area,
+                         importance="low" if action.verb == "move" else "normal", command=action.verb,
+                         params=action.params, manner=str(action.manner))
+
+
+def detect(rnd: Round, action: Action, definition: CommandDef) -> None:
+    """Engine-side detectors of everyone who perceived the action in full (D44: the same witnesses the
+    chronicle stamped; speech reaches its listeners)."""
     world = rnd.world
-    text = describe(rnd, definition, action.actor, action.params)
-    who = perceivers(rnd, action, definition)
+    if action.private:
+        who = [action.actor, *action.targets]
+    else:
+        who = list(rnd.chronicle.policy.deed(rnd, action.actor, action.targets, action.area, definition.broadcast))
     rnd.log("perceived", actor=action.actor, command=action.verb, by=who)
+    text = describe(rnd, definition, action.actor, action.params)
     for witness in who:
-        if witness == action.actor:
-            continue
-        if not action.private:
-            rnd.remember(witness, "saw", text)
-        if witness == world.player_id:
+        if witness in (action.actor, world.player_id) or not rnd.state.characters[witness].alive:
             continue
         appraise(rnd, witness, Detector.EVENT, action.actor, action=action)
         appraise(rnd, witness, Detector.MANNER, action.actor, action=action)
         if witness in action.targets or action.manner != Manner.CALM:
             rnd.witnesses.setdefault(witness, []).append(f"{text} (manner: {action.manner})")
-        for alarm in world.characters[witness].alarming:
-            if matches(rnd, alarm, action, witness):
-                rnd.request(witness, "reaction", f"saw: {text}")
-                break
-    if action.actor != world.player_id and not action.private:
-        rnd.remember(action.actor, "did", text)
 
 
 def heard_afar(rnd: Round, action: Action, template: str) -> None:
-    """A loud happening reaches every other room as a sound: remembered by all, a notice for the player."""
-    world, state = rnd.world, rnd.state
+    """A loud happening reaches every other room as a sound."""
     text = template.format(area=action.area or "somewhere", actor=rnd.name(action.actor))
-    for name, me in state.characters.items():
-        if not me.alive or area_of(world, state, name) == action.area:
-            continue
-        rnd.remember(name, "heard", text)
-        if name == world.player_id:
-            rnd.notice("world", text)
+    rnd.chronicle.record("notice", text, partial=text, witnesses=rnd.chronicle.policy.afar(rnd, action.area),
+                         actor=action.actor, area=action.area, importance="high")
     rnd.log("heard_afar", actor=action.actor, area=action.area, text=text)
 
 
@@ -221,4 +224,16 @@ def _event_rules(rnd: Round, action: Action) -> None:
         ctx = Ctx(rnd=rnd, actor=action.actor, params={**action.params, "target": target})
         if requirements_hold(ctx, rule.requires):
             rnd.log("rule", rule=rule.id, actor=action.actor, target=target)
+            show_rule(rnd, rule, action.actor, target, action.area)
             run_effects(ctx, rule.then)
+
+
+def show_rule(rnd: Round, rule: Rule, actor: str | None, target: str | None, area: str | None) -> None:
+    """A rule whose outcome can be seen puts it in the chronicle, for everyone in the room (D44): the flinch
+    from silver is a thing that happens, not only a belief that appears."""
+    if not rule.look:
+        return
+    text = rule.look.format(actor=rnd.name(actor), target=rnd.name(target))
+    rnd.chronicle.record("rule", text, witnesses=rnd.chronicle.policy.room(rnd, area),
+                         actor=actor, targets=[target] if target else [], area=area, importance=rule.importance,
+                         rule=rule.id)

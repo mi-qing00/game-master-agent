@@ -3,6 +3,7 @@
     python cli.py              # resume session "demo", or start it if it does not exist
     python cli.py --new        # delete session "demo" and start over
     python cli.py --quiet      # hide the live system log (notices and story only)
+    python cli.py --world blood_moon --show demo   # story | demo (one line per agent call) | debug (everything)
     python cli.py --world blood_moon --session inn   # the Blood Moon Inn (social deduction world)
 
 Inside the game: type what you want to do in plain words.
@@ -23,6 +24,7 @@ from gm.core.config import Settings
 from gm.core.live import ENGINE, ERROR, MONSTER, NOTICE, PLANNER, TURN, format_record
 from gm.core.llm import ZhipuClient
 from gm.core.storage import WORLDS, SessionFiles, WorldMismatchError
+from gm.social.display import LEVELS, printer
 from gm.social.loop import RoundOutcome, SocialLoop
 from gm.social.screens import how_to_play, player_card, resume_recap, round_title, scene_text
 from gm.social.storage import load_social_world, open_social, read_social_events
@@ -60,6 +62,8 @@ def main() -> None:
     parser.add_argument("--new", action="store_true", help="delete this session and start over")
     parser.add_argument("--quiet", action="store_true", help="hide the live system log (notices and story only)")
     parser.add_argument("--world", default="goblin", choices=["goblin", "blood_moon"])
+    parser.add_argument("--show", choices=LEVELS, default="demo", help=(
+        "Blood Moon Inn: how much of the agents' work to show while a round runs (default demo)"))
     args = parser.parse_args()
 
     settings = Settings.from_env()
@@ -130,35 +134,28 @@ def main() -> None:
     print(term.log(f"\nProgress saved. Transcript: {transcript_path(files)}"))
 
 
-def social_printer(record: dict) -> None:
-    source = record["source"]
-    if source in (NOTICE, "save"):
-        return
-    role = LIVE_ROLES.get(source, "log")
-    if source == ENGINE and "REFUSED" in record["text"]:
-        role = "error"
-    for line in format_record(record).split("\n"):
-        print(term.log("  " + line, role), flush=True)
-
-
-def print_round(world, outcome: RoundOutcome) -> None:
-    """One round for the player, after the log (design review 1B): a header with the moon, the story, the
-    dialogue word for word with names in bold, then the mechanical notices. Clarify and decline are the
-    game master talking, not story, and pass no time, so they get no round header."""
+def print_round(world, outcome: RoundOutcome, show: str) -> None:
+    """One round for the player, after the agents' lines: a header with the moon, then the passage in order,
+    prose and dialogue as they happened (D44), names in bold. Mechanical notices (rolls, refusals, the ending)
+    are shown at the demo and debug levels. Clarify and decline are the game master talking, not story, and
+    pass no time, so they get no round header."""
     print()
     if outcome.source in ("clarify", "decline"):
         print(term.gm(outcome.narration))
-        for item in outcome.notices:
-            print(term.notice(item["text"]))
         return
     print(term.header(round_title(world, outcome.event.round)))
-    if outcome.prose:
-        print(term.story(outcome.prose))
-    if outcome.spoken:
-        print()
-        for who, what in outcome.spoken:
-            print(term.speech(who, what))
-    if outcome.notices:
+    previous = None
+    for kind, value in outcome.passage:
+        if kind == "prose":
+            if previous == "line":
+                print()
+            print(term.story(value))
+        else:
+            if previous == "prose":
+                print()
+            print(term.speech(*value))
+        previous = kind
+    if outcome.notices and show != "story":
         print()
         for item in outcome.notices:
             print(term.notice(item["text"]))
@@ -175,7 +172,7 @@ def play_social(args: argparse.Namespace, settings: Settings) -> None:
     except WorldMismatchError as exc:
         sys.exit(f"{exc}\nStart over with: python cli.py --world {args.world} --session {args.session} --new")
     loop = SocialLoop(world, state, ZhipuClient(settings), files=files,
-                      listeners=[] if args.quiet else [social_printer])
+                      listeners=[printer("story" if args.quiet else args.show)])
     print(term.log(f"Model: {settings.model}   Session: {args.session}   Log: {files.folder}"))
     print()
     print(term.header(world.title))
@@ -212,7 +209,7 @@ def play_social(args: argparse.Namespace, settings: Settings) -> None:
             else:
                 print(term.gm(term.UNKNOWN_COMMAND))
             continue
-        print_round(world, loop.run_round(text))
+        print_round(world, loop.run_round(text), "story" if args.quiet else args.show)
     if loop.ended:
         ending = world.endings[loop.state.ending]
         print()

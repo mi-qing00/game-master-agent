@@ -2,7 +2,8 @@
 
 What anyone says in a conversation reaches all its participants and nobody else. Talking to
 someone already in a conversation joins it. `to: everyone` is a shout: everyone in the area joins.
-Watchful characters outside see that it happens, never what is said.
+Watchful characters outside see that it happens, never what is said. Each line is one chronicle event;
+who answers it is the TurnScheduler's decision (D44).
 """
 
 from typing import TYPE_CHECKING
@@ -122,14 +123,13 @@ def speak(ctx: "Ctx") -> None:
                       "manner": str(manner), "shout": shout, "conversation": conversation.id})
     ctx.out.update(listeners=listeners, facts=facts, shout=shout, conversation=conversation.id)
     names = ", ".join(rnd.name(n) for n in named) or "nobody"
-    rnd.remember(actor, "said", f'You said to {"everyone" if shout else names}: "{words}"')
-    for listener in listeners:
-        rnd.remember(listener, "heard", f'{rnd.name(actor)} said{" to everyone" if shout else ""}: "{words}"')
-    for watcher, s in state.characters.items():
-        if (watcher in listeners or watcher == actor or not s.alive or not world.characters[watcher].watchful
-                or area_of(world, state, watcher) != here):
-            continue
-        rnd.remember(watcher, "saw", f"{rnd.name(actor)} speaks quietly with {names}.")
+    spoken = f'{rnd.name(actor)} said{" to everyone" if shout else f" to {names}" if named else ""}: "{words}"'
+    rnd.chronicle.record(
+        "said", spoken, partial=None if shout else f"{rnd.name(actor)} speaks quietly with "
+        f"{', '.join(rnd.name(n) for n in listeners) or 'no one'}.",
+        witnesses=rnd.chronicle.policy.speech(rnd, actor, listeners, here), actor=actor, targets=named, area=here,
+        importance="normal", words=words, to=named, told=told, facts=facts, shout=shout, manner=str(manner),
+        line=len(rnd.lines) - 1, after_ending=bool(ctx.out.get("last_words")))
     if ctx.persuade and not withheld:
         # D22: persuasion is aimed at whom the speaker addresses; the rest of the conversation overhears.
         for listener in told:
@@ -140,14 +140,6 @@ def speak(ctx: "Ctx") -> None:
     for listener in listeners:
         for fact in facts:
             add_claim(rnd, listener, fact, actor)
-        # D22 (replaces D13): only the people addressed get a turn for it, the player's words included;
-        # everyone in the conversation still hears and remembers the line, and judges its claims later.
-        if listener in told and (actor == world.player_id or (listener in named and not shout)):
-            rnd.request(listener, "addressed", f"{rnd.name(actor)} spoke to them")
-    for fact in facts:
-        accused = world.facts[fact].about
-        if world.facts[fact].kind == FactKind.ACCUSATION and accused in listeners:
-            rnd.request(accused, "reaction", f"accused by {rnd.name(actor)}")
 
 
 def tidy(rnd: Round) -> None:

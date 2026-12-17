@@ -7,7 +7,7 @@ import json
 
 from gm.models.social_protocol import InterpreterReply, NpcReply
 from gm.social.prompts.interpreter import check_interpreter
-from gm.social.prompts.narrator import narrator_user
+from gm.social.prompts.narrator import RoundPassage, narrator_user
 from gm.social.prompts.npc import check_npc, npc_user
 from gm.social.prompts.views import claim_row, kept_facts, people
 from gm.social.round import add_claim, believe, believes
@@ -114,10 +114,17 @@ def test_a_plain_fact_claim_has_no_evidence_field():
 
 def test_narrator_never_sees_gestures():
     _, _, rnd = rules_round()
-    line = {"speaker": "keeper", "to": ["player"], "listeners": ["player"], "words": "Rooms cost coin.", "facts": [],
-            "manner": "calm", "shout": False, "gesture": "eyes dart to the wolf", "conversation": "t1"}
-    text = narrator_user(rnd, "x", None, [line], None)
-    assert "eyes dart" not in text and "Rooms cost coin." in text
+    rnd.lines.append({"speaker": "keeper", "to": ["player"], "listeners": ["player"], "words": "Rooms cost coin.",
+                      "facts": [], "manner": "calm", "shout": False, "gesture": "eyes dart to the wolf",
+                      "conversation": "t1"})
+    rnd.chronicle.record("said", 'The keeper said to the hero: "Rooms cost coin."',
+                         witnesses=rnd.chronicle.policy.only("keeper", "player"), actor="keeper",
+                         words="Rooms cost coin.", to=["player"], told=["player"], line=0)
+    passage = RoundPassage(rnd, "player")
+    text = narrator_user(rnd, "x", None, passage, None)
+    assert "eyes dart" not in text and "Rooms cost coin." in text and "{L1}" in text
+    assert passage.render("He looks up.\n{L1}") == [
+        ("prose", "He looks up."), ("line", ("The keeper (to you):", '"Rooms cost coin." [eyes dart to the wolf]'))]
 
 
 # ====================================================================== reply checks

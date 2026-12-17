@@ -10,6 +10,7 @@ from gm.core.dice import Dice
 from gm.core.llm import ModelReply
 from gm.core.storage import WORLDS
 from gm.models.social import SocialState, SocialWorld
+from gm.social.chronicle import perceived
 from gm.social.engine import new_social_state
 from gm.social.loop import SocialLoop
 from gm.social.round import Round
@@ -34,6 +35,11 @@ def fresh(world: SocialWorld | None = None) -> tuple[SocialWorld, SocialState]:
 def make_round(world: SocialWorld, state: SocialState, number: int = 1, rolls: list[int] | None = None) -> Round:
     state.round = number
     return Round(world=world, state=state, dice=Dice(scripted=rolls or []), number=number)
+
+
+def seen(rnd: Round, who: str) -> list[str]:
+    """Everything `who` perceived so far, kept rounds and this one (their view of the chronicle, D44)."""
+    return perceived(rnd.chronicle.events(), who)
 
 
 def place(state: SocialState, who: str, pos: tuple[int, int]) -> None:
@@ -82,7 +88,9 @@ class Script:
             return self._text(self.witness or {}, messages)
         if ":choice:" in key:
             return self._text(self.choice or {"believe": "none"}, messages)
-        return ModelReply(text="The fire crackles.")
+        # The narrator keeps the slot contract (D44): a fixed line, then every line slot it was given, in order.
+        slots = re.findall(r'"slot": "(\{L\d+\})"', messages[-1]["content"])
+        return ModelReply(text="\n".join(["The fire crackles.", *slots]))
 
     @staticmethod
     def _text(reply: Reply, messages: list[dict[str, str]]) -> ModelReply:

@@ -48,7 +48,7 @@ from tests.rules_world import (
     rules_round,
     rules_world_data,
 )
-from tests.social_support import make_round, place
+from tests.social_support import make_round, place, seen
 
 
 def _verdicts(rnd, actor="player"):
@@ -258,26 +258,26 @@ def test_watchful_see_everything_others_only_what_is_aimed_at_them():
     _, state, rnd = rules_round()
     place(state, "player", BY_KEEPER)
     commands.run(rnd, "player", "give", {"item": "purse", "target": "keeper"})
-    assert any("gives the purse" in t for t in rnd.perceived["guard"])  # watchful
-    assert "wolf" not in rnd.perceived                                  # not watchful, not aimed at
+    assert any("gives the purse" in t for t in seen(rnd, "guard"))  # watchful
+    assert seen(rnd, "wolf") == []                                      # not watchful, not aimed at
 
 
 def test_conversation_privacy_and_join():
     _, state, rnd = rules_round()
     place(state, "player", BY_WOLF)
     commands.run(rnd, "player", "talk", {"to": ["wolf"], "words": "Are you hurt?"})
-    assert not any("Are you hurt" in t for t in rnd.perceived["guard"])
-    assert any("speaks quietly" in t for t in rnd.perceived["guard"])
-    assert any("Are you hurt" in t for t in rnd.perceived["wolf"])
+    assert not any("Are you hurt" in t for t in seen(rnd, "guard"))
+    assert any("speaks quietly" in t for t in seen(rnd, "guard"))
+    assert any("Are you hurt" in t for t in seen(rnd, "wolf"))
     commands.run(rnd, "guard", "talk", {"to": ["player"], "words": "Careful."})
     assert state.conversations[0].participants == ["guard", "player", "wolf"]
-    assert any("Careful" in t for t in rnd.perceived["wolf"])  # a participant hears it
+    assert any("Careful" in t for t in seen(rnd, "wolf"))  # a participant hears it
 
 
 def test_shout_reaches_everyone_in_the_area_only():
     _, _, rnd = rules_round()
     commands.run(rnd, "player", "talk", {"to": "everyone", "words": "He's the wolf!"})
-    heard = {c for c, lines in rnd.perceived.items() if c != "player" and any("wolf!" in t for t in lines)}
+    heard = {c for c in rnd.state.characters if c != "player" and any("wolf!" in t for t in seen(rnd, c))}
     assert heard == {"guard", "keeper", "wolf"}
     assert any(q.npc == "guard" and q.why == "reaction" for q in rnd.queue)  # a shout alarms him
 
@@ -331,7 +331,7 @@ def test_only_the_named_listener_is_persuaded_and_takes_a_turn():
 def test_overhearers_still_hear_and_remember():
     rnd = _group()
     commands.run(rnd, "player", "talk", {"to": ["keeper"], "words": "Is the cellar open?"})
-    assert any("Is the cellar open?" in m.text for m in rnd.state.characters["guard"].memory)
+    assert any("Is the cellar open?" in t for t in seen(rnd, "guard"))
 
 
 def test_naming_only_herself_addresses_nobody():
@@ -551,8 +551,9 @@ def test_strong_support_makes_hostile_and_raises_the_rifle():
     assert label(world, state, "guard", "wolf") == "hostile"
     standoff = [s for s in state.characters["guard"].statuses if s.name == "standoff"]
     assert standoff[0].target == "wolf" and standoff[0].since == 2
-    assert any(n["kind"] == "standoff" for n in rnd.notices)
-    assert any(q.npc == "guard" for q in rnd.next_round)
+    assert any("raises the rifle" in t for t in seen(rnd, "player"))
+    # D44: the crossing itself gives no turn; the raised rifle is a standing aim (tested in test_inn_loop).
+    assert not any(q.npc == "guard" and q.why == "reaction" for q in rnd.queue)
 
 
 def test_contradiction_exposes_lie_and_undoes_what_it_caused():
@@ -694,7 +695,7 @@ def test_unlisted_guarded_words_are_withheld_from_an_untrusted_listener():
     assert line["words"] == WITHHELD and line["facts"] == []
     assert any(r["kind"] == "words_withheld" for r in rnd.records)
     assert not rnd.persuaded  # nothing was heard, so nothing persuades
-    assert all("too quick" not in m.text for m in rnd.state.characters["player"].memory)
+    assert all("too quick" not in t for t in seen(rnd, "player"))
 
 
 def test_guarded_words_to_a_trusted_listener_count_as_sharing_the_fact():
@@ -840,7 +841,7 @@ def test_silver_proof_clears_an_innocent_and_pleases_the_guard():
     state.holders["silver"] = "player"
     place(state, "player", BY_KEEPER)
     commands.run(rnd, "player", "use", {"item": "silver", "target": "keeper"})
-    assert any("without flinching" in n["text"] for n in rnd.notices)
+    assert any("without flinching" in t for t in seen(rnd, "player"))
     assert state.characters["guard"].scores["player"] == 15  # public_silver_test -25
 
 
@@ -948,9 +949,9 @@ def test_a_gunshot_is_heard_in_the_other_room():
     place(state, "player", BY_COOK)
     rnd = make_round(world, state, number=2)
     commands.run(rnd, "guard", "shoot", {"target": "keeper"})
-    assert any(n["text"] == "A gunshot cracks from the front." for n in rnd.notices)
-    assert any("gunshot" in m.text for m in state.characters["cook"].memory)
-    assert not any("gunshot" in t for t in rnd.perceived.get("wolf", []))  # in the room: sees it, no echo
+    assert any(t == "A gunshot cracks from the front." for t in seen(rnd, "player"))
+    assert any("gunshot" in t for t in seen(rnd, "cook"))
+    assert not any("gunshot" in t for t in seen(rnd, "wolf"))  # in the room: sees it, no echo
 
 
 def test_a_fact_with_said_with_words_is_kept_only_when_its_quote_holds_one():
@@ -971,7 +972,7 @@ def test_an_item_lies_at_a_fixture_until_someone_walks_there():
     _, state, rnd = rules_round()
     assert commands.run(rnd, "player", "move", {"to": "stove"}).ok
     assert state.holders["lantern"] == "player"
-    assert any(n["text"] == "You take the lantern." for n in rnd.notices)
+    assert any(t == "The hero takes the lantern." for t in seen(rnd, "player"))
     assert any(r["kind"] == "arrived" and r["fixture"] == "stove" for r in rnd.records)
 
 

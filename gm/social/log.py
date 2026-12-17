@@ -21,6 +21,9 @@ def format_engine_record(r: dict[str, Any]) -> str:
         return f"{r['actor']} {r['command']} {json.dumps(r['params'], ensure_ascii=False)[:120]}: {head} {r['message']}"
     if kind == "perceived":
         return f"  perceived by {', '.join(r['by'])}"
+    if kind == "chronicle":
+        seen = ", ".join(w if s == "full" else f"{w} (partly)" for w, s in r["witnesses"].items())
+        return f"  chronicle #{r['seq']} {r['event_kind']}: {r['text'][:100]}  [{seen}]"
     if kind == "appraisal":
         crossed = f"  ** {r['crossed']} **" if r.get("crossed") else ""
         return (f"  appraisal {r['npc']} -> {r['toward']}: {r['category']} ({r['detector']}) {r['change']:+d} "

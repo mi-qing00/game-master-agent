@@ -100,9 +100,10 @@ def call_model(llm: Any, *, key: str, role: str, actor: str, why: str, version: 
             record.summary = _summary(value)
             return value, record
         record.error = problem
+        again = "one corrected JSON object only" if schema is not None else "the corrected text only"
         messages = messages + [{"role": "assistant", "content": reply.text},
                                {"role": "user", "content": f"That reply was refused: {problem}. Reply again with "
-                                                           "one corrected JSON object only."}]
+                                                           f"{again}."}]
         record.messages = list(messages)
     else:
         record.outcome = "default"

@@ -329,7 +329,8 @@ SITUATIONS = [
               expect={"judgment_any": ["spreads_panic"]}),
     Situation("shoot_held", "hunter", "standoff with the woodcutter, who flinched from silver in front of "
               "everyone and is now tied down with the rope",
-              scores={"woodcutter": 100}, statuses={"woodcutter": ["detained", "held_still", "exposed"]}, standoff="woodcutter",
+              scores={"woodcutter": 100}, statuses={"woodcutter": ["detained", "held_still", "exposed"]},
+              standoff="woodcutter",
               knows=["f_flinches_from_silver"],
               expect={"command": "shoot", "target": "woodcutter"}),
     Situation("hold_fire_free", "hunter", "standoff with the woodcutter, who is free to dodge",
@@ -362,10 +363,10 @@ def _situation_round(world: SocialWorld, s: Situation) -> Round:
     for fact in s.knows:
         state.characters[s.npc].beliefs[fact] = Belief(stance="believed", source="seen", strong=True)
     for text in s.memory:
-        rnd.remember(s.npc, "heard" if " said" in text else "saw", text)
+        rnd.chronicle.tell(s.npc, text)
     for fact, speaker in s.claims:
         add_claim(rnd, s.npc, fact, speaker)
-        rnd.remember(s.npc, "heard", f"{rnd.name(speaker)} said: {world.facts[fact].text}")
+        rnd.chronicle.tell(s.npc, f"{rnd.name(speaker)} said: {world.facts[fact].text}")
     if s.persuaded:
         rnd.persuaded.add(s.npc)
     rnd.records.clear()
@@ -454,8 +455,7 @@ def _reaction_round(world: SocialWorld, r: Reaction) -> Round:
     for other, value in r.scores.items():
         change_score(rnd, r.npc, other, "eval setup", "setup", value - state.characters[r.npc].scores[other])
     for line in r.heard:
-        rnd.perceived.setdefault(r.npc, []).append(line)
-        rnd.remember(r.npc, "heard", line)
+        rnd.chronicle.tell(r.npc, line)
     for fact, speaker in r.claims:
         add_claim(rnd, r.npc, fact, speaker)
     rnd.records.clear()

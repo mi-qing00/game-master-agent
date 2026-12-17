@@ -329,6 +329,7 @@
      "then": [{"op": "believe", "fact": "f_wine_heals_beast"}]},
     {"id": "silver_test", "on": "event",
      "match": {"command": ["use", "give"], "item_tag": "silver", "target_tag": "werewolf"},
+     "look": "{target} jerks back from the silver as if it burned.",
      "then": [
        {"op": "reveal", "fact": "f_flinches_from_silver", "to": "area"},
        {"op": "set_status", "who": "target", "name": "exposed"},
@@ -418,6 +419,8 @@
       ],
       "alarming": [{"command": ["detain"]}, {"command": ["talk"], "shout": true}],
       "aims": [
+        {"from_turn": 1, "to_turn": 10, "goal": "You are holding someone at rifle point.",
+         "when": [{"op": "status", "who": "actor", "name": "standoff"}]},
         {"from_turn": 5, "to_turn": 6, "goal": "Press the girl in red: what has she found, and is she really on your side?", "prefer_commands": ["move", "talk"],
          "when": [{"op": "attitude", "toward": "player", "is": ["suspicious"]}]}
       ]

@@ -70,13 +70,6 @@
           "title": "Claims",
           "type": "array"
         },
-        "memory": {
-          "items": {
-            "$ref": "#/$defs/Memory"
-          },
-          "title": "Memory",
-          "type": "array"
-        },
         "pos": {
           "maxItems": 2,
           "minItems": 2,
@@ -123,6 +116,121 @@
         "pos"
       ],
       "title": "CharacterState",
+      "type": "object"
+    },
+    "ChronicleEvent": {
+      "additionalProperties": false,
+      "description": "One thing that happened, in order (D44). Witnesses are stamped when it happens and never worked out\nagain: a view of the chronicle is a filter over them, so no one later \"remembers\" what they did not see.\n\n    full     perceives `text` (sees the deed, hears the words)\n    partial  perceives `partial` only (sees two people talk quietly; hears a shot from another room)",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "area": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area"
+        },
+        "data": {
+          "additionalProperties": true,
+          "description": "Structured detail for subscribers: command, params, manner, words, to, facts, shout, line, rule.",
+          "title": "Data",
+          "type": "object"
+        },
+        "importance": {
+          "default": "normal",
+          "enum": [
+            "low",
+            "normal",
+            "high"
+          ],
+          "title": "Importance",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "said",
+            "did",
+            "refused",
+            "rule",
+            "notice",
+            "inspected",
+            "ending",
+            "seed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "partial": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a partial witness perceives.",
+          "title": "Partial"
+        },
+        "round": {
+          "description": "0 for events seeded before play.",
+          "minimum": 0,
+          "title": "Round",
+          "type": "integer"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "text": {
+          "description": "What a full witness perceives, in the third person.",
+          "title": "Text",
+          "type": "string"
+        },
+        "witnesses": {
+          "additionalProperties": {
+            "enum": [
+              "full",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "title": "Witnesses",
+          "type": "object"
+        }
+      },
+      "required": [
+        "seq",
+        "round",
+        "kind",
+        "text"
+      ],
+      "title": "ChronicleEvent",
       "type": "object"
     },
     "Claim": {
@@ -224,71 +332,6 @@
         "text"
       ],
       "title": "JournalLine",
-      "type": "object"
-    },
-    "Memory": {
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "enum": [
-            "saw",
-            "heard",
-            "said",
-            "did"
-          ],
-          "title": "Kind",
-          "type": "string"
-        },
-        "round": {
-          "title": "Round",
-          "type": "integer"
-        },
-        "text": {
-          "title": "Text",
-          "type": "string"
-        }
-      },
-      "required": [
-        "round",
-        "kind",
-        "text"
-      ],
-      "title": "Memory",
-      "type": "object"
-    },
-    "QueuedTurn": {
-      "additionalProperties": false,
-      "properties": {
-        "detail": {
-          "default": "",
-          "title": "Detail",
-          "type": "string"
-        },
-        "npc": {
-          "title": "Npc",
-          "type": "string"
-        },
-        "since": {
-          "default": 0,
-          "title": "Since",
-          "type": "integer"
-        },
-        "why": {
-          "enum": [
-            "addressed",
-            "reaction",
-            "schedule",
-            "aim"
-          ],
-          "title": "Why",
-          "type": "string"
-        }
-      },
-      "required": [
-        "npc",
-        "why"
-      ],
-      "title": "QueuedTurn",
       "type": "object"
     },
     "ScoreChange": {
@@ -401,20 +444,20 @@
   },
   "additionalProperties": false,
   "properties": {
-    "carried": {
-      "description": "NPC turns deferred to the next round.",
-      "items": {
-        "$ref": "#/$defs/QueuedTurn"
-      },
-      "title": "Carried",
-      "type": "array"
-    },
     "characters": {
       "additionalProperties": {
         "$ref": "#/$defs/CharacterState"
       },
       "title": "Characters",
       "type": "object"
+    },
+    "chronicle": {
+      "description": "Everything that happened, in order, with who perceived it (D44). Rounds already played; the current round's events are added when the round is kept.",
+      "items": {
+        "$ref": "#/$defs/ChronicleEvent"
+      },
+      "title": "Chronicle",
+      "type": "array"
     },
     "conversations": {
       "items": {

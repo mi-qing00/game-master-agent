@@ -4,6 +4,7 @@ one-werewolf choice."""
 import json
 
 from gm.models.social import FactKind, HandleType
+from gm.social.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView
 from gm.social.commands import check, menu
 from gm.social.conversations import guarded, spoken_guarded
 from gm.social.engine import dry_run, judgment_categories
@@ -123,8 +124,9 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
         *([f"YOU DOUBT: {json.dumps(doubted)}"] if doubted else []),
         "CLAIMS TO JUDGE (give each id a verdict in beliefs): " + (json.dumps(claims) if claims else "(none)"),
         *standoff_lines(rnd, npc),
-        "THIS ROUND YOU PERCEIVED: " + json.dumps(rnd.perceived.get(npc, [])),
-        "RECENT MEMORY: " + json.dumps([m.text for m in me.memory[-8:]]),
+        # D44: both from the NPC's own view of the chronicle: only what it witnessed, when it happened.
+        "THIS ROUND YOU PERCEIVED: " + json.dumps(ChronicleView(npc, NPC_NOW).texts(rnd)),
+        "EARLIER TONIGHT: " + json.dumps(ChronicleView(npc, NPC_EARLIER).texts(rnd, dated=True)),
         "IN CONVERSATION WITH: " + json.dumps([c for c in conversation if c != npc]),
         "FACTS YOU CAN SHARE: " + json.dumps(shareable),
         *([f"FACTS YOU KEEP TO YOURSELF FOR NOW (do not say or hint at them): {json.dumps(kept)}"] if kept else []),
@@ -231,7 +233,7 @@ def witness_user(rnd: Round, witnesses: list[str]) -> str:
             "id": npc, "name": d.name, "temperament": d.card.temperament if d.card else "",
             "categories": {a.category: a.note for a in d.appraisal if a.detector.value == "judgment"},
             "attitudes": {o: label(world, state, npc, o) for o in state.characters[npc].scores},
-            "saw": rnd.witnesses.get(npc, []) + rnd.perceived.get(npc, [])[-4:],
+            "saw": rnd.witnesses.get(npc, []) + ChronicleView(npc, NPC_NOW).texts(rnd)[-4:],
             "claims": [claim_row(rnd, npc, c) for c in pending_claims(state, npc)],
         })
     return "CHARACTERS: " + json.dumps(rows)

@@ -358,10 +358,16 @@ def _transfer_item(ctx: Ctx, node: Node) -> None:
     if to != giver and to in state.characters and item not in state.characters[to].received:
         state.characters[to].received.append(item)
     ctx.rnd.log("effect", op="transfer_item", item=item, frm=giver, to=to)
-    if giver in ctx.rnd.world.fixtures and to == ctx.rnd.world.player_id:
-        ctx.rnd.notice("item", f"You take the {_name(ctx, item)}.")
-    elif ctx.rnd.world.player_id in (giver, to):
-        ctx.rnd.notice("item", f"The {_name(ctx, item)} passes from {_name(ctx, giver)} to {_name(ctx, to)}.")
+    if to == giver:
+        return
+    people = [p for p in dict.fromkeys([ctx.actor, giver, to]) if p in state.characters]
+    if giver in ctx.rnd.world.fixtures:
+        text = f"{_name(ctx, to)} takes the {_name(ctx, item)}."
+    else:
+        text = f"The {_name(ctx, item)} passes from {_name(ctx, giver)} to {_name(ctx, to)}."
+    ctx.rnd.chronicle.record("notice", text, witnesses=ctx.rnd.chronicle.policy.only(*people),
+                             actor=ctx.actor, targets=[p for p in people if p != ctx.actor],
+                             area=area_of(ctx.rnd.world, state, ctx.actor), importance="low", item=item)
 
 
 @effect("consume", "item")
@@ -391,10 +397,8 @@ def _notice(ctx: Ctx, node: Node) -> None:
     world, state = ctx.rnd.world, ctx.rnd.state
     text = node["text"].format(actor=_name(ctx, ctx.actor), target=_name(ctx, ctx.params.get("target")))
     here = area_of(world, state, ctx.actor)
-    for name in people_in(world, state, here):
-        ctx.rnd.remember(name, "saw", text)
-    if area_of(world, state, world.player_id) == here:
-        ctx.rnd.notice("world", text)
+    ctx.rnd.chronicle.record("notice", text, witnesses=ctx.rnd.chronicle.policy.room(ctx.rnd, here),
+                             actor=ctx.actor, area=here, importance="normal")
 
 
 @effect("set_fixture_state", "fixture", "state")
@@ -445,8 +449,14 @@ def _count_shot(ctx: Ctx, node: Node) -> None:
 @effect("end_game", "ending")
 def _end_game(ctx: Ctx, node: Node) -> None:
     if ctx.rnd.state.ending is None:
-        ctx.rnd.state.ending = node["ending"]
-        ctx.rnd.log("ending", ending=node["ending"])
+        rnd, world = ctx.rnd, ctx.rnd.world
+        rnd.state.ending = node["ending"]
+        rnd.log("ending", ending=node["ending"])
+        # D44: the ending closes the chronicle; everyone alive is there for it.
+        alive = [c for c, s in rnd.state.characters.items() if s.alive]
+        rnd.chronicle.record("ending", f"The night ends: {world.endings[node['ending']].title}.",
+                             witnesses=rnd.chronicle.policy.only(*alive), importance="high", after_ending=True,
+                             ending=node["ending"])
 
 
 @effect("cases", "cases")
@@ -480,9 +490,10 @@ def _inspect(ctx: Ctx, node: Node) -> None:
     if what in world.fixtures and state.fixtures.get(what):
         text = f"{text} (It is {state.fixtures[what]}.)"
     ctx.out["inspect"] = text
-    ctx.rnd.remember(ctx.actor, "saw", f"{_name(ctx, what)}: {text}")
-    if ctx.actor == world.player_id:
-        ctx.rnd.notice("inspect", text)
+    name = _name(ctx, what)
+    ctx.rnd.chronicle.record("inspected", f"{name}, looked at closely: {text}",
+                             witnesses=ctx.rnd.chronicle.policy.only(ctx.actor), actor=ctx.actor, targets=[what],
+                             area=area_of(world, state, ctx.actor), importance="high")
     for fact in facts:
         believe(ctx.rnd, ctx.actor, fact, "inspect")
 

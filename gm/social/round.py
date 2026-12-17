@@ -4,8 +4,9 @@ Everything here is engine code: it decides from data and state, never from a mod
 reach it through closed-list replies the loop has validated (believe/doubt per claim, judgment
 categories from the NPC's own table, a one-werewolf choice). Brief C2 and C3.
 
-A `Round` collects what happens during one player message: structured log records, player-facing
-notices, NPC turns to queue, the lines spoken and what each character perceived.
+A `Round` collects what happens during one player message: structured log records (the engine's trace),
+its chronicle (what happened in the world and who perceived it, D44), mechanical notices for the player
+(rolls, refusals, the ending), NPC turns to queue and the lines spoken.
 """
 
 from collections.abc import Callable
@@ -21,17 +22,16 @@ from gm.models.social import (
     FactKind,
     JournalLine,
     Manner,
-    Memory,
     QueuedTurn,
     ScoreChange,
     SocialState,
     SocialWorld,
     Status,
 )
+from gm.social.chronicle import Chronicle
 from gm.social.grid import area_of
 
 FIRST_HAND = ("self", "seen", "inspect")
-MEMORY_LIMIT = 30
 
 
 @dataclass
@@ -61,9 +61,7 @@ class Round:
     records: list[dict[str, Any]] = field(default_factory=list)
     notices: list[dict[str, str]] = field(default_factory=list)
     queue: list[QueuedTurn] = field(default_factory=list)
-    next_round: list[QueuedTurn] = field(default_factory=list)
     lines: list[dict[str, Any]] = field(default_factory=list)
-    perceived: dict[str, list[str]] = field(default_factory=dict)
     persuaded: set[str] = field(default_factory=set)
     persuaded_by: dict[str, set[str]] = field(default_factory=dict)  # listener -> speakers whose words landed
     choices: list[tuple[str, str, str]] = field(default_factory=list)  # (npc, kept, new) to ask
@@ -71,6 +69,12 @@ class Round:
     rolls: list[int] = field(default_factory=list)
     rolled: dict[tuple[str, str], bool] = field(default_factory=dict)  # (speaker, listener) -> landed
     sink: Callable[[dict[str, Any]], None] | None = None
+    chronicle: Chronicle = field(init=False)
+
+    def __post_init__(self) -> None:
+        from gm.social.scheduler import TurnScheduler  # the scheduler reads rounds; imported here, not at the top
+
+        self.chronicle = Chronicle(self, listeners=[TurnScheduler()])
 
     def log(self, kind: str, **data: Any) -> None:
         record = {"kind": kind, "round": self.number, **data}
@@ -79,6 +83,8 @@ class Round:
             self.sink(record)
 
     def notice(self, kind: str, text: str) -> None:
+        """A mechanical line for the player's screen (a roll, a refusal, the ending). What happens in the world
+        is a chronicle event instead."""
         self.notices.append({"kind": kind, "text": text})
         self.log("notice", notice_kind=kind, text=text)
 
@@ -89,16 +95,12 @@ class Round:
             return self.world.characters[who].name
         return who.replace("_", " ")
 
-    def remember(self, who: str, kind: str, text: str) -> None:
-        memory = self.state.characters[who].memory
-        memory.append(Memory(round=self.number, kind=kind, text=text))  # type: ignore[arg-type]
-        del memory[:-MEMORY_LIMIT]
-        self.perceived.setdefault(who, []).append(text)
-
-    def request(self, npc: str, why: str, detail: str) -> None:
+    def request(self, npc: str, why: str, detail: str, seq: int = 0) -> None:
+        """Queue a turn (the TurnScheduler's only way to give one)."""
         if npc == self.world.player_id or not self.state.characters[npc].alive:
             return
-        self.queue.append(QueuedTurn(npc=npc, why=why, detail=detail, since=self.number))  # type: ignore[arg-type]
+        self.queue.append(QueuedTurn(npc=npc, why=why, detail=detail, since=self.number,  # type: ignore[arg-type]
+                                     seq=seq))
 
 
 # ====================================================================== scores
@@ -140,18 +142,17 @@ def _crossed(rnd: Round, npc: str, toward: str, old: str, new: str) -> None:
         if not any(s.name == "standoff" and s.target == toward for s in me.statuses):
             me.statuses.append(Status(name="standoff", target=toward, since=rnd.number))
             rnd.log("standoff", npc=npc, target=toward, state="raised")
-            player = world.player_id
-            if area_of(world, state, player) == area_of(world, state, npc):
-                rnd.notice("standoff", world.characters[npc].standoff_notice.format(
-                    actor=rnd.name(npc), target=rnd.name(toward)))
-            rnd.next_round.append(QueuedTurn(npc=npc, why="reaction", detail=f"standoff with {toward}",
-                                             since=rnd.number))
+            here = area_of(world, state, npc)
+            rnd.chronicle.record(
+                "notice", world.characters[npc].standoff_notice.format(actor=rnd.name(npc), target=rnd.name(toward)),
+                witnesses=rnd.chronicle.policy.room(rnd, here), actor=npc, targets=[toward], area=here,
+                importance="high")
     elif old == hostile:
         before = len(me.statuses)
         me.statuses = [s for s in me.statuses if not (s.name == "standoff" and s.target == toward)]
         if len(me.statuses) != before:
             rnd.log("standoff", npc=npc, target=toward, state="lowered")
-    rnd.request(npc, "reaction", f"now {new} toward {toward}")
+    # D44: a crossing is a change inside the NPC, not an event, so it gives no turn of its own.
 
 
 def appraise(rnd: Round, witness: str, detector: Detector, actor: str, *, category: str | None = None,

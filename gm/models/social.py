@@ -15,7 +15,7 @@ from gm.models.base import Pos, StrictModel
 from gm.models.enums import Terrain
 
 SOCIAL_FORMAT = "social"
-SOCIAL_SCHEMA_VERSION = 1
+SOCIAL_SCHEMA_VERSION = 2  # 2: the chronicle replaces character memory and carried turns (D44)
 """A place every character can walk to: its own starting tile."""
 
 
@@ -222,6 +222,10 @@ class Rule(StrictModel):
     believes: list[str] = Field(default_factory=list)
     requires: list[Node] = Field(default_factory=list)
     then: list[Node] = Field(default_factory=list)
+    look: str | None = Field(default=None, description=(
+        "How the rule's outcome looks to everyone in the room, e.g. \"{target} jerks away from the silver\". "
+        "Recorded in the chronicle when the rule fires; a rule with no look changes the world unseen."))
+    importance: Literal["low", "normal", "high"] = "high"
 
 
 class EndingDef(StrictModel):
@@ -466,10 +470,26 @@ class ScoreChange(StrictModel):
     undone: bool = False
 
 
-class Memory(StrictModel):
-    round: int
-    kind: Literal["saw", "heard", "said", "did"]
-    text: str
+class ChronicleEvent(StrictModel):
+    """One thing that happened, in order (D44). Witnesses are stamped when it happens and never worked out
+    again: a view of the chronicle is a filter over them, so no one later "remembers" what they did not see.
+
+        full     perceives `text` (sees the deed, hears the words)
+        partial  perceives `partial` only (sees two people talk quietly; hears a shot from another room)
+    """
+
+    seq: int = Field(ge=0)
+    round: int = Field(ge=0, description="0 for events seeded before play.")
+    kind: Literal["said", "did", "refused", "rule", "notice", "inspected", "ending", "seed"]
+    actor: str | None = None
+    targets: list[str] = Field(default_factory=list)
+    area: str | None = None
+    text: str = Field(description="What a full witness perceives, in the third person.")
+    partial: str | None = Field(default=None, description="What a partial witness perceives.")
+    witnesses: dict[str, Literal["full", "partial"]] = Field(default_factory=dict)
+    importance: Literal["low", "normal", "high"] = "normal"
+    data: dict[str, Any] = Field(default_factory=dict, description=(
+        "Structured detail for subscribers: command, params, manner, words, to, facts, shout, line, rule."))
 
 
 class CharacterState(StrictModel):
@@ -480,7 +500,6 @@ class CharacterState(StrictModel):
     beliefs: dict[str, Belief] = Field(default_factory=dict)
     claims: list[Claim] = Field(default_factory=list)
     scores: dict[str, int] = Field(default_factory=dict)
-    memory: list[Memory] = Field(default_factory=list)
     received: list[str] = Field(default_factory=list, description="Items ever received from someone.")
     acted_round: int = 0
 
@@ -497,6 +516,7 @@ class QueuedTurn(StrictModel):
     why: Literal["addressed", "reaction", "schedule", "aim"]
     detail: str = ""
     since: int = 0
+    seq: int = Field(default=0, description="The chronicle event that gave the turn: replies follow it in order.")
 
 
 class JournalLine(StrictModel):
@@ -515,13 +535,15 @@ class SocialState(StrictModel):
     holders: dict[str, str] = Field(description="Item -> character (or fixture) holding it.")
     fixtures: dict[str, str | None] = Field(default_factory=dict, description="Fixture -> its state.")
     conversations: list[Conversation] = Field(default_factory=list)
-    carried: list[QueuedTurn] = Field(default_factory=list, description="NPC turns deferred to the next round.")
     score_log: list[ScoreChange] = Field(default_factory=list)
     journal: list[JournalLine] = Field(default_factory=list)
     shots: int = Field(default=0, description="Silver bullets fired (invariant: at most one).")
     ending: str | None = None
     next_id: int = Field(default=1, description="Counter for claim and conversation ids.")
     recent: list[dict[str, Any]] = Field(default_factory=list, description="Last player messages and readings.")
+    chronicle: list[ChronicleEvent] = Field(default_factory=list, description=(
+        "Everything that happened, in order, with who perceived it (D44). Rounds already played; the current "
+        "round's events are added when the round is kept."))
 
 
 class SocialEvent(StrictModel):

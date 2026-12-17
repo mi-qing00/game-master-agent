@@ -764,3 +764,120 @@ him: he dodges, wasted bullet. (3) Silver, the rope, the hunter's help, then the
 Evals (`--only judgment reactions playthroughs --runs 2 --route-runs 3`): `judgment 26/26, reactions 11/12,
 playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, None]`, invariants 0, p95
 36.6 s. The 5 leaks flagged are all someone repeating a claim they just heard (see D41).
+
+## D43. The redesign after the player-view evaluation: settled, not yet built (2026-12-16)
+
+From [blood-moon-evaluation.md](blood-moon-evaluation.md), [blood-moon-redesign-proposal.md](blood-moon-redesign-proposal.md)
+and the user's playtest of `saves/inn`. Agreed with the user; each part gets its own decision when built.
+
+1. **The chronicle.** One append-only, ordered event list per session (JSONL) becomes the single source of
+   truth for what happened. It replaces character memory strings, the perception list and notices.
+   `events.jsonl` stays as the debug trace. Event kinds: said, did (with outcome), moved, transferred,
+   revealed, status_changed, rule_fired (only rules with a look), notice, ending, and seed events at round 0.
+   The chronicle closes at the ending event.
+2. **Witnesses are stamped when the event happens**, from distance and volume, and never derived again later.
+   Beliefs, hidden statuses, rule ids and fact truth never enter another character's view. Views are
+   deterministic functions of (observer, config); consumers subscribe: the narrator, NPC prompts, the turn
+   scheduler, the display printer, the leak checker, the interpreter's recap.
+3. **Turns come only from chronicle subscriptions**: spoken to, handed something, accused, threatened, or an
+   aim's trigger (with a cooldown). No turns from score changes, none carried over from the last round. A
+   reply follows the line it answers. Silence is a valid reply.
+4. **No engine-imposed NPC actions.** `standoff_on_hostile` goes; the hunter's reluctance to shoot an
+   unproven man is his card plus the existing endings.
+5. **The world loader rejects** commands that succeed with no effect, and visible rule effects with no look.
+6. **Names are capitalised and colour-coded.** Every text writes "the Innkeeper", "the Woodcutter"; a
+   sentence never starts in lowercase. In the terminal each character has its own colour, given in world
+   data, on their name wherever it appears (narration, dialogue, notices), so the eye finds who is acting.
+7. **Hearing by distance and volume** (whisper, talk, shout); a conversation is who is talking to whom and
+   never merges (proposal section 1).
+8. **Refusals** come back with the engine's basic error message; a narrow deterministic check sends back
+   words or gestures that hand over an item the speaker does not hold.
+9. **The narrator weaves the round's perceived events in order**, with lines as slots filled word for word.
+10. **Story v4 (data):** silver burns through the man-skin, so the proof is a wound from a silver blade (a
+    bullet is not a blade); the blade is in a kitchen drawer; the kitchen pots clear the chef and the back
+    door exposes the scratching lie; the woodcutter is hungry and hurt, asks for food and hides until he
+    recovers; the hunter waits by the door, holds the intro talk in memory and trusts her because she came
+    in after him; layered guards and prices for the innkeeper; two clues give suspicion, only silver gives
+    certainty; the room's arrival text says it is no time to sleep.
+11. **Display levels:** `story`, `demo` (one line per agent call and outcome), `debug`.
+
+Build order: chronicle (1-3, 9, 11), then hearing (7), then the loader checks and refusals (4, 5, 8), then
+story v4 (10) and names (6).
+
+## D44. The chronicle: built (D43 parts 1-3, 9, 11) (2026-12-17)
+
+**What changed.** Before, what happened in a round reached the agents through four separate channels:
+`CharacterState.memory` (strings), `Round.perceived`, `Round.notices` and `Round.next_round`/`SocialState.carried`.
+Each was written in a different place, and they disagreed (the playtest's stale "the woodcutter spoke to them",
+the standoff notice after the ending). Now there is one channel:
+
+```
+ engine deed / speech / rule look / item passing / ending
+        │  Chronicle.record(kind, text, witnesses=WitnessPolicy..., partial=...)
+        ▼
+ Round.chronicle.pending ──commit when the round is kept──▶ SocialState.chronicle (+ saves/<id>/chronicle.jsonl)
+        │ listeners (Observer)
+        ├─▶ TurnScheduler: spoken to / handed a reply command / accused / alarmed → rnd.request(..., seq)
+        │
+ views (ChronicleView(observer, ViewConfig)):
+        ├─▶ NPC prompt: NPC_NOW (this round) + NPC_EARLIER (2 rounds, older only high importance, dated)
+        ├─▶ interpreter recap: the player's view (heard / saw)
+        └─▶ narrator: RoundPassage (the player's view as beats; lines become {L1}, {L2} slots)
+```
+
+- **Models** (`gm/models/social.py`): `ChronicleEvent` (seq, round, kind, actor, targets, area, text, partial,
+  witnesses {id: full|partial}, importance, data); `Rule.look` and `Rule.importance`. `Memory`,
+  `CharacterState.memory` and `SocialState.carried` are gone. `SOCIAL_SCHEMA_VERSION = 2`.
+- **Patterns.** `Chronicle` is the subject (Observer, `ChronicleListener`); `WitnessPolicy` is a Strategy (the
+  hearing step, D43.7, swaps in distance and volume without touching callers); `ChronicleView` + `ViewConfig`
+  presets decide what each consumer reads; `TurnScheduler` is the one subscriber that makes turns; the display
+  levels are three printers (`StoryPrinter`, `DemoPrinter`, `DebugPrinter`) behind one `printer(level)`.
+- **Ordering.** Every event has a `seq`; a queued turn carries the seq of the event it answers, and
+  `order_queue` sorts by (reason, seq, fixed order). A reply follows the line it answers.
+- **Closure.** The `ending` event closes the chronicle; anything recorded after it is refused and logged
+  (`chronicle_closed`), except last words (`after_ending=True`).
+- **Narrator** (`narrator-9.0`): given the player's beats in order, writes prose around the slots. The check
+  wants each slot once and in order and sends anything else back once (the retry message for plain-text replies
+  now asks for "the corrected text only", not JSON); after that the engine tells the beats itself. Refused deeds
+  reach it marked `refused`. The CLI prints the passage interleaved: prose, line, prose.
+- **Display.** `cli.py --show story|demo|debug` (default demo; `--quiet` = story). Demo is one line per agent
+  call (✓ ok, ↺ sent back once, ✗ default/timeout) plus the interpreter's reading, allowed/refused deeds, rule
+  fires and the ending.
+- **Data.** `silver_test` has a look ("{target} jerks back from the silver as if it burned."), so the flinch is
+  an event in the room, not a hidden fact.
+
+**Choices made while building, with scenarios.**
+
+1. *Turns past the call budget: drop, or carry to the next round?* Dropped (D43.3 said "none carried").
+   - The player shouts to the room; budget 1; the keeper answers, the guard and the wolf don't. Next round the
+     player asks the cook something. Carried: the guard answers a shout from last round, out of place (what the
+     playtest showed). Dropped: the guard says nothing, but the shout is in his `EARLIER TONIGHT` view, so when
+     he next acts he can bring it up. **Dropped wins.**
+2. *The hunter's raised rifle used to give him a carried turn. What replaces it?* A standing aim with a `when`
+   trigger (`status standoff`), in world data, worded as a situation ("You are holding someone at rifle
+   point."), not an instruction. Scenario: the rifle goes up on round 4 while he is not addressed.
+   Round 5: the aim fires and he decides (talk, detain, shoot), with nothing carried. The engine still raises the
+   rifle itself (`standoff_on_hostile`); removing that is D43.4, in the loader-checks step.
+3. *Old saves (format 1)?* Refused by name ("start this session again with --new"). Converting memory strings
+   into events would invent witnesses and order, which is exactly what the chronicle exists to prevent.
+
+**Live check** (`saves/chron1`, 2 rounds): 4 model calls per round (was ~5), about 11 s a round. The hunter
+answers before the woodcutter speaks; the narration runs in order with each line in its place; the chronicle
+shows each event's witnesses (the innkeeper sees the girl talking quietly with the hunter, not the words).
+
+**Evals** (`saves/evals/inn_20261217_0025.md`, then playthroughs again after the fix below): interpreter
+119/120, facts P 0.98 R 1.00, judgment 37/39, reactions 13/18 (all five misses are "leak (hint)": a gesture that
+points at the hidden arm or the coins, the same tell as in play), playthroughs good 3/3 The Hunter's Night,
+careless 3/3 frenzy, chaos no ending in 3. Calls per round 3.0 to 4.9 (was about 5), p95 about 34 s. The leaks
+flagged are someone repeating a claim they just heard (D41).
+
+*A regression found and fixed in the evals.* The first full run gave good 1/2: on round 5 the hunter shot the
+woodcutter before any silver test (Died a Man). Cause: the raised-rifle aim added above read "decide what to do
+about them" and listed `shoot` among its preferred commands, a prompt that steers instead of suggesting. It is
+now only "You are holding someone at rifle point.", with no preferred command; good went to 3/3.
+
+**Seen, left for the next steps.**
+- The woodcutter's line to the girl is heard in full by the hunter, because the girl's conversation with the
+  hunter absorbs whoever speaks to her. Conversations must not merge: the hearing step (D43.7).
+- The woodcutter's gesture says he keeps "his left arm wrapped close": a tell in his own words. Story v4 (his
+  card: hungry, hurt, hiding) and the leak check are where that belongs, not the engine.

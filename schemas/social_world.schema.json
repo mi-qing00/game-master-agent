@@ -884,6 +884,29 @@
           "title": "Id",
           "type": "string"
         },
+        "importance": {
+          "default": "high",
+          "enum": [
+            "low",
+            "normal",
+            "high"
+          ],
+          "title": "Importance",
+          "type": "string"
+        },
+        "look": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the rule's outcome looks to everyone in the room, e.g. \"{target} jerks away from the silver\". Recorded in the chronicle when the rule fires; a rule with no look changes the world unseen.",
+          "title": "Look"
+        },
         "match": {
           "anyOf": [
             {
