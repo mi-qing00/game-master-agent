@@ -156,7 +156,7 @@ CHARACTERS: dict[str, dict] = {
 }
 
 FACTS: dict[str, dict] = {
-    "f_medicine_heals": {"kind": "fact", "text": "The medicine closes wounds."},
+    "f_medicine_heals": {"kind": "fact", "text": "The medicine closes wounds.", "said_with": ["heal", "wound"]},
     "f_bloody_hand": {"kind": "fact", "text": "The wolf's hand was bloody when he came in.",
                       "leak_words": [["hand", "bloody"]]},
     "f_shot_arm": {"kind": "fact", "text": "The guard shot the beast in the arm tonight."},

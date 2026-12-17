@@ -55,7 +55,10 @@ def grounded(rnd: Round, speaker: str, facts: list[SaidFact], words: str) -> lis
     kept, dropped = split_by_quote(facts, words)
     if dropped:
         rnd.log("facts_dropped", speaker=speaker, facts=dropped, reason="quote not in the words")
-    return kept
+    unstated = [f.id for f in facts if f.id in kept and not says_it(rnd.world, f)]
+    if unstated:
+        rnd.log("facts_dropped", speaker=speaker, facts=unstated, reason="quote does not say it")
+    return [f for f in kept if f not in unstated]
 
 
 def split_by_quote(facts: list[SaidFact], words: str) -> tuple[list[str], list[str]]:
@@ -66,6 +69,13 @@ def split_by_quote(facts: list[SaidFact], words: str) -> tuple[list[str], list[s
         quote = " ".join(_tokens(fact.quote))
         (kept if quote and f" {quote} " in text else dropped).append(fact.id)
     return kept, dropped
+
+
+def says_it(world: SocialWorld, fact: SaidFact) -> bool:
+    """The quote holds one of the fact's `said_with` words, if the world gives any (D39)."""
+    needed = world.facts[fact.id].said_with if fact.id in world.facts else []
+    tokens = _tokens(fact.quote)
+    return not needed or any(t.startswith(w.lower()) for w in needed for t in tokens)
 
 
 def _tokens(text: str) -> list[str]:
@@ -109,9 +119,9 @@ def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcom
         manner = line.manner or (Manner.CALM if deed else reading.manner)
         # T4/D32: empty means whoever she walked up to or is talking with; with no one, she speaks to the room.
         to = line.to or default_audience(rnd, player, None, move) or "everyone"
-        outcomes.append(commands.run(rnd, player, speech, {"to": to, "words": line.words},
-                                     facts=grounded(rnd, player, line.facts, line.words), persuade=line.persuade,
-                                     manner=manner))
+        facts = grounded(rnd, player, line.facts, line.words)
+        outcomes.append(commands.run(rnd, player, speech, {"to": to, "words": line.words}, facts=facts,
+                                     persuade=line.persuade, manner=manner))
     if deed and rnd.state.ending is None:
         params = dict(reading.params)
         verdict = commands.check(rnd, player, deed, params)

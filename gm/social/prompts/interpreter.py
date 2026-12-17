@@ -6,7 +6,8 @@ from gm.core.llm import split_quotes
 from gm.models.social import HandleType
 from gm.social.commands import menu
 from gm.social.conversations import EVERYONE, is_shout
-from gm.social.grid import area_of
+from gm.social.engine import says_it
+from gm.social.grid import area_of, people_in
 from gm.social.prompts.views import (
     accusations,
     facts_held,
@@ -17,7 +18,7 @@ from gm.social.prompts.views import (
 )
 from gm.social.round import Round
 
-INTERPRETER_VERSION = "interpreter-8.2"
+INTERPRETER_VERSION = "interpreter-9"
 
 
 
@@ -35,7 +36,8 @@ Reply with one JSON object:
   "move": "<where to walk first, or null>",
   "command": "<one deed from the menu, or null>",
   "params": {{...the deed's parameters...}},
-  "lines": [{{"to": [<character ids>] or "everyone", "words": "<her exact words>",
+  "lines": [{{"to": [<character ids>] or "everyone", "basis": "named" | "answer" | "continues" | "room",
+             "words": "<her exact words>",
              "facts": [{{"id": "<fact id>", "quote": "<the exact words in this line that state it>"}}],
              "persuade": true | false,
              "manner": "calm" | "friendly" | "evasive" | "threatening" | "violent"}}],
@@ -57,9 +59,15 @@ How to read a message:
    when vague ("help me stop him!"). With no deed, command is null.
    If she does something a deed on the menu covers ("tie <person> up", "give <item> to <person>"), command
    is that deed, whether or not she also speaks; her words go in lines beside it, they never replace it.
-3. "to" is who she names, else whom she last spoke to ("you last spoke to", if still in the room: "you"
-   with no name means them), else the person she is talking with. A shout or announcement to the room is
-   "everyone". Do not clarify just because several people can hear her. Never put her own id in "to".
+3. Each line goes to someone for a reason, its "basis":
+   "named": she points to them: their name, what they are, or something only they have or do;
+   "answer": it responds to what they just said to her (RECENT ROUNDS, "heard"; "spoke to you last");
+   "continues": she goes on talking with whom she last spoke to ("you last spoke to", if still here);
+   "room": she speaks up to everyone in the room ("to": "everyone").
+   A reply to a request or a question is usually an answer to whoever made it. When the words name no
+   one and could as well go to different people (one just asked her something, she was talking with
+   another), the player has not said: kind "clarify", question "To whom: <the names>?". Never put her own
+   id in "to".
 4. facts, per line: each fact from FACTS YOU HOLD or ACCUSATIONS that the line states, with "quote": the
    exact words of that line that state it. Paraphrase, vague wording and reported speech count when they
    carry the fact ("somebody came in hurt, I heard" carries a fact about someone arriving hurt). A
@@ -92,6 +100,7 @@ def interpreter_user(rnd: Round, player_input: str) -> str:
         "you hold": held(rnd, player),
         "talking with": [c for c in conversation if c != player],
         "you last spoke to": next((m["spoke_to"] for m in reversed(state.recent) if m.get("spoke_to")), []),
+        "spoke to you last": spoke_to_her(rnd),
     }
     parts = [f"TURN {rnd.number}", f"PLAYER: {player_input}"]
     if spoken:
@@ -99,8 +108,48 @@ def interpreter_user(rnd: Round, player_input: str) -> str:
     parts += ["STATE: " + json.dumps(view), "FACTS YOU HOLD: " + json.dumps(facts_held(rnd, player)),
               "ACCUSATIONS (always shareable): " + json.dumps(accusations(world)),
               "HANDLES: " + json.dumps(handles(rnd)),
-              "RECENT MESSAGES: " + json.dumps(state.recent[-3:])]
+              "RECENT ROUNDS (her messages, and what she heard and saw): " + json.dumps(state.recent[-3:])]
     return "\n".join(parts)
+
+
+def last_heard(rnd: Round) -> list[dict]:
+    """The lines she heard in the last round in which time passed (loop.recap)."""
+    return next((m.get("heard", []) for m in reversed(rnd.state.recent) if m.get("time_passed")), [])
+
+
+def spoke_to_her(rnd: Round) -> list[str]:
+    """Who said something to her, or to the room she was in, in the last round: whom she may be answering."""
+    here = set(people_here(rnd))
+    found = [h["from"] for h in last_heard(rnd) if h["to"] == "everyone" or "you" in h["to"]]
+    return [p for p in dict.fromkeys(found) if p in here]
+
+
+def people_here(rnd: Round) -> list[str]:
+    world, state = rnd.world, rnd.state
+    return people_in(world, state, area_of(world, state, world.player_id), exclude=world.player_id)
+
+
+def basis_problem(rnd: Round, line) -> str | None:
+    """Does the line's audience fit the reason given for it (D39)? None when it does or no reason is given."""
+    state = rnd.state
+    names = [n for n in (line.to if isinstance(line.to, list) else [line.to]) if n]
+    if line.basis is None:
+        return None
+    if line.basis == "room":
+        return None if is_shout(line.to) else 'basis "room" goes with "to": "everyone"'
+    if is_shout(line.to):
+        return f'"to": "everyone" is a shout to the room: its basis is "room", not "{line.basis}"'
+    if line.basis == "named":
+        return None  # a name, a title or "the one at the counter": no word match can check a reference
+    if line.basis == "answer":
+        others = [n for n in names if n not in spoke_to_her(rnd)]
+        return (f"basis answer, but {others} said nothing to her last round (spoke to you last: "
+                f"{spoke_to_her(rnd)})") if others else None
+    last = next((m["spoke_to"] for m in reversed(state.recent) if m.get("spoke_to")), [])
+    talking = next((c.participants for c in state.conversations if rnd.world.player_id in c.participants), [])
+    others = [n for n in names if n not in last and n not in talking]
+    return (f"basis continues, but she was not talking with {others} (you last spoke to: {last})"
+            if others else None)
 
 
 def check_interpreter(rnd: Round):
@@ -126,6 +175,14 @@ def check_interpreter(rnd: Round):
         unknown = [f for f in listed if f not in held]
         if unknown:
             return f"facts {unknown} are not in FACTS YOU HOLD or ACCUSATIONS"
+        for line in reply.lines:
+            unsaid = [f.id for f in line.facts if not says_it(world, f)]
+            if unsaid:
+                return (f"line {line.words!r}: the quote for {unsaid} does not say what that fact says; list a "
+                        "fact only when the line states it")
+            problem = basis_problem(rnd, line)
+            if problem:
+                return f"line {line.words!r}: {problem}"
         if reply.move and world.handle_type(reply.move) is None and reply.move != "home":
             return f"move target {reply.move!r} is not in HANDLES"
         if reply.command == world.rules.speech_command and not reply.lines and not reply.params.get("words"):

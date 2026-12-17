@@ -108,6 +108,10 @@ class FactDef(StrictModel):
     leak_words: list[list[str]] = Field(
         default_factory=list,
         description="For the leak check: a sentence holding every word of one group states this fact.")
+    said_with: list[str] = Field(
+        default_factory=list,
+        description="Optional (D39): a quote claiming this fact must hold one of these words (word starts: "
+        "'heal' matches 'heals'). Never shown to a model. Set it only where no paraphrase can do without.")
 
 
 class CommandDef(StrictModel):

@@ -629,3 +629,34 @@ his walk home went nowhere. The stairs window is gone with the story rewrite.
   him as the one who serves food.
 - Where a character should tend to do something (keep the fire fed, check on the stores), it goes on the card
   as a trait for the model to act on when it fits (step 4), not as a round number.
+
+## D39. The interpreter knows what she just heard, and says why each line goes where it goes (2026-12-16)
+
+Scenario 3, rounds 2 and 4: "no sorry sir. it's for my grandma." answered the woodcutter's request for the wine
+but went to the innkeeper; a later unnamed line went to everyone. The root: the interpreter saw her own last
+messages but not what was said to her, and "to" was its free guess with nothing to check it against.
+- **A recap, built by the engine, not a model.** Each round's entry in `state.recent` now carries what the
+  player perceived: the lines she heard (who, to whom, the words) and what she saw or heard from afar
+  (`loop.recap`). It comes from the round's own log, so it costs no call, adds no latency, and cannot hold
+  anything she did not witness. The interpreter sees the last three rounds and "spoke to you last".
+  A model-written summary, in the background or as notes (the user's suggestion), was weighed: it would add
+  a call per round and a place for knowledge to leak; the deterministic recap gives the same context. If a
+  longer memory is needed later, a summary can be built from these same entries.
+- **Each line says why it goes to its audience** (`basis`): `named` (she points to them), `answer` (they just
+  spoke to her), `continues` (she was talking with them) or `room` (everyone). The check sends a line back
+  when the reason does not fit the state: an answer to someone who said nothing to her, a conversation she
+  was not in, a shout without "room". `named` is not checked: "you at the counter" names the innkeeper, and a
+  word match cannot verify a reference (tried first; it sent a fair reading back, and the retry shouted).
+- **"To whom?"** When the words name no one and could as well go to different people, the interpreter asks.
+  Two people asking her something and a bare "No." may also go to both; only "everyone" is wrong there.
+- **`said_with`, an opt-in word list per fact.** With the woodcutter's request in view, "It's for my grandma"
+  was still read as saying the wine heals (2 of 3 runs), which would hand the wolf a reason to want it. A
+  fact may now list words a quote must hold one of (`f_wine_heals`: heal, cure, mend, wound...), checked in
+  the interpreter's reply check and again by the engine; never shown to a model. Reusing `leak_words` for
+  this was tried first and dropped: those lists are written to catch NPC leaks and are too narrow to define
+  stating ("the kitchen has been silent all night" failed `quiet all night`); facts recall fell to 0.79.
+  Facts without `said_with` keep accepting any paraphrase that is in the words (D23).
+
+Evals (`--only interpreter facts --runs 3`): `interpreter 114/114, facts P 0.93 R 1.00`, with three new
+moments from scenario 3. The sample replay is 4/6 as after D37/D38 (round 5 now also differs because the
+innkeeper no longer walks to the stove).

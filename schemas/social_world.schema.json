@@ -624,6 +624,14 @@
           "title": "Leak Words",
           "type": "array"
         },
+        "said_with": {
+          "description": "Optional (D39): a quote claiming this fact must hold one of these words (word starts: 'heal' matches 'heals'). Never shown to a model. Set it only where no paraphrase can do without.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Said With",
+          "type": "array"
+        },
         "supported_by": {
           "description": "Accusations: facts that back them.",
           "items": {

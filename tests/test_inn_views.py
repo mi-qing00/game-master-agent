@@ -208,3 +208,47 @@ def test_a_deed_is_checked_from_where_the_walk_ends():
     assert "cannot give" in check(NpcReply(command="give", params=give))  # not next to him
     assert check(NpcReply(move="wolf", command="give", params=give)) is None  # next to him after the walk
     assert state.characters["guard"].pos == (9, 1)  # the dry run walked a copy
+
+
+# ====================================================================== whom a line goes to, and why (D39)
+
+
+def _line(to, basis, words="Not now.", facts=()):
+    return InterpreterReply(kind="act", lines=[{"to": to, "basis": basis, "words": words, "facts": list(facts)}])
+
+
+def test_named_is_the_models_call_a_reference_cannot_be_word_matched():
+    _, _, rnd = rules_round()
+    assert check_interpreter(rnd)(_line(["keeper"], "named", "You at the counter, give me the key!")) is None
+
+
+def test_an_answer_goes_to_whoever_just_spoke_to_her():
+    _, state, rnd = rules_round()
+    state.recent.append({"turn": 0, "said": "hi", "time_passed": True,
+                         "heard": [{"from": "keeper", "to": ["you"], "words": "Buy a room?"}]})
+    check = check_interpreter(rnd)
+    assert check(_line(["keeper"], "answer")) is None
+    assert "said nothing to her" in check(_line(["guard"], "answer"))
+
+
+def test_a_line_continues_only_with_whom_she_was_talking():
+    _, state, rnd = rules_round()
+    state.recent.append({"turn": 0, "said": "hi", "time_passed": True, "spoke_to": ["guard"]})
+    check = check_interpreter(rnd)
+    assert check(_line(["guard"], "continues")) is None
+    assert "not talking with ['wolf']" in check(_line(["wolf"], "continues"))
+
+
+def test_speaking_up_to_the_room_and_a_shout_go_together():
+    _, _, rnd = rules_round()
+    check = check_interpreter(rnd)
+    assert check(_line("everyone", "room")) is None
+    assert 'goes with "to": "everyone"' in check(_line(["guard"], "room"))
+    assert 'its basis is "room"' in check(_line("everyone", "answer"))
+
+
+def test_a_line_listing_a_fact_its_quote_does_not_say_is_sent_back():
+    _, _, rnd = rules_round()
+    named = {"id": "f_medicine_heals", "quote": "for my grandma"}
+    problem = check_interpreter(rnd)(_line(["keeper"], "named", "It's for my grandma.", [named]))
+    assert "does not say what that fact says" in problem

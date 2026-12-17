@@ -12,7 +12,7 @@ from gm.core.harness import call_model
 from gm.core.llm import ModelReply
 from gm.core.storage import SessionFiles
 from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social.loop import CLARIFY_DEFAULT, SocialLoop, replay_round
+from gm.social.loop import CLARIFY_DEFAULT, SocialLoop, recap, replay_round
 from gm.social.round import believes, label
 from gm.social.storage import read_social_events
 from tests.rules_world import fresh_rules, rules_world
@@ -348,3 +348,30 @@ def test_replay_detects_a_tampered_log(tmp_path):
     event = read_social_events(files.events_path)[0]
     event.state_after.holders["gift"] = "guard"
     assert "state_after differs" in replay_round(world, event)
+
+
+# ====================================================================== what she heard last round (D39)
+
+
+def test_the_interpreter_is_told_what_she_heard_last_round():
+    seen = {}
+
+    def second(messages):
+        seen["prompt"] = messages[-1]["content"]
+        return NOTHING
+
+    script = Script([act("talk", params={"to": ["keeper"], "words": "Evening."}), second],
+                    npcs={(1, "keeper"): {"words": "Rooms cost coin."}})
+    loop = _play(script)
+    heard = loop.state.recent[0]["heard"]
+    assert heard == [{"from": "keeper", "to": ["you"], "words": "Rooms cost coin."}]
+    assert "Rooms cost coin." in seen["prompt"] and '"spoke to you last": ["keeper"]' in seen["prompt"]
+
+
+def test_the_recap_leaves_out_lines_she_did_not_hear():
+    world, state = fresh_rules()
+    place(state, "player", (2, 4))  # the back room
+    rnd = make_round(world, state, number=1)
+    rnd.lines += [{"speaker": "wolf", "to": ["guard"], "listeners": ["guard"], "shout": False, "words": "Cold."},
+                  {"speaker": "cook", "to": [], "listeners": ["player"], "shout": True, "words": "Soup!"}]
+    assert recap(rnd)["heard"] == [{"from": "cook", "to": "everyone", "words": "Soup!"}]

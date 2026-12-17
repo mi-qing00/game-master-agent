@@ -58,6 +58,10 @@ class SpokenLine(ReplyModel):
     facts: list[SaidFact] = Field(default_factory=list)
     persuade: bool = False
     manner: Manner | None = Field(default=None, description="The tone of this line; null: the message's manner.")
+    basis: Literal["named", "answer", "continues", "room"] | None = Field(default=None, description=(
+        "Why the line goes to `to` (D39): she names them; it answers what they just said to her; she goes on "
+        "talking with whom she last spoke to; or she speaks up to the whole room. Checked against what she "
+        "heard and said; null: not checked."))
 
 
 class InterpreterReply(ReplyModel):

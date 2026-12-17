@@ -177,11 +177,12 @@ knowledge it does not have, and did it move the story or add suspense. It writes
 player message
    │
    ▼
-interpreter (1 call) ── act / question / clarify / decline: one move, spoken lines (to, words, quoted
-   │                      facts, persuade), at most one deed, manner
+interpreter (1 call) ── act / question / clarify / decline: one move, spoken lines (to, why: named /
+   │                      answer / continues / room, words, quoted facts, persuade), at most one deed, manner;
+   │                      sees a recap of what she heard and saw last round
    ▼
 engine: move, lines, then the deed ── requirements checked, effects applied, verdict logged
-   │   a fact is kept only if its quote is in the words it came with
+   │   a fact is kept only if its quote is in the words it came with (and holds a `said_with` word, if set)
    │   perception: who saw it ── appraisals (event, manner) move suspicion scores ── labels
    │   speech: everyone in the conversation hears it and gets its claims; only those addressed get a
    │   persuasion roll and a turn
@@ -246,6 +247,11 @@ below.
 doesn't it?" was not read as stating the silver fact. In the earlier run of this pass, the interpreter twice
 listed a fact for a sentence that only named its subject ("it's for my grandma" as the healing wine); rule 4
 now says naming the subject does not state the fact.
+
+`--only interpreter facts --runs 3` (interpreter-9, D39: recap, why each line goes where it goes, `said_with`;
+38 moments with `refuse_woodcutter`, `keep_talking` and `two_asked` from scenario 3): `interpreter 114/114,
+facts P 0.93 R 1.00`. The facts misses are false positives: "Please let me see my grandmother upstairs" read
+as the room fact (that fact goes with the story rewrite), and "Think!" after two clues read as an accusation.
 
 - Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
   to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
@@ -356,7 +362,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `490 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `498 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |

@@ -110,11 +110,12 @@ class SocialLoop:
         reading, record = call_model(
             self.llm, key=f"r{rnd.number}:interpreter:player", role="planner", actor="player", why="read message",
             version=INTERPRETER_VERSION, system=interpreter_system(rnd), user=interpreter_user(rnd, player_input),
-            schema=InterpreterReply, default=CLARIFY_DEFAULT, check=check_interpreter(rnd), timeout_s=self.timeout_s)
+            schema=InterpreterReply, default=CLARIFY_DEFAULT, check=check_interpreter(rnd),
+            timeout_s=self.timeout_s)
         self._call(calls, record)
         rnd.log("interpreter", reading=reading.kind, move=reading.move, command=reading.command, params=reading.params,
                 facts=[f.model_dump() for f in reading.facts], persuade=reading.persuade, manner=str(reading.manner),
-                **({"lines": [line.model_dump() for line in reading.lines]} if reading.lines else {}))
+                **({"lines": [_logged(line) for line in reading.lines]} if reading.lines else {}))
 
         queue_info: dict[str, Any] = {}
         time_passed = self._passes_time(reading)
@@ -319,8 +320,11 @@ class SocialLoop:
         outcome = "; ".join(("done: " if r["ok"] else "refused: ") + r["message"] for r in ok) or reading.kind
         spoke_to = [t for line in rnd.lines if line["speaker"] == self.world.player_id
                     for t in (["everyone"] if line["shout"] else line["to"])]
-        rnd.state.recent.append({"turn": rnd.number, "said": said, "intent": reading.intent, "outcome": outcome,
-                                 "time_passed": time_passed, **({"spoke_to": spoke_to} if spoke_to else {})})
+        entry = {"turn": rnd.number, "said": said, "intent": reading.intent, "outcome": outcome,
+                 "time_passed": time_passed, **({"spoke_to": spoke_to} if spoke_to else {})}
+        if time_passed:
+            entry.update(recap(rnd))
+        rnd.state.recent.append(entry)
         del rnd.state.recent[:-RECENT_KEEP]
 
     def _header(self, rnd: Round) -> str:
@@ -347,6 +351,27 @@ class SocialLoop:
             f.write(event.model_dump_json() + "\n")
         append_social_transcript(self.files, self.world, event)
         self.live.emit("save", f"saved state and event {event.index}")
+
+
+def _logged(line: Any) -> dict[str, Any]:
+    """A spoken line as logged; a line with no basis logs as before D39, so older sessions still replay."""
+    return line.model_dump(exclude={"basis"} if line.basis is None else set())
+
+
+def recap(rnd: Round) -> dict[str, Any]:
+    """What the player perceived this round, from the round's own log: the lines she heard (to whom) and what
+    she saw. Only her perception, so nothing she did not witness reaches the interpreter (D39)."""
+    player = rnd.world.player_id
+    heard = []
+    for line in rnd.lines:
+        if line["speaker"] == player or player not in line["listeners"] or not line["words"]:
+            continue
+        to = "everyone" if line["shout"] else ["you" if t == player else t for t in line["to"]] or "nobody"
+        heard.append({"from": line["speaker"], "to": to, "words": line["words"]})
+    memory = rnd.state.characters[player].memory
+    saw = [m.text for m in memory if m.round == rnd.number and m.kind == "saw"]
+    saw += [n["text"] for n in rnd.notices if n["kind"] == "world" and n["text"] not in saw]
+    return {**({"heard": heard} if heard else {}), **({"saw": saw} if saw else {})}
 
 
 def recorded_replies(event: SocialEvent) -> dict[str, str]:

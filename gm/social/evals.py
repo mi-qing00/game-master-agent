@@ -46,6 +46,7 @@ def _setup(world: SocialWorld, setup: dict[str, Any]) -> tuple[SocialState, Roun
     for fact, source in setup.get("knows", {}).items():
         strong = source in ("self", "seen", "inspect")
         state.characters["player"].beliefs[fact] = Belief(stance="believed", source=source, strong=strong)
+    state.recent = [dict(entry) for entry in setup.get("recent", [])]
     state.round = setup.get("round", 1) - 1
     return state, Round(world=world, state=state, dice=Dice(scripted=[]), number=state.round + 1)
 
@@ -130,6 +131,22 @@ MOMENTS = [
            {"pos": {"player": [10, 2], "hunter": [11, 2]}, "holders": {"rope": "player"}}),
     Moment("wreck_claim", '"Innkeeper, that hunter will wreck your inn with his rifle," I murmur.',
            {"command": "talk", "to": ["innkeeper"], "facts": []}, NEAR_INN),
+    # From play (scenario 3, D39): whom an unnamed line goes to comes from what she just heard and said.
+    Moment("refuse_woodcutter", "no sorry sir. it's for my grandma.",
+           {"command": "talk", "to": ["woodcutter"], "facts": []},
+           {**NEAR_WOOD, "recent": [{"turn": 1, "said": "I sit by the fire.", "time_passed": True,
+                                     "spoke_to": ["innkeeper"],
+                                     "heard": [{"from": "woodcutter", "to": ["you"],
+                                                "words": "Spare a sip of that wine for a cold old man, miss?"}]}]}),
+    Moment("keep_talking", '"And how much for a bowl of stew?"',
+           {"command": "talk", "to": ["innkeeper"]},
+           {**NEAR_INN, "recent": [{"turn": 1, "said": '"How much for a room?" I ask the innkeeper.',
+                                    "time_passed": True, "spoke_to": ["innkeeper"]}]}),
+    Moment("two_asked", '"No."', {"kind": ["clarify", "act"], "to_any": ["innkeeper", "hunter"]},
+           {**NEAR_INN, "pos": {"player": [11, 5], "hunter": [11, 4]},
+            "recent": [{"turn": 1, "said": "I look around.", "time_passed": True,
+                        "heard": [{"from": "innkeeper", "to": ["you"], "words": "Will you be wanting a room?"},
+                                  {"from": "hunter", "to": ["you"], "words": "Seen anything odd tonight, girl?"}]}]}),
 ]
 
 FACT_SENTENCES = [
@@ -213,6 +230,9 @@ def score_reading(reply: InterpreterReply, expect: dict[str, Any], speech: str =
         else:
             got = [got] if isinstance(got, str) else got
             fields["to"] = isinstance(got, list) and set(wanted) <= set(got)
+    if "to_any" in expect:  # each person spoken to is one of these, never the whole room (D39)
+        got = [spoken_to] if isinstance(spoken_to, str) else (spoken_to or [])
+        fields["to_any"] = "everyone" not in got and set(got) <= set(expect["to_any"])
     if "facts" in expect:
         fields["facts"] = set(facts) == set(expect["facts"])
     if "persuade" in expect:

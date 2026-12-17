@@ -12,7 +12,15 @@ from gm.models.social import Belief, Manner, SocialWorld, Status
 from gm.models.social_protocol import InterpreterReply, NpcReply, SaidFact
 from gm.social import commands
 from gm.social.conversations import WITHHELD, guarded, speak
-from gm.social.engine import apply_npc_turn, end_round, invariants, new_social_state, player_action, split_by_quote
+from gm.social.engine import (
+    apply_npc_turn,
+    end_round,
+    grounded,
+    invariants,
+    new_social_state,
+    player_action,
+    split_by_quote,
+)
 from gm.social.grid import area_of, people_in
 from gm.social.leaks import check_round, mentions
 from gm.social.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
@@ -920,3 +928,14 @@ def test_a_gunshot_is_heard_in_the_other_room():
     assert any(n["text"] == "A gunshot cracks from the front." for n in rnd.notices)
     assert any("gunshot" in m.text for m in state.characters["cook"].memory)
     assert not any("gunshot" in t for t in rnd.perceived.get("wolf", []))  # in the room: sees it, no echo
+
+
+def test_a_fact_with_said_with_words_is_kept_only_when_its_quote_holds_one():
+    _, _, rnd = rules_round()
+    named = [SaidFact(id="f_medicine_heals", quote="for my grandma")]
+    assert grounded(rnd, "player", named, "It's for my grandma.") == []
+    assert rnd.records[-1]["reason"] == "quote does not say it"
+    said = [SaidFact(id="f_medicine_heals", quote="it heals cuts")]
+    assert grounded(rnd, "player", said, "It heals cuts.") == ["f_medicine_heals"]
+    other = [SaidFact(id="f_quiet", quote="all quiet")]  # no said_with: any paraphrase that is in the words
+    assert grounded(rnd, "player", other, "All quiet back there.") == ["f_quiet"]
