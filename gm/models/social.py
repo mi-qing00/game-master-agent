@@ -16,7 +16,6 @@ from gm.models.enums import Terrain
 
 SOCIAL_FORMAT = "social"
 SOCIAL_SCHEMA_VERSION = 1
-HOME = "home"
 """A place every character can walk to: its own starting tile."""
 
 
@@ -83,19 +82,24 @@ class ItemDef(StrictModel):
     inspect: str = ""
     use_hint: str = ""
     tags: list[str] = Field(default_factory=list)
-    holder: str = Field(description="The character holding it at the start (items are always held).")
+    holder: str = Field(description="Who holds it at the start: a character, or a fixture it lies at (D40). "
+                        "Items are always held by someone or something.")
     visible: bool = Field(default=True, description="Others in the room can see the holder has it.")
     seen_as: str = Field(default="", description="How it looks to others when visible, e.g. \"a bottle in her "
                                                  "basket\". Says nothing of what it does.")
 
 
 class FixtureDef(StrictModel):
-    pos: Pos
+    pos: Pos = Field(description="A floor tile, or a wall tile beside the floor for something set into a wall "
+                                 "(a door, a window). Either way it belongs to the room it opens onto.")
     description: str
     name: str = Field(default="", description="Short name for where people are, e.g. \"the fireplace\".")
     inspect: str = ""
     state: str | None = None
     reveals: list[str] = Field(default_factory=list, description="Facts revealed to whoever inspects it.")
+    on_arrive: list[Node] = Field(default_factory=list, description=(
+        "Effects run for whoever walks to this fixture (D40); guard them with `cases`. The stairs give a paying "
+        "guest what lies in her room, with no room on the map."))
 
 
 class FactDef(StrictModel):
@@ -225,6 +229,15 @@ class EndingDef(StrictModel):
     epilogue: str
 
 
+class Mood(StrictModel):
+    """A passing state of mind the engine starts and ends; the NPC decides what to do with it (D40)."""
+
+    feeling: str = Field(description="How it feels, shown to the NPC in the mood: a feeling, never an order.")
+    keeps_guarded: bool = Field(default=True, description="Guarded facts stay unsaid while it lasts.")
+    calmed_by: list[str] = Field(default_factory=list, description=(
+        "Attitudes toward a speaker whose persuasion, said calmly or kindly, ends the mood early."))
+
+
 class SocialRules(StrictModel):
     """Every number of the social layer, so no number lives in code (principle 2)."""
 
@@ -238,6 +251,9 @@ class SocialRules(StrictModel):
     npc_calls_per_round: int = 4
     npc_order: list[str] = Field(default_factory=list, description="Tie order for NPC turns.")
     conversation_idle_rounds: int = 1
+    facing: Literal["north", "east", "south", "west"] = Field(default="north", description=(
+        "Which way the player is taken to face when the layout is told in left/right words (D40)."))
+    moods: dict[str, Mood] = Field(default_factory=dict, description="Status name -> mood (D40).")
     near_tiles: int = Field(default=2, description=(
         "For describing where people are: within this many tiles of a fixture is \"by\" it (scene, /look)."))
     speech_command: str = Field(default="talk", description=(
@@ -294,7 +310,10 @@ class SocialWorld(StrictModel):
         taken: dict[Pos, str] = {}
         for kind, table in (("characters", self.characters), ("fixtures", self.fixtures)):
             for name, d in table.items():
-                if not self.is_floor(d.pos):
+                if kind == "fixtures" and not self.is_floor(d.pos):
+                    if self.room_of_fixture(name) is None:
+                        problems.append(f"fixtures.{name}.pos {d.pos} is neither floor nor a wall beside a room")
+                elif not self.is_floor(d.pos):
                     problems.append(f"{kind}.{name}.pos {d.pos} is not floor")
                 if d.pos in taken:
                     problems.append(f"{kind}.{name}.pos overlaps {taken[d.pos]}")
@@ -304,8 +323,8 @@ class SocialWorld(StrictModel):
                 self.areas):
             problems.append("handle ids must be unique across characters, items, fixtures, facts and areas")
         for name, item in self.items.items():
-            if item.holder not in self.characters:
-                problems.append(f"items.{name}.holder {item.holder!r} is not a character")
+            if item.holder not in self.characters and item.holder not in self.fixtures:
+                problems.append(f"items.{name}.holder {item.holder!r} is not a character or fixture")
         for name, fact in self.facts.items():
             for ref in [*fact.exposed_by, *fact.supported_by]:
                 if ref not in self.facts:
@@ -329,6 +348,8 @@ class SocialWorld(StrictModel):
                 problems.append(f"characters.{name} needs a card")
         for name, f in self.fixtures.items():
             problems += [f"fixtures.{name} reveals unknown fact {r!r}" for r in f.reveals if r not in self.facts]
+            for node in f.on_arrive:
+                problems += [f"fixtures.{name}.on_arrive: {p}" for p in check_node(node)]
         for cid, command in self.commands.items():
             for node in [*command.requires, *command.effects]:
                 problems += [f"commands.{cid}: {p}" for p in check_node(node)]
@@ -355,6 +376,14 @@ class SocialWorld(StrictModel):
                 return name
         return None
 
+    def room_of_fixture(self, name: str) -> str | None:
+        """The room a fixture belongs to. One set into a wall (D41) belongs to the room on its floor side."""
+        x, y = self.fixtures[name].pos
+        if self.is_floor((x, y)):
+            return self.area_of((x, y))
+        sides = [(x, y - 1), (x, y + 1), (x + 1, y), (x - 1, y)]
+        return next((self.area_of(p) for p in sides if self.is_floor(p) and self.area_of(p)), None)
+
     @property
     def player_id(self) -> str:
         return next(c for c, d in self.characters.items() if d.player)
@@ -369,8 +398,6 @@ class SocialWorld(StrictModel):
         if name in self.facts:
             return HandleType.FACT
         if name in self.areas:
-            return HandleType.AREA
-        if name == HOME:
             return HandleType.AREA
         if name in ("north", "south", "east", "west"):
             return HandleType.DIRECTION
@@ -473,7 +500,7 @@ class SocialState(StrictModel):
     session_id: str
     round: int = Field(default=0, ge=0, description="Player messages so far (one message = one round).")
     characters: dict[str, CharacterState]
-    holders: dict[str, str] = Field(description="Item -> character holding it.")
+    holders: dict[str, str] = Field(description="Item -> character (or fixture) holding it.")
     fixtures: dict[str, str | None] = Field(default_factory=dict, description="Fixture -> its state.")
     conversations: list[Conversation] = Field(default_factory=list)
     carried: list[QueuedTurn] = Field(default_factory=list, description="NPC turns deferred to the next round.")

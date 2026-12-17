@@ -660,3 +660,66 @@ messages but not what was said to her, and "to" was its free guess with nothing 
 Evals (`--only interpreter facts --runs 3`): `interpreter 114/114, facts P 0.93 R 1.00`, with three new
 moments from scenario 3. The sample replay is 4/6 as after D37/D38 (round 5 now also differs because the
 innkeeper no longer walks to the stove).
+
+## D40. Story v3: no Grandmother upstairs, the hunter's warning, money and nerves (2026-12-16)
+
+Scenario 3 (the user's playtest) asked for a different story: Grandmother is not at the inn and there is no
+second floor; Red is caught by the storm on her way to Grandmother's; the hunter warns her at the door about
+the beast he tracked here and asks her help to find whom it wears; it frenzies when the blood moon peaks. The
+world file is now `world_version` 3, so saves from v2 are refused rather than half-loaded.
+- **The premise.** The key, the locked stair door, climbing, the room fact and the Grandmother ending are
+  gone. She starts knowing three things from the hunter's warning: the beast is among the guests, it
+  frenzies at the peak, and her wine heals (her own). The peak ends the night as The Blood Moon Peaks.
+- **The layout is told, not guessed.** The intro, `/look`, the interpreter and the narrator get a paragraph
+  built from the map: what is ahead, behind, left and right of her, how far, and the doorways to other
+  rooms (`layout_text`; the world sets which way she faces). No model writes it, so it is always true.
+- **Paying the innkeeper is a deed.** `rent_room` and `buy_supper` take her purse; either makes him
+  cooperative (an event appraisal, -40). Supper brings the chef's stew if the chef still has it, else bread
+  and cheese. There is no room on the map: renting one marks her (`room_upstairs`), and walking to the stairs
+  as a guest finds the rope there. That needed two engine pieces, each data-driven: an item may lie at a
+  fixture (`holder` may be a fixture), and a fixture may run effects on whoever walks up to it (`on_arrive`).
+- **Cards are traits and drives, never if-then.** The innkeeper: money talks, monster talk frightens him,
+  free food offends him (judgments `spreads_panic`, `gives_away_stock`). The hunter needs a helper, will not
+  shoot a man on a hunch, and trusts silver. The woodcutter's round-by-round aims became drives: play the
+  frozen traveller, then keep suspicion off himself. A lint test fails any card line written as a condition.
+- **Panic is a mood, set by a world rule.** When someone tagged `fearful` comes to believe the beast is
+  among them, they are `panicked` for 2 rounds: guarded facts stay shut whatever the persuasion, and the
+  NPC prompt shows a feeling ("YOU FEEL: ..."), not a rule. It ends early when someone the NPC trusts or
+  works with persuades them calmly (`Mood.calmed_by`).
+  Simulated: (1) she shouts "werewolf!" in the hall: the innkeeper panics and keeps what he saw. She pays
+  for a room, which makes him cooperative but does not by itself calm him; her next calm, landed request
+  does, and he whispers about the bleeding hand. (2) The hunter tells him bluntly: the innkeeper is
+  suspicious of the hunter, so nothing the hunter says calms him; the mood wears off after two rounds.
+  (3) She never mentions the beast and pays first: he never panics and shares the clue in round 2. All
+  three play as intended, so panic slows the clue rather than locking it away.
+- **The chef's kindness has a cost.** The stew is a real item. When the chef hands it out unpaid within the
+  innkeeper's sight, the innkeeper judges `gives_away_stock` and cools toward him.
+- **Evals follow the story.** The grandmother moments and sentences went; new ones cover paying for the room
+  and supper, going up to her room, the innkeeper's panic and the free stew. `room_upstairs` replaced the
+  first name `lodger`, which the interpreter did not connect to "my room".
+
+## D41. A place is on the map; next to counts diagonals; a reading must not contradict itself (2026-12-16)
+
+The good route kept failing after D40 for three reasons, each a rule rather than a model slip.
+- **No "home".** "home" was a walk target for the routines removed in D38, and stayed listed among the
+  rooms. "I go up to my room" was read as walking home, back to where she stood at the start. It is gone
+  from the engine, the prompts and the checks; the chef's one routine walks to the stove. A walk target is
+  now always a person, a fixture or a room.
+- **People can be walked past, and next to includes diagonals.** In a small hall, two people beside someone
+  at the wall left no tile from which to hand him something or tie him: four sides, minus a wall and a
+  counter, minus two people. Walls and furniture still block a path; people are squeezed past but never
+  stood on. Next to now means the eight tiles around, except round a wall corner where both tiles between
+  are wall. It is the social engine's own rule (`gm/social/grid.next_to`); the goblin engine keeps its own.
+- **A fixture may be set into a wall.** The front door stood in the middle of the floor. A fixture may now
+  sit on a wall tile that touches a room, and belongs to that room (`room_of_fixture`); one touching no room
+  is refused when the world loads.
+- **The player's reading is dry-run like an NPC's plan (D37).** "I walk to the innkeeper and pay him" was
+  once read as a walk to the counter beside her, and the payment was refused: he was two tiles away. A
+  reading whose walk leaves its deed's target out of reach is now sent back once. Only that: a refusal that
+  is true of the world (no rope, people in the way) still goes through, because she should hear it.
+
+Evals (`--only interpreter playthroughs --runs 2 --route-runs 3`, interpreter-12): `interpreter 80/80,
+playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, wasted_bullet]`, invariants 0,
+p95 40.7 s. Earlier the same day, `facts P 1.00 R 1.00, judgment 26/26, reactions 11/12`. The 3 leaks flagged
+are someone repeating a claim they just heard; the checker counts facts held, not facts heard, and needs to
+learn the difference.

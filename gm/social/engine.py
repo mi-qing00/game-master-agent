@@ -228,15 +228,16 @@ def last_words(rnd: Round, speaker: str, audience: list[str], words: str, manner
     speak(Ctx(rnd=rnd, actor=speaker, params={"to": audience, "words": words}, out={"manner": manner}))
 
 
-def dry_run(rnd: Round, npc: str, reply: NpcReply) -> commands.Outcome | None:
+def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply) -> commands.Outcome | None:
     """The first refusal the engine would give this reply, found on a scratch copy of the state: the walk
     first, then the deed checked from where the walk ends. None when both would happen. Model proposes,
-    engine decides; this lets the reply check send a refused plan back instead of losing the turn."""
+    engine decides; this lets a reply check send a refused plan back instead of losing the turn. Used for
+    NPC replies and the player's reading alike (D37, D41)."""
     scratch = Round(world=rnd.world, state=rnd.state.model_copy(deep=True), dice=Dice(scripted=[]),
                     number=rnd.number)
     move = walk_target(reply)
     if move:
-        walked = commands.run(scratch, npc, "move", {"to": move})
+        walked = commands.run(scratch, actor, "move", {"to": move})
         if not walked.ok:
             return walked
     command = None if reply.command == "move" else reply.command
@@ -245,8 +246,8 @@ def dry_run(rnd: Round, npc: str, reply: NpcReply) -> commands.Outcome | None:
     if command is None or (command == speech and not params.get("to")):
         return None  # words with no named audience: the audience check decides
     if command == speech:
-        params["words"] = reply.words or ""
-    verdict = commands.check(scratch, npc, command, params)
+        params["words"] = getattr(reply, "words", None) or params.get("words") or ""
+    verdict = commands.check(scratch, actor, command, params)
     return None if verdict.ok else verdict
 
 

@@ -6,7 +6,7 @@ from gm.core.llm import split_quotes
 from gm.models.social import HandleType
 from gm.social.commands import menu
 from gm.social.conversations import EVERYONE, is_shout
-from gm.social.engine import says_it
+from gm.social.engine import dry_run, says_it, walk_target
 from gm.social.grid import area_of, people_in
 from gm.social.prompts.views import (
     accusations,
@@ -17,8 +17,9 @@ from gm.social.prompts.views import (
     people,
 )
 from gm.social.round import Round
+from gm.social.screens import layout_text
 
-INTERPRETER_VERSION = "interpreter-9"
+INTERPRETER_VERSION = "interpreter-12"
 
 
 
@@ -47,8 +48,8 @@ Reply with one JSON object:
 The player's deeds (parameter types in brackets):
 {menu_docs(rnd, player, skip=world.rules.speech_command)}
 
-Types: character, item, fixture and place take one id from HANDLES (place: a character, fixture, room or
-"home"); audience is a list of character ids or the word "everyone" (a shout to the whole room).
+Types: character, item, fixture and place take one id from HANDLES (place: a character, fixture or
+room); audience is a list of character ids or the word "everyone" (a shout to the whole room).
 
 How to read a message:
 1. One message is one round: at most one move, what she says, and at most one deed. Walking anywhere
@@ -96,7 +97,10 @@ def interpreter_user(rnd: Round, player_input: str) -> str:
     view = {
         "you are in": area_of(world, state, player),
         "people": people(rnd, player),
-        "fixtures here": [f for f in world.fixtures if area_of(world, state, f) == area_of(world, state, player)],
+        "fixtures here": {f: world.fixtures[f].description for f in world.fixtures
+                          if area_of(world, state, f) == area_of(world, state, player)},
+        "your situation": [s.name for s in state.characters[player].statuses],
+        "layout": layout_text(world, state, player),
         "you hold": held(rnd, player),
         "talking with": [c for c in conversation if c != player],
         "you last spoke to": next((m["spoke_to"] for m in reversed(state.recent) if m.get("spoke_to")), []),
@@ -152,6 +156,22 @@ def basis_problem(rnd: Round, line) -> str | None:
             if others else None)
 
 
+def reach_problem(rnd: Round, reply) -> str | None:
+    """D41: the reading walks her somewhere and the deed's target is then out of her reach, so the two halves
+    of one reading contradict each other (seen: "walk to the innkeeper and pay him" read as a walk to the
+    counter). Sent back once, as NPC plans are (D37). Other refusals stay: a missing rope or a blocked walk
+    is true of the world and she should hear it. With no move at all the engine walks her up itself (D18)."""
+    speech = rnd.world.rules.speech_command
+    walk = walk_target(reply)
+    if not walk or reply.command in (None, "move", speech):
+        return None
+    refused = dry_run(rnd, rnd.world.player_id, reply)
+    if refused is None or refused.verb == "move" or refused.reason != "target_not_adjacent":
+        return None
+    return (f"after walking to {walk}, {refused.message} For {reply.command}, move is the one she must be "
+            "next to, or empty to let the engine walk her there")
+
+
 def check_interpreter(rnd: Round):
     world = rnd.world
     player = world.player_id
@@ -183,8 +203,11 @@ def check_interpreter(rnd: Round):
             problem = basis_problem(rnd, line)
             if problem:
                 return f"line {line.words!r}: {problem}"
-        if reply.move and world.handle_type(reply.move) is None and reply.move != "home":
+        if reply.move and world.handle_type(reply.move) is None:
             return f"move target {reply.move!r} is not in HANDLES"
+        problem = reach_problem(rnd, reply)
+        if problem:
+            return problem
         if reply.command == world.rules.speech_command and not reply.lines and not reply.params.get("words"):
             return "put what she says in lines"
         if reply.command is None and reply.move is None and not reply.lines:

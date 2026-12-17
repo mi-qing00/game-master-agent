@@ -222,6 +222,11 @@ def believe(rnd: Round, who: str, fact: str, source: str, *, strong: bool | None
     me = state.characters[who]
     if not me.alive:
         return
+    if rnd.world.facts[fact].kind == FactKind.ACCUSATION and rnd.world.facts[fact].about == who:
+        # Everyone knows what they are: no claim or deduction makes the woodcutter "believe" he is the
+        # werewolf, or the chef that he is (scenario: the clue chain ran for the wolf himself).
+        rnd.log("belief_skipped", who=who, fact=fact, reason="about themselves")
+        return
     strong = source in FIRST_HAND if strong is None else strong
     current = me.beliefs.get(fact)
     speakers = list(current.speakers) if current else []
@@ -442,6 +447,28 @@ def judge_claim(rnd: Round, listener: str, claim_id: str, verdict: str) -> None:
 
 def pending_claims(state: SocialState, npc: str) -> list[Claim]:
     return [c for c in state.characters[npc].claims if c.stance == "pending"]
+
+
+def moods_of(rnd: Round, who: str) -> list[str]:
+    """The world's moods `who` is in right now (D40)."""
+    moods = rnd.world.rules.moods
+    return [s.name for s in rnd.state.characters[who].statuses if s.name in moods]
+
+
+def in_mood(rnd: Round, who: str, keeps_guarded: bool | None = None) -> bool:
+    return any(keeps_guarded is None or rnd.world.rules.moods[m].keeps_guarded == keeps_guarded
+               for m in moods_of(rnd, who))
+
+
+def calm(rnd: Round, listener: str, speaker: str) -> None:
+    """A persuasion that landed, said calmly or kindly, ends a mood when the listener feels the right way
+    toward the speaker (the mood's `calmed_by`)."""
+    attitude = label(rnd.world, rnd.state, listener, speaker)
+    me = rnd.state.characters[listener]
+    for mood in moods_of(rnd, listener):
+        if attitude in rnd.world.rules.moods[mood].calmed_by:
+            me.statuses = [s for s in me.statuses if s.name != mood]
+            rnd.log("calmed", who=listener, mood=mood, by=speaker, attitude=attitude)
 
 
 def persuasion_roll(rnd: Round, speaker: str, listener: str, asked: bool = True) -> bool:

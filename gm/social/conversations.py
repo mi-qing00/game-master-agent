@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from gm.models.social import Conversation, FactKind
 from gm.social.grid import area_of, people_in
 from gm.social.leaks import mentions
-from gm.social.round import Round, add_claim, believes, label, persuasion_roll
+from gm.social.round import Round, add_claim, believes, calm, in_mood, label, persuasion_roll
 
 if TYPE_CHECKING:
     from gm.social.primitives import Ctx
@@ -59,7 +59,11 @@ def guarded(rnd: Round, speaker: str, fact: str, told: list[str]) -> bool:
     """A guarded fact stays unsaid unless the speaker feels right toward everyone it tells, or one of them
     persuaded it this round (brief: "only when cooperative toward the asker, or persuaded"; D19)."""
     allowed = rnd.world.characters[speaker].guarded.get(fact)
-    if allowed is None or rnd.persuaded_by.get(speaker, set()) & set(told):
+    if allowed is None:
+        return False
+    if in_mood(rnd, speaker, keeps_guarded=True):
+        return True  # D40: a frightened innkeeper whispers no secrets, whoever asks
+    if rnd.persuaded_by.get(speaker, set()) & set(told):
         return False
     return not all(label(rnd.world, rnd.state, speaker, other) in allowed for other in told)
 
@@ -130,7 +134,9 @@ def speak(ctx: "Ctx") -> None:
         # D22: persuasion is aimed at whom the speaker addresses; the rest of the conversation overhears.
         for listener in told:
             if listener != world.player_id:
-                persuasion_roll(rnd, actor, listener, asked=listener in named and not shout)
+                landed = persuasion_roll(rnd, actor, listener, asked=listener in named and not shout)
+                if landed and str(manner) in ("calm", "friendly"):
+                    calm(rnd, listener, actor)
     for listener in listeners:
         for fact in facts:
             add_claim(rnd, listener, fact, actor)

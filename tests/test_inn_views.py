@@ -194,10 +194,9 @@ def test_reply_whose_command_the_engine_would_refuse_is_sent_back():
 
 def test_reply_whose_walk_is_blocked_is_sent_back():
     _, state, rnd = rules_round()
-    place(state, "wolf", (5, 1))
-    place(state, "cook", (5, 2))
-    place(state, "player", (6, 1))
-    problem = check_npc(rnd, "wolf", "player")(NpcReply(move="keeper", words="Excuse me."))
+    place(state, "player", (9, 3))  # every free side of the cellar door at (9, 4), diagonal included, is taken
+    place(state, "cook", (8, 3))
+    problem = check_npc(rnd, "wolf", "player")(NpcReply(move="cellar", words="Excuse me."))
     assert problem and "cannot walk there" in problem
 
 
@@ -252,3 +251,22 @@ def test_a_line_listing_a_fact_its_quote_does_not_say_is_sent_back():
     named = {"id": "f_medicine_heals", "quote": "for my grandma"}
     problem = check_interpreter(rnd)(_line(["keeper"], "named", "It's for my grandma.", [named]))
     assert "does not say what that fact says" in problem
+
+
+def test_reading_whose_walk_leaves_the_deed_out_of_reach_is_sent_back():
+    # The seen case: "walk to the keeper and pay him" read as a walk to the hearth (D41).
+    world, state, rnd = rules_round()
+    item = next(i for i, who in state.holders.items() if who == "player")
+    give = {"command": "give", "params": {"item": item, "target": "keeper"}}
+    problem = check_interpreter(rnd)(InterpreterReply(kind="act", move="hearth", **give))
+    assert problem and "not next to" in problem
+    # Walking to the one she deals with, or not walking at all (the engine walks her up, D18), both pass.
+    assert check_interpreter(rnd)(InterpreterReply(kind="act", move="keeper", **give)) is None
+    assert check_interpreter(rnd)(InterpreterReply(kind="act", **give)) is None
+
+
+def test_reading_refused_for_a_reason_true_of_the_world_is_not_sent_back():
+    _, state, rnd = rules_round()
+    unheld = next(i for i, who in state.holders.items() if who != "player")
+    reply = InterpreterReply(kind="act", move="keeper", command="give", params={"item": unheld, "target": "keeper"})
+    assert check_interpreter(rnd)(reply) is None  # she tries, and hears she has no such thing

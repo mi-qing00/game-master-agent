@@ -71,7 +71,7 @@ class InterpreterReply(ReplyModel):
         description="act: the character does something. question: asks the game master. clarify: unclear, ask "
         "back. decline: nothing in the game can do it (attacks too: Red Riding Hood is unarmed).")
     intent: str = Field(default="", max_length=120)
-    move: str | None = Field(default=None, description="Where to walk first: a person, fixture, room or home.")
+    move: str | None = Field(default=None, description="Where to walk first: a person, fixture or room.")
     command: str | None = Field(default=None, description="A command from the menu, or null.")
     params: dict[str, Any] = Field(default_factory=dict)
     facts: list[SaidFact] = Field(default_factory=list, description="Facts the words convey, from FACTS YOU HOLD.")

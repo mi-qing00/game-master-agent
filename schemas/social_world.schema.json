@@ -679,7 +679,17 @@
           "title": "Name",
           "type": "string"
         },
+        "on_arrive": {
+          "description": "Effects run for whoever walks to this fixture (D40); guard them with `cases`. The stairs give a paying guest what lies in her room, with no room on the map.",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "On Arrive",
+          "type": "array"
+        },
         "pos": {
+          "description": "A floor tile, or a wall tile beside the floor for something set into a wall (a door, a window). Either way it belongs to the room it opens onto.",
           "maxItems": 2,
           "minItems": 2,
           "prefixItems": [
@@ -746,7 +756,7 @@
           "type": "string"
         },
         "holder": {
-          "description": "The character holding it at the start (items are always held).",
+          "description": "Who holds it at the start: a character, or a fixture it lies at (D40). Items are always held by someone or something.",
           "title": "Holder",
           "type": "string"
         },
@@ -798,6 +808,36 @@
       ],
       "title": "Manner",
       "type": "string"
+    },
+    "Mood": {
+      "additionalProperties": false,
+      "description": "A passing state of mind the engine starts and ends; the NPC decides what to do with it (D40).",
+      "properties": {
+        "calmed_by": {
+          "description": "Attitudes toward a speaker whose persuasion, said calmly or kindly, ends the mood early.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Calmed By",
+          "type": "array"
+        },
+        "feeling": {
+          "description": "How it feels, shown to the NPC in the mood: a feeling, never an order.",
+          "title": "Feeling",
+          "type": "string"
+        },
+        "keeps_guarded": {
+          "default": true,
+          "description": "Guarded facts stay unsaid while it lasts.",
+          "title": "Keeps Guarded",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "feeling"
+      ],
+      "title": "Mood",
+      "type": "object"
     },
     "Objective": {
       "additionalProperties": false,
@@ -950,6 +990,18 @@
           "title": "Conversation Idle Rounds",
           "type": "integer"
         },
+        "facing": {
+          "default": "north",
+          "description": "Which way the player is taken to face when the layout is told in left/right words (D40).",
+          "enum": [
+            "north",
+            "east",
+            "south",
+            "west"
+          ],
+          "title": "Facing",
+          "type": "string"
+        },
         "hostile_score": {
           "default": 100,
           "title": "Hostile Score",
@@ -965,6 +1017,14 @@
           "minimum": 1,
           "title": "Max Turns",
           "type": "integer"
+        },
+        "moods": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Mood"
+          },
+          "description": "Status name -> mood (D40).",
+          "title": "Moods",
+          "type": "object"
         },
         "near_tiles": {
           "default": 2,

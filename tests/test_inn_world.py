@@ -5,7 +5,7 @@ is the only one a story rewrite should have to change.
 
 from gm.social.engine import invariants
 from gm.social.prompts.views import kept_facts
-from gm.social.round import believe, believes
+from gm.social.round import believe, believes, label
 from tests.social_support import Script, act, believe_all, fresh, make_round, play
 
 NOTHING = act("inspect", params={"target": "fireplace"})
@@ -50,9 +50,10 @@ def test_bribe_leak_words_catch_the_bribe_not_talk_of_quiet_and_coin():
 
 
 def _clue_rounds():
-    """Pay the innkeeper (he tells about the bleeding hand), then tell the hunter, who raises the rifle."""
+    """Pay the innkeeper for a room (he tells about the bleeding hand), then tell the hunter, who raises the
+    rifle at the woodcutter."""
     player = [
-        act("give", move="innkeeper", params={"item": "coin_purse", "target": "innkeeper"}),
+        act("rent_room", move="innkeeper", params={"target": "innkeeper"}),
         act("talk", move="hunter", params={"to": ["hunter"], "words": "The woodcutter's hand was dripping blood."},
             facts=[{"id": "f_left_hand_bleeds", "quote": "hand was dripping blood"}], persuade=True),
     ]
@@ -65,26 +66,11 @@ def _clue_rounds():
 
 def test_ending_hunters_night_held_still():
     player, npcs = _clue_rounds()
-    player += [act("talk", move="innkeeper", params={"to": ["innkeeper"], "words": "Please, give me the rope."}),
-               act("detain", move="woodcutter", params={"target": "woodcutter"})]
-    npcs[(3, "innkeeper")] = {"command": "give", "params": {"item": "rope", "target": "player"}}
+    player += [act(move="stairs"), act("detain", move="woodcutter", params={"target": "woodcutter"})]
     npcs[(3, "hunter")] = {"words": "Not yet. He'd dodge."}
     npcs[(4, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
     loop = play(Script(player, npcs))
     assert loop.state.ending == "hunters_night" and not loop.state.characters["woodcutter"].alive
-
-
-def test_ending_hunters_night_climbing():
-    player, npcs = _clue_rounds()
-    player += [act("talk", move="woodcutter", params={"to": ["woodcutter"], "words": "Grandmother is in the second room."},
-                   facts=[{"id": "f_grandmother_room", "quote": "in the second room"}]), NOTHING]
-    npcs[(3, "woodcutter")] = believe_all({"move": "innkeeper", "command": "talk", "params": {"to": ["innkeeper"]},
-                                           "words": "C-could I have the stair key?", "persuade": True})
-    npcs[(3, "innkeeper")] = {"command": "give", "params": {"item": "spare_key", "target": "woodcutter"}}
-    npcs[(3, "hunter")] = {}
-    npcs[(4, "woodcutter")] = {"move": "stairs", "command": "go_upstairs"}
-    npcs[(4, "hunter")] = {"command": "shoot", "params": {"target": "woodcutter"}}
-    assert play(Script(player, npcs), rolls=[15] * 50).state.ending == "hunters_night"
 
 
 def test_ending_wasted_bullet():
@@ -97,7 +83,7 @@ def test_ending_wasted_bullet():
 
 def test_ending_wrongful_ghost():
     punch = {"kind": "decline", "reason": "punch the hunter", "manner": "violent"}
-    loop = play(Script([punch, punch, NOTHING], {(3, "hunter"): {"command": "shoot", "params": {"target": "player"}}}))
+    loop = play(Script([punch, punch, punch, NOTHING], {(4, "hunter"): {"command": "shoot", "params": {"target": "player"}}}))
     assert loop.state.ending == "wrongful_ghost"
 
 
@@ -106,16 +92,64 @@ def test_ending_frenzy():
     assert loop.state.ending == "frenzy"
 
 
-def test_ending_grandmother_by_the_stairs():
-    player = [act("talk", move="woodcutter", params={"to": ["woodcutter"], "words": "She's in the second room."},
-                  facts=[{"id": "f_grandmother_room", "quote": "second room"}]), NOTHING, NOTHING, NOTHING]
-    npcs = {(1, "woodcutter"): believe_all(),
-            (2, "innkeeper"): {"command": "unlock", "params": {"fixture": "stairs"}},
-            (3, "woodcutter"): {"move": "stairs", "command": "go_upstairs"}}
-    loop = play(Script(player, npcs))
-    assert loop.state.ending == "grandmother" and loop.state.round == 4
-
-
-def test_ending_grandmother_at_the_blood_moon_peak():
+def test_ending_moon_peak():
     loop = play(Script([NOTHING] * 10))
-    assert loop.state.ending == "grandmother" and loop.state.round == 10
+    assert loop.state.ending == "moon_peak" and loop.state.round == 10
+
+
+# ====================================================================== the story's levers (world v3, D40)
+
+
+def test_a_room_makes_the_innkeeper_cooperative_and_the_rope_waits_at_the_stairs():
+    loop = play(Script([act(move="stairs"), act("rent_room", move="innkeeper", params={"target": "innkeeper"}),
+                        act(move="stairs")]))
+    state = loop.state
+    assert state.holders["rope"] == "player"  # not on the first visit: she had no room then
+    assert label(loop.world, state, "innkeeper", "player") == "cooperative"
+    assert any("rope" in m.text for m in state.characters["player"].memory)
+
+
+def test_supper_brings_the_chefs_stew():
+    loop = play(Script([act("buy_supper", move="innkeeper", params={"target": "innkeeper"})]))
+    assert loop.state.holders["stew"] == "player" and loop.state.holders["coin_purse"] == "innkeeper"
+
+
+def test_the_innkeeper_sees_the_chef_give_stew_away():
+    world, state = fresh()
+    state.characters["chef"].pos = (10, 3)
+    state.characters["player"].pos = (11, 3)
+    from gm.social import commands
+
+    rnd = make_round(world, state)
+    assert commands.run(rnd, "chef", "give", {"item": "stew", "target": "player"}).ok
+    assert any("stew" in t for t in rnd.perceived.get("innkeeper", []))
+
+
+def test_the_innkeeper_panics_at_a_beast_he_believes_in_and_keeps_his_secrets():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    state.characters["innkeeper"].scores["player"] = 0  # cooperative: he would tell her
+    assert kept_facts(rnd, "innkeeper") == []
+    believe(rnd, "innkeeper", "a_woodcutter_is_werewolf", "player")
+    assert believes(state, "innkeeper", "f_beast_among_guests")
+    assert "panicked" in {s.name for s in state.characters["innkeeper"].statuses}
+    assert set(kept_facts(rnd, "innkeeper")) == {"f_left_hand_bleeds", "f_innkeeper_paid_off"}
+    believe(rnd, "chef", "f_beast_among_guests", "player")
+    assert not state.characters["chef"].statuses  # only the fearful panic
+
+
+def test_cards_suggest_traits_and_drives_never_scripts():
+    """User's rule: cards and aims hold general characteristics and initiatives. A conditional line ("if you
+    ..., then ...") is a script, and often hands the character knowledge it should not have yet."""
+    import re
+
+    world, _ = fresh()
+    script = re.compile(r"\b(if|unless|whenever|once you|when you|when they|then you)\b", re.IGNORECASE)
+    found = []
+    for cid, d in world.characters.items():
+        texts = [*(d.card.model_dump().values() if d.card else []), *[a.goal for a in d.aims]]
+        for text in texts:
+            for line in text.values() if isinstance(text, dict) else [text]:
+                if script.search(line):
+                    found.append((cid, line))
+    assert found == []

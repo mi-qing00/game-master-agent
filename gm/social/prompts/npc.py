@@ -21,7 +21,7 @@ from gm.social.prompts.views import (
     people_here,
     told_by_reply,
 )
-from gm.social.round import Round, label, pending_claims
+from gm.social.round import Round, label, moods_of, pending_claims
 
 NPC_VERSION = "npc-8.0"
 WITNESS_VERSION = "witness-7.0"
@@ -118,6 +118,7 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
         "PEOPLE: " + json.dumps(people(rnd, npc)),
         "YOU HOLD: " + json.dumps(held(rnd, npc)),
         "YOUR ATTITUDES: " + json.dumps(attitudes),
+        *[f"YOU FEEL: {world.rules.moods[m].feeling}" for m in moods_of(rnd, npc)],
         "WHAT YOU KNOW: " + json.dumps(beliefs + told),
         *([f"YOU DOUBT: {json.dumps(doubted)}"] if doubted else []),
         "CLAIMS TO JUDGE (give each id a verdict in beliefs): " + (json.dumps(claims) if claims else "(none)"),
@@ -142,7 +143,7 @@ def standoff_lines(rnd: Round, npc: str) -> list[str]:
             continue
         ready = check(rnd, npc, "shoot", {"target": status.target}).ok if "shoot" in menu(rnd, npc) else False
         target = rnd.state.characters[status.target]
-        held = [s.name.replace("_", " ") for s in target.statuses if s.name in ("held_still", "climbing")]
+        held = [s.name.replace("_", " ") for s in target.statuses if s.name == "held_still"]
         lines.append(f"YOUR RIFLE IS RAISED AT {rnd.name(status.target)}: "
                      + ("shoot is possible now. " if ready else "you cannot shoot yet. ")
                      + (f"They are {' and '.join(held)}." if held else "They are free to dodge."))

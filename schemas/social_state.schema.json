@@ -460,7 +460,7 @@
       "additionalProperties": {
         "type": "string"
       },
-      "description": "Item -> character holding it.",
+      "description": "Item -> character (or fixture) holding it.",
       "title": "Holders",
       "type": "object"
     },

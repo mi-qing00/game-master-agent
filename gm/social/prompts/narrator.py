@@ -10,6 +10,7 @@ from gm.social.prompts.views import (
     people,
 )
 from gm.social.round import Round
+from gm.social.screens import layout_text
 
 NARRATOR_VERSION = "narrator-8.0"
 
@@ -52,7 +53,8 @@ def narrator_user(rnd: Round, player_input: str, intent: str | None, lines: list
              for line in lines if line["words"]]
     scene = {"room": area_of(world, state, player), "people": people(rnd, player),
              "fixtures": {f: world.fixtures[f].description for f in world.fixtures
-                          if area_of(world, state, f) == area_of(world, state, player)}}
+                          if area_of(world, state, f) == area_of(world, state, player)},
+             "layout": layout_text(world, state, player)}
     return "\n\n".join([
         f"PLAYER SAID: {player_input}",
         *([f"PLAYER INTENT: {intent}"] if intent else []),

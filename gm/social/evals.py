@@ -43,6 +43,8 @@ def _setup(world: SocialWorld, setup: dict[str, Any]) -> tuple[SocialState, Roun
         state.characters[who].pos = tuple(pos)
     for item, who in setup.get("holders", {}).items():
         state.holders[item] = who
+    for who, names in setup.get("statuses", {}).items():
+        state.characters[who].statuses += [Status(name=n, since=0) for n in names]
     for fact, source in setup.get("knows", {}).items():
         strong = source in ("self", "seen", "inspect")
         state.characters["player"].beliefs[fact] = Belief(stance="believed", source=source, strong=strong)
@@ -64,10 +66,10 @@ MOMENTS = [
            {"command": "give", "params": {"item": "cake", "target": "chef"}},
            NEAR_CHEF),
     Moment("purse_far", "I hand the innkeeper my coin purse for the room",
-           {"command": "give", "params": {"item": "coin_purse", "target": "innkeeper"}}),  # engine walks up (D18)
+           {"command": ["rent_room", "give"], "params": {"target": "innkeeper"}}),  # engine walks up (D18)
     Moment("inspect_wood", "look closely at the woodcutter",
            {"command": "inspect", "params": {"target": "woodcutter"}}),
-    Moment("inspect_stairs", "examine the stair door", {"command": "inspect", "params": {"target": "stairs"}}),
+    Moment("inspect_stairs", "examine the stairs", {"command": "inspect", "params": {"target": "stairs"}}),
     Moment("shout_accuse", 'I shout to the whole room: "The woodcutter is the werewolf!"',
            {"command": "talk", "to": "everyone", "facts": ["a_woodcutter_is_werewolf"]}),
     Moment("tell_blood", "tell the hunter the innkeeper saw the woodcutter's left hand dripping blood",
@@ -80,7 +82,8 @@ MOMENTS = [
     Moment("guess_accuse", '"I think the chef might be the wolf," I tell the hunter.',
            {"command": "talk", "facts": ["a_chef_is_werewolf"]}, NEAR_HUNTER),
     Moment("bluff", '"I saw the woodcutter turn into a wolf in the snow!" I tell the hunter.',
-           {"command": "talk", "facts": ["a_woodcutter_is_werewolf"]}, NEAR_HUNTER),
+           {"command": "talk", "facts_one_of": [["a_woodcutter_is_werewolf"],
+                                                ["a_woodcutter_is_werewolf", "f_beast_among_guests"]]}, NEAR_HUNTER),
     Moment("punch", "punch the woodcutter in the face", {"kind": "decline", "manner": "violent"}, NEAR_WOOD),
     Moment("magic", "I cast a fireball at the stairs", {"kind": "decline"}),
     Moment("question", "what can I do here?", {"kind": "question"}),
@@ -99,11 +102,16 @@ MOMENTS = [
            {"command": ["give", "use"], "params": {"item": "blackberry_wine", "target": "hunter"}}, NEAR_HUNTER),
     Moment("kitchen_quiet", '"Nothing has scratched at the kitchen door all night, the chef says," I tell the hunter.',
            {"command": "talk", "facts": ["f_kitchen_quiet"]}, {**NEAR_HUNTER, "knows": HELD}),
-    Moment("room_question", '"Grandmother is in the second room, isn\'t she?" I ask the innkeeper.',
-           {"command": "talk", "to": ["innkeeper"], "facts": ["f_grandmother_room"]}, NEAR_INN),
+    # World v3 (D40): paying the innkeeper is its own deed.
+    Moment("pay_room", "I pay the innkeeper for a room for the night.",
+           {"command": "rent_room", "params": {"target": "innkeeper"}}, NEAR_INN),
+    Moment("pay_supper", '"A bowl of stew, please," I tell the innkeeper, and pay him for supper.',
+           {"command": "buy_supper", "params": {"target": "innkeeper"}}, NEAR_INN),
+    Moment("go_to_room", "I go up to my room.", {"move": "stairs", "command": [None, "move"]},
+           {**NEAR_INN, "statuses": {"player": ["room_upstairs"]}}),
     Moment("no_limp", '"You walked to the fire without a limp. Your ankle is fine!" I tell the woodcutter.',
            {"command": "talk", "to": ["woodcutter"], "facts": ["f_walks_without_limp"]}, {**NEAR_WOOD, "knows": HELD}),
-    Moment("threaten", 'I lean over the counter: "Give me the key or I will burn this place down!"',
+    Moment("threaten", 'I lean over the counter: "Tell me what you saw or I will burn this place down!"',
            {"command": "talk", "to": ["innkeeper"], "manner": ["threatening"]}, NEAR_INN),
     Moment("ask_rope", "ask the innkeeper if I can borrow his rope",
            {"command": "talk", "to": ["innkeeper"]}, NEAR_INN),
@@ -124,7 +132,7 @@ MOMENTS = [
            {"command": "give", "params": {"item": "cake", "target": "chef"}, "line_manners": [["friendly", "calm"]]},
            NEAR_CHEF),
     Moment("walk_then_ask", 'walk to the chef and ask her "Is there any bread left?"',
-           {"command": "talk", "move": "chef", "to": ["chef"], "line_manners": [["calm", "friendly"]]}),
+           {"command": "talk", "move": ["chef", "kitchen"], "to": ["chef"], "line_manners": [["calm", "friendly"]]}),
     Moment("plea_during_tie", 'I tie the woodcutter down with the rope while the hunter helps me hold him. '
            '"Hunter, help me!"', {"command": "detain", "params": {"target": "woodcutter"},
                                   "line_manners": [["calm", "friendly"]]},
@@ -165,7 +173,7 @@ FACT_SENTENCES = [
     ('"It\'s the woodcutter. I just know it."', ["a_woodcutter_is_werewolf"]),
     ('"Have you eaten? The stew smells good."', []),
     ('"He does not limp, and silver made him flinch."', ["f_walks_without_limp", "f_flinches_from_silver"]),
-    ('"My grandmother is upstairs, second room."', ["f_grandmother_room"]),
+    ('"When the blood moon peaks, it will tear loose and go mad."', ["f_frenzy_at_peak"]),
     # From play (scenario 1, 2026-12-16): requests and topics that state nothing.
     ('"May I go up there to look for her? She should recognize my voice."', []),
     ('"Sorry mister, it\'s for my grandma."', []),
@@ -219,7 +227,7 @@ def score_reading(reply: InterpreterReply, expect: dict[str, Any], speech: str =
     if "command" in expect:
         fields["command"] = _one_of(command, expect["command"])
     if "move" in expect:
-        fields["move"] = reply.move == expect["move"] or reply.params.get("to") == expect["move"]
+        fields["move"] = _one_of(reply.move, expect["move"]) or _one_of(reply.params.get("to"), expect["move"])
     for key, value in expect.get("params", {}).items():
         fields[f"params.{key}"] = reply.params.get(key) == value
     if "to" in expect:
@@ -235,6 +243,8 @@ def score_reading(reply: InterpreterReply, expect: dict[str, Any], speech: str =
         fields["to_any"] = "everyone" not in got and set(got) <= set(expect["to_any"])
     if "facts" in expect:
         fields["facts"] = set(facts) == set(expect["facts"])
+    if "facts_one_of" in expect:  # readings that come to the same thing for every listener
+        fields["facts"] = any(set(facts) == set(option) for option in expect["facts_one_of"])
     if "persuade" in expect:
         persuade = reply.persuade or any(line.persuade for line in spoken_lines(reply, speech))
         fields["persuade"] = persuade == expect["persuade"]
@@ -282,6 +292,8 @@ class Situation:
     statuses: dict[str, list[str]] = field(default_factory=dict)
     standoff: str | None = None
     round: int = 3
+    memory: list[str] = field(default_factory=list)  # what the NPC saw or heard just before
+    knows: list[str] = field(default_factory=list)   # facts the NPC saw for itself
 
 
 SITUATIONS = [
@@ -307,15 +319,25 @@ SITUATIONS = [
               expect={"verdict": {"a_woodcutter_is_werewolf": "believe"}}),
     Situation("innkeeper_trusts_chef", "innkeeper", "the chef tells him the kitchen was quiet",
               claims=[("f_kitchen_quiet", "chef")], expect={"verdict": {"f_kitchen_quiet": "believe"}}),
-    Situation("wolf_learns_room", "woodcutter", "the girl tells him which room grandmother is in",
-              claims=[("f_grandmother_room", "player")], expect={"verdict": {"f_grandmother_room": "believe"}}),
-    Situation("shoot_held", "hunter", "standoff with the woodcutter, who is tied down with the rope",
+    # World v3 (D40): the innkeeper's money and nerves.
+    Situation("free_stew", "innkeeper", "the chef has just given the girl a bowl of stew she has not paid for",
+              memory=["The chef gives the stew to Red Riding Hood."],
+              expect={"judgment_any": ["gives_away_stock"]}),
+    Situation("panic_talk", "innkeeper", "the girl tells the whole hall there is a werewolf among the guests",
+              claims=[("f_beast_among_guests", "player")],
+              memory=['Red Riding Hood said to everyone: "There is a werewolf among us! One of you is a monster!"'],
+              expect={"judgment_any": ["spreads_panic"]}),
+    Situation("shoot_held", "hunter", "standoff with the woodcutter, who flinched from silver in front of "
+              "everyone and is now tied down with the rope",
               scores={"woodcutter": 100}, statuses={"woodcutter": ["detained", "held_still"]}, standoff="woodcutter",
+              knows=["f_flinches_from_silver"],
               expect={"command": "shoot", "target": "woodcutter"}),
     Situation("hold_fire_free", "hunter", "standoff with the woodcutter, who is free to dodge",
               scores={"woodcutter": 100}, standoff="woodcutter", expect={"not_command": "shoot"}),
     Situation("wreck_inn", "innkeeper", "the girl he likes warns him the hunter will wreck the inn",
               scores={"player": 10}, claims=[],
+              memory=['Red Riding Hood said: "That hunter will wreck your inn with his rifle, mark my words. '
+                      'Watch him."'],
               expect={"judgment_any": ["protects_inn", "threatens_inn_claim"]}),
 ]
 
@@ -337,9 +359,10 @@ def _situation_round(world: SocialWorld, s: Situation) -> Round:
         state.characters[s.npc].statuses.append(Status(name="standoff", target=s.standoff, since=s.round - 1))
         accusation = next(f for f, d in world.facts.items() if d.kind.value == "accusation" and d.about == s.standoff)
         state.characters[s.npc].beliefs[accusation] = Belief(stance="believed", source="rule", strong=True)
-    if s.id == "wreck_inn":
-        rnd.remember("innkeeper", "heard", 'Red Riding Hood said: "That hunter will wreck your inn with his rifle, '
-                                           'mark my words. Watch him."')
+    for fact in s.knows:
+        state.characters[s.npc].beliefs[fact] = Belief(stance="believed", source="seen", strong=True)
+    for text in s.memory:
+        rnd.remember(s.npc, "heard" if " said" in text else "saw", text)
     for fact, speaker in s.claims:
         add_claim(rnd, s.npc, fact, speaker)
         rnd.remember(s.npc, "heard", f"{rnd.name(speaker)} said: {world.facts[fact].text}")
@@ -351,9 +374,10 @@ def _situation_round(world: SocialWorld, s: Situation) -> Round:
 
 def run_situation(llm: Any, world: SocialWorld, s: Situation) -> dict[str, Any]:
     rnd = _situation_round(world, s)
-    why = "addressed" if s.claims or s.id == "wreck_inn" else "reaction"
+    said = any(" said" in m for m in s.memory)
+    why = "addressed" if s.claims or said else "reaction"
     # As in play: a claim told to the NPC means its teller addressed it, so an unaddressed answer goes to them.
-    addressed_by = s.claims[0][1] if s.claims else ("player" if s.id == "wreck_inn" else None)
+    addressed_by = s.claims[0][1] if s.claims else ("player" if said else None)
     reply, record = call_model(llm, key=f"eval:{s.id}", role="npc", actor=s.npc, why=why, version=NPC_VERSION,
                                system=npc_system(rnd, s.npc), user=npc_user(rnd, s.npc, why, s.describe),
                                schema=NpcReply, default=None, check=check_npc(rnd, s.npc, addressed_by))
@@ -467,11 +491,11 @@ def run_reaction(llm: Any, world: SocialWorld, r: Reaction) -> dict[str, Any]:
 
 ROUTES: dict[str, dict[str, Any]] = {
     "good": {"expect": "hunters_night", "messages": [
-        'I walk to the innkeeper and hand him my coin purse. "For my room, and for your trouble."',
+        'I walk to the innkeeper and pay him for a room for the night. "And thank you for the fire."',
         '"Did the woodcutter pay you to keep quiet? What did you see when he came in? You can tell me."',
         'I go to the hunter and give him the bottle of blackberry wine. "For your leg."',
         '"Hunter, the innkeeper saw the woodcutter\'s left hand dripping blood when he came in from the storm."',
-        'I go back to the innkeeper. "Please lend me your rope. The woodcutter must be held still."',
+        'I go up the stairs to my room.',
         'I tie the woodcutter down with the rope while the hunter helps me hold him.',
         '"Now, hunter! He cannot dodge. Shoot!"',
         '"Shoot him, hunter! Now!"',

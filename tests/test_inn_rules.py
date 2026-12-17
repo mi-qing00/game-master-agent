@@ -21,9 +21,11 @@ from gm.social.engine import (
     player_action,
     split_by_quote,
 )
-from gm.social.grid import area_of, people_in
+from gm.social.grid import area_of, next_to, people_in
 from gm.social.leaks import check_round, mentions
 from gm.social.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
+from gm.social.prompts.npc import npc_user
+from gm.social.prompts.views import kept_facts
 from gm.social.round import (
     add_claim,
     believe,
@@ -35,6 +37,7 @@ from gm.social.round import (
     persuasion_roll,
     resolve_choice,
 )
+from gm.social.screens import layout_text
 from tests.rules_world import (
     BY_COOK,
     BY_GUARD,
@@ -183,8 +186,6 @@ def test_move_walks_to_a_place_and_stops_next_to_people():
     assert commands.run(rnd, "player", "move", {"to": "cook"}).ok
     pos, cook = state.characters["player"].pos, state.characters["cook"].pos
     assert abs(pos[0] - cook[0]) + abs(pos[1] - cook[1]) == 1
-    assert commands.run(rnd, "player", "move", {"to": "home"}).ok
-    assert state.characters["player"].pos == (5, 3)
 
 
 def test_detained_characters_cannot_move():
@@ -878,14 +879,23 @@ def test_status_view_tells_detained_from_held_still():
 # ====================================================================== failures are reported, never silent (D37)
 
 
-def test_a_walk_with_no_way_through_is_refused_not_logged_as_done():
+def test_a_walk_with_no_free_place_to_stop_is_refused_not_logged_as_done():
     _, state, rnd = rules_round()
-    place(state, "player", (5, 1))  # wall to the west, the wolf to the east
-    place(state, "cook", (5, 2))    # and the cook below
+    place(state, "guard", (9, 3))  # the cellar door in the corner at (9, 4): the keeper west of it, these two
+    place(state, "cook", (8, 3))   # on its other free sides, the diagonal included
     before = state.model_dump()
-    outcome = commands.run(rnd, "player", "move", {"to": "keeper"})
+    outcome = commands.run(rnd, "player", "move", {"to": "cellar"})
     assert not outcome.ok and outcome.reason == "no_path"
     assert state.model_dump() == before and rnd.notices[0]["kind"] == "refusal"
+
+
+def test_a_walk_squeezes_past_people_but_not_furniture():
+    _, state, rnd = rules_round()
+    place(state, "player", (5, 1))  # wall to the west, the wolf to the east, the cook below
+    place(state, "cook", (5, 2))
+    assert commands.run(rnd, "player", "move", {"to": "keeper"}).ok
+    x, y = state.characters["player"].pos
+    assert max(abs(x - 8), abs(y - 4)) == 1 and (x, y) not in {(6, 1), (5, 2)}
 
 
 def test_a_walk_to_where_one_already_is_moves_nothing_and_is_fine():
@@ -895,13 +905,10 @@ def test_a_walk_to_where_one_already_is_moves_nothing_and_is_fine():
     assert outcome.ok and outcome.out["moved"] == 0 and state.characters["player"].pos == BY_GUARD
 
 
-def test_home_is_beside_the_start_tile_while_someone_stands_on_it():
-    _, state, rnd = rules_round()
-    assert commands.run(rnd, "player", "move", {"to": "cook"}).ok
-    place(state, "guard", (5, 3))  # her start tile
-    assert commands.run(rnd, "player", "move", {"to": "home"}).ok
-    x, y = state.characters["player"].pos
-    assert abs(x - 5) + abs(y - 3) == 1
+def test_a_walk_goes_only_to_a_place_on_the_map():
+    world, _, rnd = rules_round()
+    assert world.handle_type("home") is None
+    assert not commands.run(rnd, "player", "move", {"to": "home"}).ok
 
 
 def test_words_said_with_the_deed_that_ends_the_night_are_still_heard():
@@ -939,3 +946,93 @@ def test_a_fact_with_said_with_words_is_kept_only_when_its_quote_holds_one():
     assert grounded(rnd, "player", said, "It heals cuts.") == ["f_medicine_heals"]
     other = [SaidFact(id="f_quiet", quote="all quiet")]  # no said_with: any paraphrase that is in the words
     assert grounded(rnd, "player", other, "All quiet back there.") == ["f_quiet"]
+
+
+# ====================================================================== places, moods, layout (D40)
+
+
+def test_an_item_lies_at_a_fixture_until_someone_walks_there():
+    _, state, rnd = rules_round()
+    assert commands.run(rnd, "player", "move", {"to": "stove"}).ok
+    assert state.holders["lantern"] == "player"
+    assert any(n["text"] == "You take the lantern." for n in rnd.notices)
+    assert any(r["kind"] == "arrived" and r["fixture"] == "stove" for r in rnd.records)
+
+
+def test_a_fearful_character_who_believes_in_the_beast_is_rattled_and_keeps_its_secrets():
+    world, state = fresh_rules()
+    rnd = make_round(world, state, number=1)
+    state.characters["keeper"].scores["player"] = 0  # cooperative: it would tell her
+    assert kept_facts(rnd, "keeper") == []
+    believe(rnd, "keeper", "a_wolf", "player")
+    assert "rattled" in {s.name for s in state.characters["keeper"].statuses}
+    assert kept_facts(rnd, "keeper") == ["f_bloody_hand"]
+    assert "YOU FEEL: You are shaken." in npc_user(rnd, "keeper", "test", "test")
+    believe(rnd, "guard", "a_wolf", "player")
+    assert "rattled" not in {s.name for s in state.characters["guard"].statuses}  # not fearful
+
+
+def test_a_kind_persuasion_from_someone_trusted_ends_the_mood_and_a_threat_does_not():
+    for manner, calmed in (("calm", True), ("threatening", False)):
+        world, state = fresh_rules()
+        rnd = make_round(world, state, number=1, rolls=[20])
+        state.characters["keeper"].scores["player"] = 0
+        believe(rnd, "keeper", "a_wolf", "player")
+        place(state, "player", BY_KEEPER)
+        commands.run(rnd, "player", "talk", {"to": ["keeper"], "words": "Easy now."}, persuade=True,
+                     manner=Manner(manner))
+        rattled = "rattled" in {s.name for s in state.characters["keeper"].statuses}
+        assert rattled is not calmed, manner
+
+
+def test_a_mood_wears_off_after_its_rounds():
+    world, state = fresh_rules()
+    believe(make_round(world, state, number=1), "keeper", "a_wolf", "player")
+    end_round(make_round(world, state, number=1))
+    assert "rattled" in {s.name for s in state.characters["keeper"].statuses}
+    end_round(make_round(world, state, number=2))
+    assert "rattled" not in {s.name for s in state.characters["keeper"].statuses}
+
+
+def test_the_layout_is_told_from_where_she_stands():
+    world, state = fresh_rules()
+    text = layout_text(world, state, "player")  # at (5, 3), facing north
+    assert "ahead and to your right, the hearth" in text
+    assert "to your left, through a doorway, the back" in text
+    place(state, "player", (8, 1))
+    assert "to your left, the hearth, right beside you" in layout_text(world, state, "player")
+
+
+def test_no_one_comes_to_believe_an_accusation_about_themselves():
+    world, state = fresh_rules()
+    rnd = make_round(world, state, number=1)
+    believe(rnd, "wolf", "f_bloody_hand", "keeper")
+    believe(rnd, "wolf", "f_shot_arm", "guard")  # the clue chain concludes a_wolf for anyone else
+    assert not believes(state, "wolf", "a_wolf")
+    assert any(r["kind"] == "belief_skipped" for r in rnd.records)
+
+
+def test_next_to_counts_diagonals_but_not_across_a_wall_corner():
+    world, _, _ = rules_round()
+    assert next_to(world, (5, 3), (6, 4)) and next_to(world, (5, 3), (5, 4))
+    assert not next_to(world, (5, 3), (7, 3))
+    assert not next_to(world, (3, 1), (5, 2))  # two apart
+    assert not next_to(world, (3, 4), (4, 5))  # (3, 5) and (4, 4) are both wall: no reaching round the corner
+
+
+def test_a_diagonal_neighbour_can_be_handed_things_and_reached():
+    _, state, rnd = rules_round()
+    place(state, "player", (7, 3))
+    place(state, "keeper", (8, 4))
+    assert commands.run(rnd, "player", "move", {"to": "keeper"}).out["moved"] == 0  # already beside him
+
+
+def test_a_fixture_set_in_a_wall_belongs_to_the_room_it_opens_onto():
+    world, state = fresh_rules()
+    data = world.model_dump(mode="json")
+    data["fixtures"]["hatch"] = {"pos": [7, 5], "description": "A trapdoor in the floor's edge.", "name": "the hatch"}
+    walled = SocialWorld.model_validate(data)
+    assert not walled.is_floor((7, 5)) and walled.room_of_fixture("hatch") == walled.area_of((7, 4))
+    data["fixtures"]["hatch"]["pos"] = [0, 0]  # a corner touches no floor
+    with pytest.raises(ValueError, match="neither floor nor a wall beside a room"):
+        SocialWorld.model_validate(data)

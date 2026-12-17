@@ -10,9 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from gm.core.grid import adjacent as tiles_adjacent
 from gm.models.social import FactKind, Node, Status
-from gm.social.grid import area_of, goals_for, path_to, people_in, position
+from gm.social.grid import area_of, goals_for, next_to, path_to, people_in, position
 from gm.social.round import Round, believe, believes, label, persuasion_roll
 
 Failure = tuple[str, str]  # (reason code, message the model can read)
@@ -138,7 +137,7 @@ def _adjacent(ctx: Ctx, node: Node) -> Failure | None:
     world, state = ctx.rnd.world, ctx.rnd.state
     target = ctx.get(node["who"])
     here, there = position(world, state, ctx.actor), position(world, state, target)
-    if here is None or there is None or not tiles_adjacent(here, there):
+    if here is None or there is None or not next_to(world, here, there):
         return "target_not_adjacent", f"{_name(ctx, target)} is not next to {_name(ctx, ctx.actor)}."
     return None
 
@@ -344,6 +343,10 @@ def _move(ctx: Ctx, node: Node) -> None:
         state.characters[ctx.actor].pos = path[-1]
     ctx.out["moved"] = len(path)
     ctx.out["arrived_area"] = area_of(world, state, ctx.actor)
+    fixture = world.fixtures.get(place) if isinstance(place, str) else None
+    if fixture is not None and fixture.on_arrive and next_to(world, state.characters[ctx.actor].pos, fixture.pos):
+        ctx.rnd.log("arrived", actor=ctx.actor, fixture=place)
+        run_effects(Ctx(rnd=ctx.rnd, actor=ctx.actor, params={"target": place}, out=ctx.out), fixture.on_arrive)
 
 
 @effect("transfer_item", "item", "to")
@@ -352,10 +355,12 @@ def _transfer_item(ctx: Ctx, node: Node) -> None:
     state = ctx.rnd.state
     giver = state.holders[item]
     state.holders[item] = to
-    if to != giver and item not in state.characters[to].received:
+    if to != giver and to in state.characters and item not in state.characters[to].received:
         state.characters[to].received.append(item)
     ctx.rnd.log("effect", op="transfer_item", item=item, frm=giver, to=to)
-    if ctx.rnd.world.player_id in (giver, to):
+    if giver in ctx.rnd.world.fixtures and to == ctx.rnd.world.player_id:
+        ctx.rnd.notice("item", f"You take the {_name(ctx, item)}.")
+    elif ctx.rnd.world.player_id in (giver, to):
         ctx.rnd.notice("item", f"The {_name(ctx, item)} passes from {_name(ctx, giver)} to {_name(ctx, to)}.")
 
 

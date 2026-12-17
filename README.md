@@ -144,9 +144,12 @@ python scripts/show_log.py              # rebuild saves/demo/transcript.md from 
 
 ## Blood Moon Inn (v6, branch `blood-moon`)
 
-A second world on a new social engine. You are Little Red Riding Hood, snowed in at an inn with a hunter, an
-innkeeper, a chef and a woodcutter. One of them is a werewolf. Find it, win the others to your side, and see
-it put down before the blood moon peaks (10 rounds). The brief is `docs/briefs/blood-moon.md`; every decision
+A second world on a new social engine. You are Little Red Riding Hood, caught by a storm on your way to
+Grandmother's and stranded at an inn with a hunter, an innkeeper, a chef and a woodcutter. At the door the
+hunter warns you: the beast he tracked tonight is among the guests, wearing one of them, and it will tear
+loose when the blood moon peaks. Help him find it, win the others to your side, and see it put down first
+(10 rounds). The innkeeper talks for money and frightens easily; the chef feeds anyone who looks cold.
+The map (world v3, everyone at their start) is `docs/blood_moon_map.png`. The brief is `docs/briefs/blood-moon.md`; every decision
 it did not settle is logged, with the player scenarios behind it, in `docs/briefs/blood-moon-decisions.md`.
 
 ```bash
@@ -155,7 +158,7 @@ python cli.py --world blood_moon --session inn         # resume
 ```
 
 One message is one round. Type what you do and say, as in the goblin game; you may speak to several people,
-and act while you speak ("I give the innkeeper my purse. 'For my room.'"). The game opens with the room and
+and act while you speak ("I pay the innkeeper for a room. 'And thank you for the fire.'"). The game opens with the room and
 the people in sight. `/look` shows the room again; `/state` shows who you are, round and moon, your charisma,
 what you carry, your current objective, how each person seems toward you (a word, never a number) and your
 last notes; `/help` explains how to play. Any line starting with `/` is a command and never costs a round,
@@ -165,7 +168,8 @@ header with the moon (`── Round 4 of 10 · ... ──`), the narration, the 
 too, as the game understood them; each speaker's gesture in brackets after their line), and then the notices. Notices (») report what the engine decided:
 items changing hands, persuasion rolls (`d20 14 + 1 vs a cooperative listener: it lands`), refusals, the
 ending. Everything is saved under `saves/<session>/` as it happens: `transcript.md`, `live.jsonl`,
-`events.jsonl`, `state.json`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`.
+`events.jsonl`, `state.json`. A recorded run that reaches The Hunter's Night is in `docs/sample_run_inn/`; it
+was played on world v2 (the Grandmother-upstairs story), so it replays for the record but cannot be resumed.
 
 After playing, `python scripts/review_session.py saves/<session>` asks the reaction judge about every NPC turn:
 does it follow from what that NPC knows, did its words or gesture give away something it keeps, did it use
@@ -179,7 +183,8 @@ player message
    ▼
 interpreter (1 call) ── act / question / clarify / decline: one move, spoken lines (to, why: named /
    │                      answer / continues / room, words, quoted facts, persuade), at most one deed, manner;
-   │                      sees a recap of what she heard and saw last round
+   │                      sees a recap of what she heard and saw last round and the room's layout
+   │                      a reading whose walk leaves its deed out of reach goes back once (D41)
    ▼
 engine: move, lines, then the deed ── requirements checked, effects applied, verdict logged
    │   a fact is kept only if its quote is in the words it came with (and holds a `said_with` word, if set)
@@ -194,7 +199,7 @@ NPC waves (parallel calls, budget 4 per round)
    │   code checks the reply (menu, facts it may share, every claim judged) ── retry once ── safe default
    │   engine applies replies in queue order; new reactions form the next wave
    ▼
-witness call (others' judgments), schedules, round-end rules, endings
+witness call (others' judgments), the cook's routine, round-end rules, moods wearing off, endings
    │
    ▼
 invariants checked ── narrator (1 call: actions and mood only) ── dialogue printed by code ── saved
@@ -250,16 +255,21 @@ now says naming the subject does not state the fact.
 
 `--only interpreter facts --runs 3` (interpreter-9, D39: recap, why each line goes where it goes, `said_with`;
 38 moments with `refuse_woodcutter`, `keep_talking` and `two_asked` from scenario 3): `interpreter 114/114,
-facts P 0.93 R 1.00`. The facts misses are false positives: "Please let me see my grandmother upstairs" read
-as the room fact (that fact goes with the story rewrite), and "Think!" after two clues read as an accusation.
+facts P 0.93 R 1.00`. The facts misses were false positives, one of them on the room fact that world v3 removed.
+
+World v3 (D40, D41: the new story, paying the innkeeper, panic, the layout paragraph, no "home", diagonals,
+the player's reading dry-run), `--only interpreter playthroughs --runs 2 --route-runs 3` (interpreter-12, 40
+moments): `interpreter 80/80, playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None,
+wasted_bullet]`, invariants 0, p95 40.7 s. Earlier the same day: `facts P 1.00 R 1.00, judgment 26/26,
+reactions 11/12`.
 
 - Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
   to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
 - The interpreter's misses mostly leave out a fact carried by the player's own words.
 - The scripted good route reaches hunters_night about half the time: its messages are fixed, so it cannot
   answer an NPC that goes its own way. A player reading the story can; see `docs/sample_run_inn/`.
-- The 2 leaks flagged in chaos runs are an NPC repeating something it heard but doubts; the check counts
-  them conservatively.
+- The leaks flagged in route runs are an NPC repeating something it just heard; the check counts facts
+  held, not facts heard, so it flags them conservatively.
 
 ### Inn tests
 
@@ -269,12 +279,12 @@ a wolf in two rooms), not on the shipped story, so rewriting the story cannot br
 
 | Test file | What it proves |
 | --- | --- |
-| `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception and conversations, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, the standoff and every shoot case, world rules, invariants |
+| `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception and conversations, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, moods and calming, items at fixtures and on-arrival effects, next to with diagonals, walking past people, fixtures set in walls, the layout paragraph, the standoff and every shoot case, world rules, invariants |
 | `test_inn_views.py` | What each prompt includes and leaves out (visible items, kept facts, evidence behind an accusation, no gestures for the narrator) and what each reply check sends back. Not prompt wording |
-| `test_inn_loop.py` | The round loop with a scripted model: waves, queue order and budget, schedules and aims, retries, timeouts and fallbacks, one scripted run per ending, replay and tamper detection |
+| `test_inn_loop.py` | The round loop with a scripted model: waves, queue order and budget, the cook's routine and aims, retries, timeouts and fallbacks, one scripted run per ending, replay and tamper detection |
 | `test_inn_screens.py` | The terminal (slash commands, wrapping, NO_COLOR), the scene, /state and objective, dialogue and gesture lines, resume recap, saves |
 | `test_judge.py` | The reaction judge (feedback only) and the session review that rebuilds each NPC prompt from the log |
-| `test_inn_world.py` | The shipped Blood Moon Inn: it loads, story facts and cards keep their secrets, and each ending is reached by its intended route |
+| `test_inn_world.py` | The shipped Blood Moon Inn: it loads, story facts and cards keep their secrets, cards hold traits and drives with no if-then lines, the room and supper deeds, the rope at the stairs, the innkeeper's panic, and each ending reached by its intended route |
 | `test_goblin_commands.py` | The goblin world through its data-declared commands |
 | `test_layers.py` | Package boundaries: `core` imports neither engine, and the engines never import each other |
 
@@ -362,7 +372,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `498 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `513 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |
@@ -450,20 +460,20 @@ gm/tool_engine/        the goblin world: a planner model calls Python tools that
   evals.py             the planner evaluation cases
 
 gm/social/             the Blood Moon Inn: commands as data, scores and beliefs, conversations
-  round.py             one round's state changes: scores and labels, beliefs, claims, persuasion
+  round.py             one round's state changes: scores and labels, beliefs, claims, persuasion, moods
   primitives.py        the requirement and effect building blocks world commands combine
   commands.py          check and run a command from the world file
   conversations.py     who hears what; guarded facts; the speak effect
-  engine.py            a round's steps: player action, NPC turns, verdicts, queue, schedules
+  engine.py            a round's steps: player action, NPC turns, verdicts, queue, the dry run of a plan
   loop.py              the round loop: interpreter, NPC waves, narrator, save
   prompts/             one module per model role, built from what that actor knows
     views.py           what each actor knows and sees, shared by every prompt
     interpreter.py     the player's message -> spoken lines and at most one deed
     npc.py             one NPC's turn; the witness and one-werewolf choice calls
     narrator.py        the narration, and the dialogue printed word for word after it
-  screens.py           the scene, /state card, /help, round header and resume recap (no model call)
+  screens.py           the scene and its layout paragraph, /state card, /help, round header and resume recap (no model call)
   storage.py           load a social world, open or create a save, read its events
-  grid.py              rooms, sight and distance on the inn map
+  grid.py              rooms, paths past people, next to (diagonals included) on the inn map
   leaks.py             the leak check: did a reply (words or gesture) give away a secret
   review.py            rebuild each NPC prompt from a logged round and judge it (scripts/review_session.py)
   log.py               the readable engine log and transcript lines

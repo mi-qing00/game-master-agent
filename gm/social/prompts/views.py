@@ -57,7 +57,6 @@ def seen_item(world, item: str) -> str | dict[str, str]:
 STATUS_WORDS = {
     "detained": "detained (cannot move away, but still quick enough to dodge)",
     "held_still": "held still (tied down: cannot dodge)",
-    "climbing": "climbing the stairs (slowed: cannot dodge)",
     "standoff": "rifle raised",
 }
 
@@ -130,7 +129,7 @@ def accusations(world: SocialWorld) -> list[dict[str, str]]:
 def handles(rnd: Round) -> dict[str, list[str]]:
     world = rnd.world
     return {"characters": list(world.characters), "fixtures": list(world.fixtures),
-            "items": [i for i in world.items if i in rnd.state.holders], "rooms": list(world.areas) + ["home"]}
+            "items": [i for i in world.items if i in rnd.state.holders], "rooms": list(world.areas)}
 
 
 def lines_heard(rnd: Round, viewer: str) -> list[dict[str, Any]]:
