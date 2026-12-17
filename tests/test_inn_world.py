@@ -305,3 +305,20 @@ def test_the_hunter_dreads_the_moon_from_round_seven():
         end_round(rnd)
         assert ("moon_dread" in moods_of(rnd, "hunter")) == (number == 6)
     assert "shot" in world.rules.moods["moon_dread"].feeling or "bullet" in world.rules.moods["moon_dread"].feeling
+
+
+def test_one_word_of_a_place_name_does_not_place_a_character():
+    """Review: "on the back of his hand" was refused as naming the back door. A place is named whole."""
+    import json
+
+    import pytest
+
+    from gm.models.social import SocialWorld
+    from tests.social_support import INN_PATH
+
+    data = json.loads(INN_PATH.read_text())
+    data["characters"]["woodcutter"]["card"]["appearance"] = "A big man with a scar on the back of his hand."
+    SocialWorld.model_validate(data)
+    data["characters"]["woodcutter"]["card"]["appearance"] = "A big man waiting by the back door."
+    with pytest.raises(ValueError, match="places them"):
+        SocialWorld.model_validate(data)

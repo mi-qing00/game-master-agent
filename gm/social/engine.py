@@ -326,11 +326,11 @@ def unheard_words(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | Non
     return bool(plan.words) and plan.to is None
 
 
-def last_words(rnd: Round, speaker: str, audience: list[str], words: str, manner: Manner) -> None:
+def last_words(rnd: Round, speaker: str, listeners: list[str], words: str, manner: Manner) -> None:
     """Words said with the deed that ended the night ("It's done running." as the shot lands) are still
     heard. Nothing is left to persuade or judge, so they carry no facts and roll nothing."""
     rnd.log("last_words", speaker=speaker, words=words)
-    speak(Ctx(rnd=rnd, actor=speaker, params={"to": audience, "words": words, "volume": "talk"},
+    speak(Ctx(rnd=rnd, actor=speaker, params={"to": listeners, "words": words, "volume": "talk"},
               out={"manner": manner, "last_words": True}))
 
 

@@ -23,7 +23,7 @@ from gm.social.round import Round
 from gm.social.screens import layout
 from gm.social.speech import EVERYONE, is_everyone
 
-INTERPRETER_VERSION = "interpreter-13"
+INTERPRETER_VERSION = "interpreter-13.1"
 
 
 

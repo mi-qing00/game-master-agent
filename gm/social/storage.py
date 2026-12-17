@@ -12,10 +12,6 @@ def load_social_world(path: Path) -> SocialWorld:
     return SocialWorld.model_validate(read_json(path))
 
 
-def is_social(path: Path) -> bool:
-    return read_json(path).get("format") == "social"
-
-
 def open_social(files: SessionFiles, world: SocialWorld) -> tuple[SocialState, bool]:
     """Returns (state, resumed) for a social world, creating and saving a new game if none exists."""
     if files.state_path.exists():

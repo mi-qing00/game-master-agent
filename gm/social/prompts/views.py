@@ -4,7 +4,6 @@ from typing import Any
 
 from gm.models.social import FactKind, SocialState, SocialWorld, Volume
 from gm.social.commands import menu
-from gm.social.engine import unheard_words
 from gm.social.grid import area_of, people_in, whereabouts
 from gm.social.hearing import audience
 from gm.social.round import Round, believes, label
@@ -100,13 +99,6 @@ def kept_facts(rnd: Round, npc: str) -> list[str]:
     return [f for f, people in guarded_view(rnd, npc).items() if not people]
 
 
-def audience_missing(rnd: Round, npc: str, reply, addressed_by: str | None) -> bool:
-    """Words with no one to hear them: no talk target, nobody addressed the NPC, no one walked up to and no
-    one it is talking with (D32, D45), judged from where its walk ends (D47). The reply is sent back rather
-    than turned into a shout."""
-    return unheard_words(rnd, npc, reply, addressed_by)
-
-
 def voice_docs(world: SocialWorld) -> str:
     """How far each volume carries, as words, from the world's hearing rules (D45)."""
     out = []
@@ -137,18 +129,6 @@ def handles(rnd: Round) -> dict[str, list[str]]:
     world = rnd.world
     return {"characters": list(world.characters), "fixtures": list(world.fixtures),
             "items": [i for i in world.items if i in rnd.state.holders], "rooms": list(world.areas)}
-
-
-def lines_heard(rnd: Round, viewer: str) -> list[dict[str, Any]]:
-    """Lines the viewer heard (participant) or saw as a gesture in her room."""
-    world, state = rnd.world, rnd.state
-    out = []
-    for line in rnd.lines:
-        if line["speaker"] == viewer or viewer in line["listeners"]:
-            out.append(line)
-        elif not line["words"] and area_of(world, state, line["speaker"]) == area_of(world, state, viewer):
-            out.append(line)
-    return out
 
 
 def attitude_words(world: SocialWorld, state: SocialState) -> dict[str, str]:

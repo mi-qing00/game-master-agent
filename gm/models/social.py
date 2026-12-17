@@ -410,30 +410,39 @@ class SocialWorld(StrictModel):
         outlives the walk away from it, and the narrator placed the Hunter by the door while he stood beside
         the girl in the kitchen. Where someone is comes from the map.
 
-        A placing phrase is refused: a preposition, an article, then a word of a fixture's name or a room's id
-        (either a prefix of the other, so "by the fire" matches the fireplace). "A scar across his back" is
-        not a place, though "back" is a room."""
-        places: dict[str, str] = {}
+        A placing phrase is refused: a preposition and an article, then a place's whole name, word by word,
+        right after the article or after one word between (each word may be a prefix of the other, so "by the
+        fire" matches the fireplace and "by the old front door" the front door). A place is a fixture's name or
+        id, or a room's id. Matching whole names keeps "a scar on the back of his hand" from naming the back door.
+        """
+        articles = {"the", "a", "an"}
+        places: list[tuple[list[str], str]] = []
         for fixture_id, fixture in self.fixtures.items():
-            for word in re.findall(r"[a-z]+", (fixture.name or fixture_id.replace("_", " ")).lower()):
-                if word not in ("the", "a", "an"):
-                    places.setdefault(word, f"fixture {fixture_id}")
-        for area in self.areas:
-            places.setdefault(area.lower(), f"room {area}")
+            for label in {fixture.name or "", fixture_id.replace("_", " ")}:  # its name or its id
+                words = [w for w in re.findall(r"[a-z]+", label.lower()) if w not in articles]
+                places.append((words, f"fixture {fixture_id}"))
+        places += [(re.findall(r"[a-z]+", area.lower()), f"room {area}") for area in self.areas]
         phrase = re.compile(r"\b(?:by|at|in|near|beside|on|behind|against|under|from)\s+(?:the|a|an)\s+"
-                            r"(?:[a-z]+\s+)?([a-z]+)")
+                            r"((?:[a-z]+\s*){1,4})")
+
+        def same(word: str, place: str) -> bool:
+            return min(len(word), len(place)) >= 3 and (word.startswith(place) or place.startswith(word))
+
+        def names(after: list[str], place: list[str]) -> bool:
+            return any(len(after) - skip >= len(place)
+                       and all(same(w, p) for w, p in zip(after[skip:], place, strict=False))
+                       for skip in (0, 1))
+
         out = []
         for cid, d in self.characters.items():
             if d.card is None:
                 continue
             for match in phrase.finditer(d.card.appearance.lower()):
-                words = match.group(0).split()[2:]
-                hit = next((f"{match.group(0)!r}, {where}" for word in words for place, where in places.items()
-                            if min(len(word), len(place)) >= 3
-                            and (word.startswith(place) or place.startswith(word))), None)
+                after = match.group(1).split()
+                hit = next((where for place, where in places if place and names(after, place)), None)
                 if hit:
-                    out.append(f"characters.{cid}.card.appearance places them ({hit}): describe the person "
-                               "only; where they stand comes from the map")
+                    out.append(f"characters.{cid}.card.appearance places them ({match.group(0).strip()!r}, "
+                               f"{hit}): describe the person only; where they stand comes from the map")
                     break
         return out
 

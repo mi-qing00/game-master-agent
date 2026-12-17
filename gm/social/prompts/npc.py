@@ -6,13 +6,12 @@ import json
 from gm.models.social import FactKind, HandleType
 from gm.social.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView
 from gm.social.commands import check, menu
-from gm.social.engine import after_walk, dry_run, judgment_categories, reply_heard, walk_target
+from gm.social.engine import after_walk, dry_run, judgment_categories, reply_heard, unheard_words, walk_target
 from gm.social.grid import area_of
 from gm.social.handover import handover_problem
 from gm.social.hearing import talking_with
 from gm.social.prompts.views import (
     accusations,
-    audience_missing,
     claim_row,
     facts_held,
     guarded_view,
@@ -27,7 +26,7 @@ from gm.social.prompts.views import (
 from gm.social.round import Round, label, moods_of, pending_claims
 from gm.social.speech import guarded, spoken_guarded
 
-NPC_VERSION = "npc-9.0"
+NPC_VERSION = "npc-9.1"
 WITNESS_VERSION = "witness-7.0"
 CHOICE_VERSION = "choice-6.1"
 
@@ -181,7 +180,7 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
                     "without saying or hinting at them")
         if bad:
             return f"facts {bad} are not in FACTS YOU CAN SHARE"
-        if audience_missing(rnd, npc, reply, addressed_by) and not warned:
+        if unheard_words(rnd, npc, reply, addressed_by) and not warned:
             warned.append(True)
             here = people_here(after_walk(rnd, npc, walk_target(reply)), npc)  # D49: where the words are said
             return ("no one is addressing you and you are talking with no one, so your words reach no one: set "

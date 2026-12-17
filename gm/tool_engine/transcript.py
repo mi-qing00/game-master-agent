@@ -7,7 +7,7 @@ saves/<session>/transcript.md shows, for each player message:
   - the final narration and the notices the player saw.
 
 It is rendered from the same Event objects as events.jsonl, so it can always be rebuilt
-from the log with scripts/show_log.py. Open it in VS Code's Markdown preview or on GitHub.
+from the log (rebuild_transcript). Open it in VS Code's Markdown preview or on GitHub.
 """
 
 import datetime
@@ -94,28 +94,6 @@ def state_changes(step: Step) -> list[str]:
         new = json.dumps(new_value, ensure_ascii=False)
         lines.append(f"`{key}`: {old} → {new}")
     return lines
-
-
-def _fed_label(content: str) -> str:
-    first = content.split("\n", 1)[0].strip().rstrip(":")
-    if first.startswith("TOOL RESULT"):
-        try:
-            payload = json.loads(content.split("\n", 1)[1])
-            verdict = "ok" if payload.get("ok") else f"refused: {payload.get('reason')}"
-            return f"Fed to the model: TOOL RESULT ({verdict})"
-        except (IndexError, json.JSONDecodeError):
-            return "Fed to the model: TOOL RESULT"
-    return f"Fed to the model: {first}"
-
-
-def _fed_body(content: str) -> str:
-    head, _, rest = content.partition("\n")
-    if head.startswith("TOOL RESULT"):
-        try:
-            return _json(json.loads(rest))
-        except json.JSONDecodeError:
-            pass
-    return "```text\n" + content + "\n```"
 
 
 def _engine_block(step: Step) -> list[str]:

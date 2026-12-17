@@ -69,15 +69,6 @@ ZAI_API_KEY=your-key-here
 # optional: ZAI_BASE_URL (default https://api.z.ai/api/paas/v4), ZAI_MODEL (default glm-5.3-flash)
 ```
 
-Check the key and find the right endpoint:
-
-```bash
-python scripts/smoke_test_zhipu.py
-```
-
-Takes 5 to 30 seconds. Expected result: at least one line ending in
-`OK  {"action": "move", "argument": {"to": "merchant"}}`, then the `ZAI_BASE_URL=` line to add to `.env`.
-
 ## Play
 
 ```bash
@@ -137,13 +128,7 @@ spelled the same way everywhere ("the Innkeeper"), model prose included (D48).
 Every turn is also written to `saves/demo/transcript.md`: the observation the model was given, each
 model call with what was fed to it, its reasoning and raw reply, how the engine responded (legal or
 refused, dice, the goblin's turn, state changes, notices), and the narration. Open it in VS Code's
-Markdown preview (Cmd+Shift+V). To print a single turn in the terminal, or rebuild the file from the
-event log:
-
-```bash
-python scripts/show_log.py --event 3    # print turn 3
-python scripts/show_log.py              # rebuild saves/demo/transcript.md from events.jsonl
-```
+Markdown preview (Cmd+Shift+V).
 
 ## Blood Moon Inn (v6, branch `blood-moon`)
 
@@ -153,10 +138,12 @@ hunter warns you: the beast he tracked tonight is among the guests, wearing one 
 loose when the blood moon peaks. Help him find it, win the others to your side, and see it put down first
 (10 rounds). The innkeeper talks for money and frightens easily; the chef feeds anyone who looks cold; the
 kitchen holds evidence for anyone who looks. Clues make the hunter suspect; only a cut from a silver blade,
-showing the fur beneath, or a third clue makes him sure, and he will not shoot an unproven man. Shoot him
+showing the fur beneath, or a third clue makes him sure. He would rather not shoot an unproven man, but as
+the moon nears its peak a beast left loose feels like the greater danger (D49). Shoot him
 before the proof and he dies a man, and the soldiers take the hunter; shoot him free after it and he dodges;
 tied down after it, the night is yours.
-The map (world v3, everyone at their start) is `docs/blood_moon_map.png`. The brief is `docs/briefs/blood-moon.md`; every decision
+The map (everyone at their start) is `docs/blood_moon_map.png`, drawn from the world file by
+`python scripts/draw_inn_map.py`; run it again after changing the map. The brief is `docs/briefs/blood-moon.md`; every decision
 it did not settle is logged, with the player scenarios behind it, in `docs/briefs/blood-moon-decisions.md`.
 
 ```bash
@@ -283,11 +270,18 @@ The ending ladder (D42: exposure by silver, He Died a Man, The Wrong Man, status
 `--only judgment reactions playthroughs --runs 2 --route-runs 3`: `judgment 26/26, reactions 11/12,
 playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, None]`, invariants 0.
 
+Story v4 (D47 to D49), the full suite (`saves/evals/inn_20261217_0218.md`, after the D49 fixes): `interpreter
+117/123, facts P 0.96 R 0.96, judgment 34/39, reactions 10/18, leaks 3, playthroughs: good 0/2 hunters_night
+(wasted_bullet, moon_peak); careless 2/2 frenzy; chaos [moon_peak, moon_peak]`, invariants 0, p95 32.4 s. The
+run before the fixes (01:35) was within noise of it: `interpreter 118/123, facts 0.98/0.98, judgment 36/39,
+reactions 12/18`, good 0/2. The reaction failures are the judge reading the innkeeper's nerves as a hint.
+
 - Rounds take about 12 to 17 s at p50 (one interpreter call, NPC calls in parallel, one narrator call), up
   to about 25 s at p95 when a second NPC wave runs. Fallbacks and invariant failures: 0.
 - The interpreter's misses mostly leave out a fact carried by the player's own words.
-- The scripted good route reaches hunters_night about half the time: its messages are fixed, so it cannot
-  answer an NPC that goes its own way. A player reading the story can; see `docs/sample_run_inn/`.
+- The scripted good route reached hunters_night 3 of 3 times on world v3, and 0 of 2 on story v4, both
+  before and after D49 (below): its messages are fixed, so it cannot answer an NPC that goes its own way. A
+  player reading the story can; see `docs/sample_run_inn/`. Why the v4 route fails is not yet traced.
 - The leaks flagged in route runs are an NPC repeating something it just heard; the check counts facts
   held, not facts heard, so it flags them conservatively.
 
@@ -300,6 +294,7 @@ a wolf in two rooms), not on the shipped story, so rewriting the story cannot br
 | Test file | What it proves |
 | --- | --- |
 | `test_inn_rules.py` | Handles and refusals, every requirement and effect primitive, scores and detectors, perception, who her lines go to and their tone, quoted facts, beliefs, evidence and lies, guarded facts and leak words, persuasion, moods and calming, helpers who want the target held, refusals that name the place to stand, items at fixtures and on-arrival effects, next to with diagonals, walking past people, fixtures set in walls, the layout list, seed events, aims that let go (`times`, `every`), `none`, taking an item within reach, suspicion before proof, holding at gunpoint and every rung of the shoot ladder, exposure and hidden statuses, world rules and their looks, the loader's refusals (no-effect commands, visible changes with no look, an appearance that places its character), invariants, walking up to someone ends in their room, the reply plan the engine and its checks share |
+| `test_chronicle.py` | The chronicle (D44): one ordered event list, witnesses stamped when an event happens, a view per observer, turns from subscriptions, the narrator's passage from the player's view and her own deeds marked as hers |
 | `test_hearing.py` | Hearing by distance and volume (D45): whisper, talk and shout ranges, what the watchful and the next room perceive, who one is talking with, and the reply checks that send back a line its listener would not hear, judged from where the walk ends, including an answer to someone who has left |
 | `test_inn_views.py` | What each prompt includes and leaves out (visible items, kept facts, evidence behind an accusation, no gestures for the narrator) and what each reply check sends back, hand-overs of items included. Not prompt wording, where each person in her room stands, her own deeds marked as hers for the narrator, readings whose params do not fit their command sent back |
 | `test_inn_loop.py` | The round loop with a scripted model: waves, queue order and budget, the cook's routine and aims, retries, timeouts and fallbacks, one scripted run per ending, replay and tamper detection |
@@ -393,7 +388,7 @@ shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PL
 python -m pytest -v
 ```
 
-Takes about 2 seconds and needs no API key. Expected result: `519 passed` (goblin and inn tests together).
+Takes about 2 seconds and needs no API key. Expected result: `620 passed` (goblin and inn tests together).
 
 | Test file | What it proves |
 | --- | --- |
@@ -412,6 +407,8 @@ Takes about 2 seconds and needs no API key. Expected result: `519 passed` (gobli
 | `test_live.py` | The live log records each step in order and survives a crash mid-turn |
 | `test_evals.py` | The planner eval builds its moments correctly and its sentences never leak into the prompt |
 | `test_v4.py` | Conversation memory, exact plans, clarify, NPC reactions, the dialogue guard, the narrator's scene |
+| `test_v5.py` | v5: the player-knowledge model, dialogue acts, the planner's reasoning fields |
+| `test_v52.py` | v5.2: the planner held to its plan in code, engine-suggested fixes, heard-of knowledge, JSON NPC replies |
 
 ## Scripted demo without the model
 
@@ -480,11 +477,16 @@ gm/tool_engine/        the goblin world: a planner model calls Python tools that
   checks.py            narration consistency checks
   evals.py             the planner evaluation cases
 
-gm/social/             the Blood Moon Inn: commands as data, scores and beliefs, conversations
+gm/social/             the Blood Moon Inn: commands as data, scores and beliefs, the chronicle
   round.py             one round's state changes: scores and labels, beliefs, claims, persuasion, moods
   primitives.py        the requirement and effect building blocks world commands combine
   commands.py          check and run a command from the world file
-  conversations.py     who hears what; guarded facts; the speak effect
+  chronicle.py         the one record of what happened and who perceived it; each observer's view (D44)
+  witness.py           the policy that stamps an event's witnesses when it happens
+  scheduler.py         who gets a turn, from chronicle events (addressed, reaction, aim)
+  hearing.py           who hears a line, by distance and volume; who is talking with whom (D45)
+  speech.py            one line said aloud: guarded facts, persuasion, the speak effect
+  handover.py          words and gestures that hand an item over, for the reply checks (D46)
   engine.py            a round's steps: player action, NPC turns, verdicts, queue, the dry run of a plan
   loop.py              the round loop: interpreter, NPC waves, narrator, save
   prompts/             one module per model role, built from what that actor knows
@@ -498,16 +500,19 @@ gm/social/             the Blood Moon Inn: commands as data, scores and beliefs,
   leaks.py             the leak check: did a reply (words or gesture) give away a secret
   review.py            rebuild each NPC prompt from a logged round and judge it (scripts/review_session.py)
   log.py               the readable engine log and transcript lines
+  display.py           what the terminal shows while a round runs (--show story, demo, debug)
   evals.py             interpreter, facts, judgment and reactions evaluation cases
 
 cli.py                 terminal game showing model decisions and engine results
 schemas/               exported JSON Schema files (regenerate with scripts/export_schemas.py)
-scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer,
+scripts/               scripted playthrough, schema export, inn map drawing,
                        consistency checker, reasoning benchmark, planner and inn evals, replay,
                        session review, live log follower
 tests/                 pytest suite
-docs/                  project document (PDF), the briefs and decisions log, recorded sample runs
-presentation/          slides (PPTX) and the script that builds them
+docs/                  the briefs and decisions log, the inn map, recorded sample runs (sample_run: the
+                       goblin game at v4; sample_run_inn: Blood Moon Inn v4); project_document.pdf
+                       describes the goblin game as handed in at v4, before Blood Moon Inn
+presentation/          slides (PPTX) of the goblin game at v4
 ```
 
 ## Extending the game
