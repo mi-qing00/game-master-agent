@@ -1,34 +1,40 @@
-"""One NPC's turn, and the two small calls about NPCs: what witnesses noticed, and the
-one-werewolf choice."""
+"""One NPC's turn, and the witness call: what a character makes of what it perceived when it got no
+turn. Both judge from the same view (`judgment.JudgmentView`, D54)."""
 
 import json
 
-from gm.models.social import FactKind, HandleType
-from gm.social.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView
+from gm.models.social import HandleType
 from gm.social.commands import check, menu
-from gm.social.engine import after_walk, dry_run, judgment_categories, reply_heard, unheard_words, walk_target
+from gm.social.engine import (
+    after_walk,
+    default_audience,
+    dry_run,
+    reply_heard,
+    unheard_words,
+    walk_target,
+)
 from gm.social.grid import area_of
 from gm.social.handover import handover_problem
 from gm.social.hearing import talking_with
+from gm.social.prompts.judgment import JUDGING_RULES, JudgmentView, card_lines, judgment_table
 from gm.social.prompts.views import (
     accusations,
-    claim_row,
     facts_held,
     guarded_view,
     handles,
     held,
     in_earshot,
+    joined,
     menu_docs,
     people,
     people_here,
     voice_docs,
 )
-from gm.social.round import Round, label, moods_of, pending_claims
+from gm.social.round import Round
 from gm.social.speech import guarded, spoken_guarded
 
-NPC_VERSION = "npc-9.2"
-WITNESS_VERSION = "witness-7.0"
-CHOICE_VERSION = "choice-6.1"
+NPC_VERSION = "npc-10.1"
+WITNESS_VERSION = "witness-8.0"
 
 
 def npc_system(rnd: Round, npc: str) -> str:
@@ -37,8 +43,6 @@ def npc_system(rnd: Round, npc: str) -> str:
     card = d.card
     assert card is not None
     behaviour = "\n".join(f"- {k}: {v}" for k, v in card.behaviour.items())
-    table = [a for a in d.appraisal if a.detector.value == "judgment"]
-    judgments = "\n".join(f"- {a.category}: {a.note}" for a in table) or "(none)"
     return f"""You play {d.name} in a tense, cozy-dark fairy-tale mystery. Stay in character. You only know
 what your briefing tells you.
 
@@ -53,17 +57,19 @@ How you treat someone, by your attitude toward them:
 {behaviour}
 
 YOUR COMMANDS (parameter types in brackets)
-{menu_docs(rnd, npc)}
+{menu_docs(rnd, npc, skip=world.rules.speech_command)}
 
 JUDGMENTS you may make (only these names; "toward" is the character it is about):
-{judgments}
+{judgment_table(world, npc)}
 
 Reply with one JSON object:
-{{"intent": "<what you want from this turn, a few words; private, no one hears it>",
+{{"intent": "<what you want from this turn, under 15 words; private, no one hears it>",
   "move": "<where to walk first, or null>", "command": "<one command, or null>", "params": {{...}},
   "words": "<what you say aloud, one to three sentences, or null>",
+  "to": ["<ids of whom you speak to>"] or "everyone" or null,
   "volume": "whisper|talk|shout (null: talk)",
-  "gesture": "<what others see you do, third person, starting with a verb (\"wipes the mug\"), or null>",
+  "gesture": "<how you look as you act: a look, a posture, a small motion, third person, starting with a verb
+              (\"wipes the mug\"); what you do to people and things is your move and command; or null>",
   "facts": [{{"id": "<id from FACTS YOU CAN SHARE>", "quote": "<the exact words in your line that state it>"}}],
   "persuade": true|false,
   "manner": "calm|friendly|evasive|threatening|violent",
@@ -71,18 +77,12 @@ Reply with one JSON object:
 
 Rules:
 - Doing nothing is fine: all fields null or empty.
-- Words without a command go to whoever addressed you, else the person you walk up to, else whoever you
-  are talking with. If none of those (see WHY YOU ACT NOW and TALKING WITH), or to speak to someone else,
-  use command "{world.rules.speech_command}" with params {{"to": [ids]}} ("everyone": all who hear you).
-  Words with another command are said as you do it.
+- Speaking is not a command: what you say goes in "words", and whom you say it to in "to" (ids, or
+  "everyone" for all who hear you). With "to" null, your words go to whoever YOUR WORDS GO TO names; the
+  person you walk up to, or do something to, becomes that one. Words beside a command are said as you do it.
 - Your voice carries as far as its volume: {voice_docs(world)} Anyone who hears your words knows them,
   whoever you said them to.
-- Judge every claim in CLAIMS TO JUDGE: believe or doubt, from your knowledge, your attitude toward the
-  speaker and how believable it sounds. From someone you are cooperative toward, believe a claim unless it
-  contradicts what you know. An accusation with no evidence given and nothing you already know behind it
-  deserves doubt, unless you trust the speaker.
-- Make a judgment only when one clearly applies, and only from WHAT YOU KNOW or what you perceived; most
-  turns none does. Never judge from a guess about what someone secretly is.
+{JUDGING_RULES}
 - Use only what you know. Others know only what PEOPLE shows them and what they were told: never act as if
   someone knows more, or as if an item does something you were not told it does.
 - Things you keep to yourself stay hidden in your words AND your gesture: no glances, pauses or hints that
@@ -91,26 +91,14 @@ Rules:
 - Never state a fact you do not hold. Never reveal your secret unless your card says you would.
 - List a fact only with a quote: the exact words of your line that state it. A hint states nothing; if you
   cannot quote words that state it, leave it out. A fact whose quote is not in your words is not heard.
-- "beliefs" keys are claim ids from CLAIMS TO JUDGE only (like "c12"), never fact ids.
 - Use ids exactly as listed. Never invent names, items or facts."""
 
 
-def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
+def npc_user(rnd: Round, npc: str, why: str, detail: str, addressed_by: str | None = None) -> str:
     world, state = rnd.world, rnd.state
     me = state.characters[npc]
-    attitudes = {o: label(world, state, npc, o) for o in me.scores if state.characters[o].alive}
     beliefs = facts_held(rnd, npc)
-    told = [{"id": f, "text": world.facts[f].text, "source": f"told by {rnd.name(b.source)}"}
-            for f, b in me.beliefs.items() if b.stance == "believed" and world.facts[f].kind == FactKind.ACCUSATION]
-    doubted = [world.facts[f].text for f, b in me.beliefs.items() if b.stance == "doubted"]
-    claims = []
-    for claim in pending_claims(state, npc):
-        row = claim_row(rnd, npc, claim)
-        if npc in rnd.persuaded:
-            row["note"] = "These words sound very believable to you."
-        elif label(world, state, npc, claim.speaker) == "cooperative":
-            row["note"] = "You trust the one who said it."
-        claims.append(row)
+    mind = JudgmentView(rnd, npc)  # D54: the same view a witness call judges from
     guards = guarded_view(rnd, npc)
     kept = [f for f, people in guards.items() if not people]
     careful = {f: people for f, people in guards.items() if people}
@@ -119,20 +107,17 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
     parts = [
         f"ROUND {rnd.number} of {world.rules.max_turns}. {clock}",
         f"WHY YOU ACT NOW: {why}: {detail}",
+        *last_turn_lines(me),
         f"YOU ARE IN: {area_of(world, state, npc)}" + (" (you are detained: you cannot move)" if any(
             s.name == "detained" for s in me.statuses) else ""),
         "PEOPLE: " + json.dumps(people(rnd, npc)),
         "YOU HOLD: " + json.dumps(held(rnd, npc)),
-        "YOUR ATTITUDES: " + json.dumps(attitudes),
-        *[f"YOU FEEL: {world.rules.moods[m].feeling}" for m in moods_of(rnd, npc)],
-        "WHAT YOU KNOW: " + json.dumps(beliefs + told),
-        *([f"YOU DOUBT: {json.dumps(doubted)}"] if doubted else []),
-        "CLAIMS TO JUDGE (give each id a verdict in beliefs): " + (json.dumps(claims) if claims else "(none)"),
+        *mind.mind_lines(),
         *standoff_lines(rnd, npc),
-        # D44: both from the NPC's own view of the chronicle: only what it witnessed, when it happened.
-        "THIS ROUND YOU PERCEIVED: " + json.dumps(ChronicleView(npc, NPC_NOW).texts(rnd)),
-        "EARLIER TONIGHT: " + json.dumps(ChronicleView(npc, NPC_EARLIER).texts(rnd, dated=True)),
+        *mind.memory_lines(),
         "TALKING WITH: " + json.dumps(talking_with(rnd, npc)),
+        # D53: the engine's default listener, stated, so the agent never has to work out the rule behind it.
+        'YOUR WORDS GO TO (when "to" is null): ' + default_listener(rnd, npc, addressed_by),
         "WITHIN EARSHOT OF YOUR ORDINARY VOICE: " + json.dumps(in_earshot(rnd, npc)),
         "FACTS YOU CAN SHARE: " + json.dumps(shareable),
         *([f"FACTS YOU KEEP TO YOURSELF FOR NOW (do not say or hint at them): {json.dumps(kept)}"] if kept else []),
@@ -141,6 +126,23 @@ def npc_user(rnd: Round, npc: str, why: str, detail: str) -> str:
         "HANDLES: " + json.dumps(handles(rnd)),
     ]
     return "\n".join(parts)
+
+
+def last_turn_lines(me) -> list[str]:
+    """The NPC's own last turn and what came of it (D53): what it meant is its own private note."""
+    last = me.last_turn
+    if last is None:
+        return []
+    meant = f"you meant: {last.intent}. " if last.intent else ""
+    return [f"YOUR LAST TURN (round {last.round}): {meant}What happened: {last.result}."]
+
+
+def default_listener(rnd: Round, npc: str, addressed_by: str | None) -> str:
+    """Whom words with no "to" would reach before any walk or deed, in the briefing's words (D53)."""
+    listeners = default_audience(rnd, npc, addressed_by)
+    if listeners:
+        return json.dumps(listeners)
+    return "no one yet: name whom you speak to"
 
 
 def standoff_lines(rnd: Round, npc: str) -> list[str]:
@@ -164,109 +166,116 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
     guards = guarded_view(rnd, npc)
     kept = {f for f, people in guards.items() if not people}
     shareable = {f["id"] for f in facts_held(rnd, npc)} - kept | {a["id"] for a in accusations(world)}
-    categories = set(judgment_categories(world, npc))
+    mind = JudgmentView(rnd, npc)
 
     warned: list[bool] = []  # D32: the missing-audience note is sent once; a second miss costs the words only
 
     def check(reply) -> str | None:
+        """Every problem with the reply at once (D53), so one retry can fix them all."""
+        return joined(problems(reply))
+
+    def problems(reply) -> list[str]:
+        found: list[str] = []
         if reply.command is not None and reply.command not in verbs:
-            return f"command {reply.command!r} is not one of yours ({sorted(verbs)})"
-        to = reply.params.get("to")
-        if npc in (to if isinstance(to, list) else [to]):
-            return "params.to must not include yourself"
+            found.append(f"command {reply.command!r} is not one of yours ({sorted(verbs)})")
+        for to in (reply.to, reply.params.get("to")):
+            if npc in (to if isinstance(to, list) else [to]):
+                found.append('"to" must not include yourself')
+                break
+        named = reply.to if isinstance(reply.to, list) else [reply.to] if reply.to else []
+        strangers = [t for t in named if t != "everyone" and t not in world.characters]
+        if strangers:
+            found.append(f'"to" names {strangers}, who are not people: use ids from PEOPLE')
+        if reply.move and world.handle_type(reply.move) not in (HandleType.CHARACTER, HandleType.FIXTURE,
+                                                                 HandleType.AREA):
+            found.append(f"move target {reply.move!r} is not a person, fixture or room")
         ids = [f.id for f in reply.facts]
         bad = [f for f in ids if f not in shareable]
         if set(bad) & kept:
-            return (f"facts {sorted(set(bad) & kept)} are ones you keep to yourself for now: rewrite your words "
-                    "without saying or hinting at them")
-        if bad:
-            return f"facts {bad} are not in FACTS YOU CAN SHARE"
-        if unheard_words(rnd, npc, reply, addressed_by) and not warned:
-            warned.append(True)
-            here = people_here(after_walk(rnd, npc, walk_target(reply)), npc)  # D49: where the words are said
-            return ("no one is addressing you and you are talking with no one, so your words reach no one: set "
-                    f'"command": "{world.rules.speech_command}" and "params": {{"to": [ids of whom you speak to]}}, '
-                    f'from the people here: {here} ("everyone" only if you mean to shout to the room)')
+            found.append(f"facts {sorted(set(bad) & kept)} are ones you keep to yourself for now: rewrite your "
+                         "words without saying or hinting at them")
+        elif bad:
+            found.append(f"facts {bad} are not in FACTS YOU CAN SHARE")
+        found += mind.problems(reply)
         # D32: a gesture is seen by everyone in the room, so it may show a guarded fact only to a room that may
         # hear it.
         present = people_here(rnd, npc)
         shown = [f for f in spoken_guarded(rnd, npc, reply.gesture or "") if guarded(rnd, npc, f, present)]
         if shown:
-            return f"your gesture gives away {sorted(shown)}, which you keep to yourself: rewrite the gesture"
+            found.append(f"your gesture gives away {sorted(shown)}, which you keep to yourself: rewrite the gesture")
         # D46: only a command moves an item; a gesture or a line that hands one over must match one.
         handover = handover_problem(rnd, npc, reply.gesture, reply.words, reply.params if reply.command else None)
         if handover:
-            return handover
+            found.append(handover)
+        if found and any(p.startswith(('command ', '"to"', "move target")) for p in found):
+            return found  # the plan cannot be worked out from a reply that names what is not there
+        if unheard_words(rnd, npc, reply, addressed_by) and not warned:
+            warned.append(True)
+            here = people_here(after_walk(rnd, npc, walk_target(reply)), npc)  # D49: where the words are said
+            found.append("your words go to no one: no one addressed you and you are talking with no one. Name "
+                         f'whom you speak to in "to", from the people here: {here} ("everyone" only if you mean '
+                         "the whole room)")
         heard = reply_heard(rnd, npc, reply, addressed_by)
         hearers = [h for h in heard.hearers if h != npc] if heard else []
         said = set(ids) | set(spoken_guarded(rnd, npc, reply.words or ""))
         overheard = sorted(f for f in said if f in guards and guarded(rnd, npc, f, hearers))
         if overheard:
             others = sorted(h for h in hearers if not any(h in guards[f] for f in overheard))
-            return (f"facts {overheard} are guarded, and {others} would hear these words: they are for "
-                    f"{[guards[f] for f in overheard]} alone. Speak where only they can hear (a whisper next to "
-                    "them, or away from the others), or rewrite your words without saying or hinting at them")
-        unjudged = [c.id for c in pending_claims(rnd.state, npc) if c.id not in reply.beliefs]
-        if unjudged:
-            return f"beliefs must give a verdict (believe or doubt) for every claim; missing {unjudged}"
-        bad_j = [j.category for j in reply.judgments if j.category not in categories]
-        if bad_j:
-            return f"judgments {bad_j} are not yours ({sorted(categories) or 'none'})"
-        if reply.move and world.handle_type(reply.move) not in (HandleType.CHARACTER, HandleType.FIXTURE,
-                                                                 HandleType.AREA):
-            return f"move target {reply.move!r} is not a person, fixture or room"
+            found.append(f"facts {overheard} are guarded, and {others} would hear these words: they are for "
+                         f"{[guards[f] for f in overheard]} alone. Speak where only they can hear (a whisper next "
+                         "to them, or away from the others), or rewrite your words without saying or hinting at "
+                         "them")
         refused = dry_run(rnd, npc, reply, addressed_by)
         if refused is not None:
             what = "walk there" if refused.verb == "move" else refused.verb
-            return f"as things stand you cannot {what}: {refused.message}"
+            found.append(f"as things stand you cannot {what}: {refused.message}")
         if heard and heard.unheard:
-            return (f"{heard.unheard} would not hear a {reply.volume or 'talk'} from where you will stand "
-                    f"({voice_docs(world)}): walk closer, raise your voice, or speak to someone else")
-        return None
+            found.append(f"{heard.unheard} would not hear a {reply.volume or 'talk'} from where you will stand "
+                         f"({voice_docs(world)}): walk closer, raise your voice, or speak to someone else")
+        return found
+
     return check
 
 
-# ====================================================================== witnesses and the one-werewolf choice
+# ====================================================================== witnesses
 
 
-def witness_system() -> str:
-    return """You judge, for several characters in a fairy-tale mystery, how each reacts inside to what they
-just saw or heard. For each character use only the judgment categories listed for them, and only when one
-clearly applies, judged from what they saw and heard, not from a guess about what someone secretly is; most of
-the time none does. Also judge each listed claim: believe or doubt. An accusation with no evidence given and
-nothing the character already knows behind it deserves doubt, unless the character trusts the speaker.
+def witness_system(rnd: Round, npc: str) -> str:
+    """One character who perceived something this round but gets no turn (D54): its own call, its own context,
+    the same judging rules and card as its turn."""
+    world = rnd.world
+    card = "\n".join(card_lines(world, npc))
+    return f"""You are {world.characters[npc].name}, in a tense, cozy-dark fairy-tale mystery. You do not act now:
+you take in what you just saw and heard and decide, inside, what you make of it. You only know what your
+briefing tells you.
+
+WHO YOU ARE
+{card}
+
+JUDGMENTS you may make (only these names; "toward" is the character it is about):
+{judgment_table(world, npc)}
+
 Reply with one JSON object:
-{"judgments": {"<character id>": [{"category": "...", "toward": "<character id>"}]},
- "beliefs": {"<character id>": {"<claim id>": "believe" | "doubt"}}}"""
+{{"beliefs": {{"<claim id>": "believe"|"doubt"}}, "judgments": [{{"category": "...", "toward": "..."}}]}}
+
+Rules:
+{JUDGING_RULES}
+- Use ids exactly as listed."""
 
 
-def witness_user(rnd: Round, witnesses: list[str]) -> str:
+def witness_user(rnd: Round, npc: str) -> str:
     world, state = rnd.world, rnd.state
-    rows = []
-    for npc in witnesses:
-        d = world.characters[npc]
-        rows.append({
-            "id": npc, "name": d.name, "temperament": d.card.temperament if d.card else "",
-            "categories": {a.category: a.note for a in d.appraisal if a.detector.value == "judgment"},
-            "attitudes": {o: label(world, state, npc, o) for o in state.characters[npc].scores},
-            "saw": rnd.witnesses.get(npc, []) + ChronicleView(npc, NPC_NOW).texts(rnd)[-4:],
-            "claims": [claim_row(rnd, npc, c) for c in pending_claims(state, npc)],
-        })
-    return "CHARACTERS: " + json.dumps(rows)
+    clock = world.clock[rnd.number - 1] if 0 < rnd.number <= len(world.clock) else ""
+    mind = JudgmentView(rnd, npc)
+    return "\n".join([
+        f"ROUND {rnd.number} of {world.rules.max_turns}. {clock}",
+        f"YOU ARE IN: {area_of(world, state, npc)}",
+        "PEOPLE: " + json.dumps(people(rnd, npc)),
+        *mind.mind_lines(),
+        *mind.memory_lines(),
+    ])
 
 
-def choice_user(rnd: Round, npc: str, kept: str, new: str) -> tuple[str, str]:
-    world, state = rnd.world, rnd.state
-    me = state.characters[npc]
-    rows = []
-    for fact in (kept, new):
-        belief = me.beliefs.get(fact)
-        speakers = belief.speakers if belief else []
-        rows.append({"id": fact, "claim": world.facts[fact].text,
-                     "sources": [f"{rnd.name(s)} (you are {label(world, state, npc, s)} toward them)"
-                                 for s in speakers] or ["you worked it out yourself"]})
-    system = (f"You are {world.characters[npc].name}. There is only one werewolf. You have come to believe two "
-              "different accusations; decide which one you believe. Reply with one JSON object: "
-              '{"believe": "<accusation id>"}')
-    user = "ACCUSATIONS: " + json.dumps(rows) + "\nWHAT YOU KNOW: " + json.dumps(facts_held(rnd, npc))
-    return system, user
+def check_witness(rnd: Round, npc: str):
+    mind = JudgmentView(rnd, npc)
+    return lambda reply: joined(mind.problems(reply))

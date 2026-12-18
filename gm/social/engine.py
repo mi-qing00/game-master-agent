@@ -16,6 +16,7 @@ from gm.models.social import (
     ChronicleEvent,
     Detector,
     FactKind,
+    LastTurn,
     Manner,
     QueuedTurn,
     SocialState,
@@ -182,14 +183,15 @@ def attempt(rnd: Round, actor: str, manner: Manner, what: str) -> None:
     here = area_of(world, state, actor)
     action = Action(actor=actor, verb="attempt", params={}, area=here, manner=manner)
     rnd.log("attempt", actor=actor, manner=str(manner), what=what)
-    rnd.chronicle.record("refused", f"{rnd.name(actor)} tried something that could not be done: {what}",
+    text = commands.with_manner(f"{rnd.name(actor)} tried something that could not be done: {what}", manner)
+    rnd.chronicle.record("refused", text,
                          witnesses=rnd.chronicle.policy.room(rnd, here), actor=actor, area=here, manner=str(manner))
     for witness, me in state.characters.items():
         if witness == actor or not me.alive or area_of(world, state, witness) != here:
             continue
         if witness != world.player_id:
             appraise(rnd, witness, Detector.MANNER, actor, action=action)
-            rnd.witnesses.setdefault(witness, []).append(f"{rnd.name(actor)} tried: {what} (manner: {manner})")
+            rnd.witnesses.add(witness)
 
 
 # ====================================================================== NPC turns
@@ -277,7 +279,8 @@ def plan_reply(walked: Round, npc: str, reply: NpcReply, addressed_by: str | Non
         return ReplyPlan(deed, params if deed else {}, None, None, None, False)
     default = default_audience(walked, npc, addressed_by, walk_target(reply),
                                commands.aimed_at(walked, npc, deed, params if deed else {}))
-    named = params.get("to") if command == speech else None
+    # D53: the reply's own "to"; the speech command's params are read only so recorded replies still replay.
+    named = reply.to or (params.get("to") if command == speech else None)
     to = named or default
     asked = params.get("volume") if command == speech else None
     return ReplyPlan(deed, params if deed else {}, words or "", to, volume_of(asked or reply.volume, to),
@@ -366,6 +369,21 @@ def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply,
     return None
 
 
+def turn_result(rnd: Round, npc: str, outcomes: list[commands.Outcome], unheard: bool = False) -> str:
+    """What came of an NPC's turn, in words for its next briefing (D53): each deed done or refused and why."""
+    world = rnd.world
+    parts = []
+    for outcome in outcomes:
+        if not outcome.ok:
+            parts.append(f"you could not {outcome.verb.replace('_', ' ')}: {outcome.message}")
+        elif outcome.command is not None:
+            parts.append(commands.describe(world, world.commands[outcome.command], npc,
+                                           {k: v for k, v in outcome.params.items() if k != "words"}))
+    if unheard:
+        parts.append("your words reached no one")
+    return "; ".join(parts) or "you did nothing"
+
+
 def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> list[commands.Outcome]:
     """Apply one NPC's validated reply in queue order. Words without a command become talk; words with
     another command are said right after it (D27)."""
@@ -400,6 +418,9 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
             outcomes.append(commands.run(rnd, npc, speech, {"to": plan.to, "words": plan.words,
                                                             "volume": plan.volume},
                                          facts=facts, persuade=reply.persuade, manner=reply.manner))
+    rnd.state.characters[npc].last_turn = LastTurn(
+        round=rnd.number, intent=reply.intent,
+        result=turn_result(rnd, npc, outcomes, unheard=plan.words is not None and plan.to is None))
     if reply.gesture:
         rnd.log("gesture", npc=npc, gesture=reply.gesture)
         for line in rnd.lines[::-1]:
@@ -466,6 +487,16 @@ def took_turn(rnd: Round, entry: QueuedTurn) -> None:
         rnd.state.characters[entry.npc].aim_turns.setdefault(str(entry.aim), []).append(rnd.number)
 
 
+def witnesses_due(rnd: Round, acted: list[str]) -> list[str]:
+    """Who gets a witness call this round (D54): every living NPC that took no turn and has claims to judge, or
+    saw a deed aimed at it or done in anger (`rnd.witnesses`). Claims first, then the world's fixed order."""
+    world, state = rnd.world, rnd.state
+    order = {name: i for i, name in enumerate(world.rules.npc_order)}
+    due = [n for n in world.characters if n != world.player_id and n not in acted and state.characters[n].alive
+           and (pending_claims(state, n) or n in rnd.witnesses)]
+    return sorted(due, key=lambda n: (not pending_claims(state, n), order.get(n, 99)))
+
+
 def order_queue(world: SocialWorld, entries: list[QueuedTurn]) -> list[QueuedTurn]:
     """One entry per NPC, its most urgent reason first (the earliest event for that reason); then in the order
     of the events they answer, so a reply follows the line it answers (D44); ties in the world's fixed order."""
@@ -509,8 +540,7 @@ def invariants(world: SocialWorld, state: SocialState, rnd: Round | None = None,
     for npc, me in state.characters.items():
         believed = {world.facts[f].about for f, b in me.beliefs.items()
                     if b.stance == "believed" and world.facts[f].kind == FactKind.ACCUSATION}
-        pending_choice = rnd is not None and any(c[0] == npc for c in rnd.choices)
-        if len(believed) > 1 and not pending_choice and npc != world.player_id:
+        if len(believed) > 1 and npc != world.player_id:
             problems.append(f"{npc} believes accusations against {sorted(believed)}")
         heard = {c.fact: c for c in me.claims}
         for fact, belief in me.beliefs.items():

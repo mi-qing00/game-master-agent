@@ -849,12 +849,27 @@
           "title": "Gesture",
           "type": "array"
         },
+        "not_after": {
+          "description": "D53: a hand-over word right after one of these is a noun (\"eyes on his hands\"), not a deed.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Not After",
+          "type": "array"
+        },
         "speech": {
           "items": {
             "type": "string"
           },
           "title": "Speech",
           "type": "array"
+        },
+        "window": {
+          "default": 6,
+          "description": "D53: the item must be named within this many words after the hand-over word: the thing it acts on.",
+          "minimum": 1,
+          "title": "Window",
+          "type": "integer"
         }
       },
       "title": "HandoverWords",
@@ -1300,6 +1315,13 @@
           "description": "Status name -> how others see it (D42).",
           "title": "Statuses",
           "type": "object"
+        },
+        "witness_calls_per_round": {
+          "default": 4,
+          "description": "Witness calls a round (D54): one per character who perceived something but got no turn, run in parallel, apart from the NPC turn budget. Past it, claims wait for the character's next call.",
+          "minimum": 0,
+          "title": "Witness Calls Per Round",
+          "type": "integer"
         }
       },
       "required": [

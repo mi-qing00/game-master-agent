@@ -258,7 +258,7 @@ def test_the_npc_check_judges_an_unnamed_audience_from_where_the_walk_ends():
     place(state, "player", BY_COOK)  # in the back room
     walks_off = NpcReply(move="back", words="Supper's two coppers.")
     problem = check_npc(rnd, "keeper", None)(walks_off)
-    assert problem and "reach no one" in problem
+    assert problem and "go to no one" in problem
     assert state.characters["keeper"].pos == (8, 4)  # the check walked a scratch copy
     named = NpcReply(move="back", command="talk", params={"to": ["player"]}, words="Supper's two coppers.")
     assert check_npc(rnd, "keeper", None)(named) is None
@@ -296,5 +296,5 @@ def test_the_npc_check_sends_back_an_answer_to_someone_who_has_left():
     _, state, rnd = rules_round()
     place(state, "player", BY_COOK)  # she has gone into the back room
     problem = check_npc(rnd, "guard", "player")(NpcReply(words="Hold still."))
-    assert problem and "reach no one" in problem
+    assert problem and "go to no one" in problem
     assert check_npc(rnd, "guard", "player")(NpcReply(move="player", words="Hold still.")) is None

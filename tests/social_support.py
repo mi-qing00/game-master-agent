@@ -63,11 +63,10 @@ class Script:
     model = "scripted"
 
     def __init__(self, player: list[dict[str, Any]], npcs: dict[tuple[int, str], Reply] | None = None,
-                 witness: Reply | None = None, choice: Reply | None = None) -> None:
+                 witnesses: dict[tuple[int, str], Reply] | None = None) -> None:
         self.player = list(player)
         self.npcs = npcs or {}
-        self.witness = witness
-        self.choice = choice
+        self.witnesses = witnesses or {}
         self.keys: list[str] = []
         self.narrated: list[str] = []  # what the narrator was given, round by round
 
@@ -76,19 +75,16 @@ class Script:
         round_number = int(key.split(":")[0][1:])
         if ":interpreter:" in key:
             return self._text(self.player.pop(0), messages)
-        if ":npc:" in key:
+        if ":npc:" in key or ":witness:" in key:
             npc = key.split(":")[2].split("#")[0]
-            reply = self.npcs.get((round_number, npc), {})
+            table = self.npcs if ":npc:" in key else self.witnesses
+            reply = table.get((round_number, npc), {})
             value = reply(messages) if callable(reply) else reply
             if isinstance(value, dict):
                 # The harness demands a verdict per pending claim; unscripted ones are doubted (neutral).
                 verdicts = {c: "doubt" for c in pending_ids(messages)}
                 value = {**value, "beliefs": {**verdicts, **value.get("beliefs", {})}}
             return self._text(value, messages)
-        if ":witness:" in key:
-            return self._text(self.witness or {}, messages)
-        if ":choice:" in key:
-            return self._text(self.choice or {"believe": "none"}, messages)
         # The narrator keeps the slot contract (D44): a fixed line, then every line slot it was given, in order.
         self.narrated.append(messages[-1]["content"])
         slots = re.findall(r'"slot": "(\{L\d+\})"', messages[-1]["content"])

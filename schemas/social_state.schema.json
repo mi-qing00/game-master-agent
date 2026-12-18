@@ -81,6 +81,18 @@
           "title": "Claims",
           "type": "array"
         },
+        "last_turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LastTurn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An NPC's own last turn and what came of it."
+        },
         "pos": {
           "maxItems": 2,
           "minItems": 2,
@@ -311,6 +323,31 @@
         "text"
       ],
       "title": "JournalLine",
+      "type": "object"
+    },
+    "LastTurn": {
+      "additionalProperties": false,
+      "description": "An NPC's own last turn, told back to it next time, so a plan can run over several turns (D53). Private to\nthat NPC: its intent was never heard by anyone.",
+      "properties": {
+        "intent": {
+          "default": "",
+          "title": "Intent",
+          "type": "string"
+        },
+        "result": {
+          "default": "",
+          "title": "Result",
+          "type": "string"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "round"
+      ],
+      "title": "LastTurn",
       "type": "object"
     },
     "ScoreChange": {

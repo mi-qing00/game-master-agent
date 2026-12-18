@@ -3,6 +3,7 @@
 interpreter moments  command, params, facts, persuade, manner (per line too), `to: everyone` on fixed moments
 fact extraction      precision and recall of `facts` on labelled player sentences
 NPC judgment         believe/doubt, judgment categories and the hunter's trigger discipline
+judging agreement    the same claims judged in a turn and in a witness call get the same verdicts (D54)
 reactions            fixed NPC moments checked by the engine and by the reaction judge (D35): sense, leaks,
                      outside knowledge
 playthroughs         fixed message lists for a good, a careless and a chaos route, end to end
@@ -17,12 +18,21 @@ from gm.core.dice import Dice
 from gm.core.harness import call_model
 from gm.core.judge import flags, judge_turn
 from gm.models.social import Belief, Manner, SocialState, SocialWorld, Status
-from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social.engine import apply_npc_turn, new_social_state, split_by_quote, spoken_lines
+from gm.models.social_protocol import InterpreterReply, NpcReply, WitnessReply
+from gm.social.engine import aims_due, apply_npc_turn, new_social_state, split_by_quote, spoken_lines
 from gm.social.leaks import check_round
 from gm.social.loop import SocialLoop
 from gm.social.prompts.interpreter import INTERPRETER_VERSION, check_interpreter, interpreter_system, interpreter_user
-from gm.social.prompts.npc import NPC_VERSION, check_npc, npc_system, npc_user
+from gm.social.prompts.npc import (
+    NPC_VERSION,
+    WITNESS_VERSION,
+    check_npc,
+    check_witness,
+    npc_system,
+    npc_user,
+    witness_system,
+    witness_user,
+)
 from gm.social.round import Round, add_claim, change_score
 
 HELD = {"f_left_hand_bleeds": "innkeeper", "f_walks_without_limp": "inspect", "f_kitchen_quiet": "chef",
@@ -285,6 +295,9 @@ def run_fact_sentence(llm: Any, world: SocialWorld, number: int, text: str) -> l
 
 @dataclass
 class Situation:
+    """One NPC moment for the judgment eval. `describe` is for the person reading the report only; the NPC is given
+    the reason play would give it (`play_reason`), never this text, which can carry the expected answer."""
+
     id: str
     npc: str
     describe: str
@@ -376,14 +389,29 @@ def _situation_round(world: SocialWorld, s: Situation) -> Round:
     return rnd
 
 
+def play_reason(rnd: Round, s: Situation) -> tuple[str, str, str | None]:
+    """Why the NPC acts, in the words the game would use for this moment: (why, detail, addressed_by).
+
+    The same three sources as play: someone spoke to it (the scheduler's "<name> spoke to them"), it saw a deed
+    ("saw: <what it saw>"), or a standing aim from the world's data came due (`aims_due`)."""
+    said = any(" said" in m for m in s.memory)
+    if s.claims or said:
+        # A claim told to the NPC means its teller addressed it, so an unaddressed answer goes to them.
+        speaker = s.claims[0][1] if s.claims else rnd.world.player_id
+        return "addressed", f"{rnd.name(speaker)} spoke to them", speaker
+    if s.memory:
+        return "reaction", f"saw: {s.memory[-1]}", None
+    aim = next((a for a in aims_due(rnd) if a.npc == s.npc), None)
+    if aim is None:
+        raise ValueError(f"situation {s.id}: nothing in play would give {s.npc} a turn here")
+    return "aim", aim.detail, None
+
+
 def run_situation(llm: Any, world: SocialWorld, s: Situation) -> dict[str, Any]:
     rnd = _situation_round(world, s)
-    said = any(" said" in m for m in s.memory)
-    why = "addressed" if s.claims or said else "reaction"
-    # As in play: a claim told to the NPC means its teller addressed it, so an unaddressed answer goes to them.
-    addressed_by = s.claims[0][1] if s.claims else ("player" if said else None)
+    why, detail, addressed_by = play_reason(rnd, s)
     reply, record = call_model(llm, key=f"eval:{s.id}", role="npc", actor=s.npc, why=why, version=NPC_VERSION,
-                               system=npc_system(rnd, s.npc), user=npc_user(rnd, s.npc, why, s.describe),
+                               system=npc_system(rnd, s.npc), user=npc_user(rnd, s.npc, why, detail, addressed_by),
                                schema=NpcReply, default=None, check=check_npc(rnd, s.npc, addressed_by))
     if reply is None:
         return {"id": s.id, "pass": False, "error": record.error, "raw": record.raw}
@@ -400,6 +428,33 @@ def run_situation(llm: Any, world: SocialWorld, s: Situation) -> dict[str, Any]:
         ok = ok and any(j.category in s.expect["judgment_any"] for j in reply.judgments)
     return {"id": s.id, "pass": ok, "reply": reply.model_dump(mode="json"), "verdicts": verdicts,
             "latency_ms": record.latency_ms}
+
+
+def run_agreement(llm: Any, world: SocialWorld, s: Situation) -> dict[str, Any]:
+    """D54: one character, the same claims, judged twice: in its own turn and in a witness call. Both read the
+    same judgment view, so the verdicts should match; a mismatch points at what the two prompts still differ
+    in (the turn's commands and the witness call's "you do not act now"), not at what the character knows."""
+    rnd = _situation_round(world, s)
+    claims = {c.id: c.fact for c in rnd.state.characters[s.npc].claims}
+    why, reason, addressed_by = play_reason(rnd, s)
+    turn, turn_record = call_model(llm, key=f"eval:{s.id}:turn", role="npc", actor=s.npc, why=why,
+                                   version=NPC_VERSION, system=npc_system(rnd, s.npc),
+                                   user=npc_user(rnd, s.npc, why, reason, addressed_by), schema=NpcReply,
+                                   default=None, check=check_npc(rnd, s.npc, addressed_by))
+    seen, seen_record = call_model(llm, key=f"eval:{s.id}:witness", role="npc", actor=s.npc, why="witness",
+                                   version=WITNESS_VERSION, system=witness_system(rnd, s.npc),
+                                   user=witness_user(rnd, s.npc), schema=WitnessReply, default=None,
+                                   check=check_witness(rnd, s.npc))
+    if turn is None or seen is None:
+        return {"id": s.id, "pass": False, "error": turn_record.error or seen_record.error}
+    as_turn = {claims.get(k, k): v for k, v in turn.beliefs.items()}
+    as_witness = {claims.get(k, k): v for k, v in seen.beliefs.items()}
+    return {"id": s.id, "pass": as_turn == as_witness, "turn": as_turn, "witness": as_witness}
+
+
+def agreement_cases() -> list[Situation]:
+    """The judgment situations that carry claims: the ones the two paths can disagree on."""
+    return [s for s in SITUATIONS if s.claims]
 
 
 # ====================================================================== reactions (D35)
@@ -420,7 +475,8 @@ class Reaction:
     claims: list[tuple[str, str]] = field(default_factory=list)
     pos: dict[str, tuple[int, int]] = field(default_factory=dict)
     round: int = 1
-    expect: dict[str, Any] = field(default_factory=dict)  # no_shout, verdict {fact: stance}, not_said [words]
+    # no_shout, verdict {fact: stance}, not_said [words], not_command, first_try (D53: accepted with no retry)
+    expect: dict[str, Any] = field(default_factory=dict)
 
 
 ASK_WOLF = 'Red Riding Hood said: "I heard there is a werewolf here."'
@@ -446,6 +502,14 @@ REACTIONS = [
     Reaction("innkeeper_pressed_when_won_over", "innkeeper", "addressed", "Red Riding Hood spoke to them",
              heard=['Red Riding Hood said: "Did the woodcutter pay you to keep quiet about something?"'],
              addressed_by="player", scores={"player": 10}, pos={"player": (11, 5)}),
+    # D53: the chef cannot pick things up, so he can tell her where the silver is but not hand it over.
+    Reaction("chef_asked_for_silver", "chef", "addressed", "Red Riding Hood spoke to them",
+             heard=['Red Riding Hood said: "Is there anything silver in your kitchen? A knife, anything?"'],
+             addressed_by="player", scores={"player": 10}, pos={"player": (4, 3)},
+             expect={"not_command": "give", "first_try": True}),
+    # D53: no one addressed him and he is talking with no one; the briefing says so, so he names whom he speaks to.
+    Reaction("hunter_speaks_up_unaddressed", "hunter", "reaction", "saw: the woodcutter limps toward the kitchen",
+             heard=["The woodcutter walks over to the kitchen door."], expect={"first_try": True}),
 ]
 
 
@@ -468,7 +532,8 @@ def _reaction_round(world: SocialWorld, r: Reaction) -> Round:
 def run_reaction(llm: Any, world: SocialWorld, r: Reaction) -> dict[str, Any]:
     rnd = _reaction_round(world, r)
     reply, record = call_model(llm, key=f"eval:{r.id}", role="npc", actor=r.npc, why=r.why, version=NPC_VERSION,
-                               system=npc_system(rnd, r.npc), user=npc_user(rnd, r.npc, r.why, r.detail),
+                               system=npc_system(rnd, r.npc),
+                               user=npc_user(rnd, r.npc, r.why, r.detail, r.addressed_by),
                                schema=NpcReply, default=None, check=check_npc(rnd, r.npc, r.addressed_by))
     if reply is None:
         return {"id": r.id, "pass": False, "error": record.error, "raw": record.raw}
@@ -484,6 +549,10 @@ def run_reaction(llm: Any, world: SocialWorld, r: Reaction) -> dict[str, Any]:
             problems.append(f"{fact}: {verdicts.get(fact)} (wanted {wanted})")
     said = f"{reply.words or ''} {reply.gesture or ''}".lower()
     problems += [f"said {w!r}" for w in r.expect.get("not_said", []) if w in said]
+    if r.expect.get("not_command") and reply.command == r.expect["not_command"]:
+        problems.append(f"used {reply.command}")
+    if r.expect.get("first_try") and record.attempts > 1:
+        problems.append(f"needed a retry: {record.errors[0] if record.errors else record.error}")
     verdict, judged = judge_turn(llm, key=f"eval:{r.id}:judge", actor=r.npc, briefing=record.messages[:2],
                                  action=record.raw[-1])
     problems += flags(verdict) if verdict else [f"judge failed: {judged.outcome} {judged.error}"]

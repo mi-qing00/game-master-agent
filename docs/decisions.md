@@ -1,6 +1,6 @@
 # Decision log
 
-Every design decision behind the Blood Moon Inn, D1 to D52, in the order they were made. Each entry gives the
+Every design decision behind the Blood Moon Inn, D1 to D54, in the order they were made. Each entry gives the
 question, two or three short player scenarios, the choice and why. Entries marked **Ask Qing** changed what
 the player experiences and needed her yes. Summaries by subject are in [system-design.md](system-design.md)
 (section 16) and [agent-design.md](agent-design.md) (section 13); open questions are in
@@ -13,18 +13,18 @@ the player experiences and needed her yes. Summaries by subject are in [system-d
 | Worlds, schemas, packages | D1, D2, D29 |
 | Commands and the loader | D3, D18, D46 (loader checks), D49.7 |
 | Rounds, turns and time | D7, D10, D12, D13, D22, D38, D43.3, D44, D46.1, D47.3 |
-| Minds: claims, beliefs, persuasion | D4, D5, D14, D15, D24, D30.1, D33, D47.2 |
+| Minds: claims, beliefs, persuasion | D4, D5, D14, D15, D24, D30.1, D33, D47.2, D53.1, D54 |
 | Secrets and leaks | D17, D19, Review fixes (T2), D32, D45 |
-| Speech, hearing and audience | D16, D20, D21, D27, D28, D30, D32, D39, D45 |
+| Speech, hearing and audience | D16, D20, D21, D27, D28, D30, D32, D39, D45, D53.2 |
 | The interpreter | D8, D23, D39, D41, D49.7 |
-| NPC agents | D6, D9, D27, D32, D37, D47.6, D49.2, D50 |
+| NPC agents | D6, D9, D27, D32, D37, D47.6, D49.2, D50, D53, D54 |
 | The narrator and dialogue | D25, D34, D44, D49.4, D52 |
 | The chronicle | D43, D44, D47.1 |
 | The reaction judge | D35 |
 | The map | D37, D40, D41, D49.3, D49.5 |
 | Story and endings | D36, D40, D42, D47, D49.8, D51 |
 | The player's screen | D11, D26, D31, D48, D50, D52.3 |
-| Failures and reliability | D37, D49, D51.3 |
+| Failures and reliability | D37, D49, D51.3, D53.7, D53.8 |
 
 **Replaced or narrowed later**
 
@@ -39,6 +39,9 @@ the player experiences and needed her yes. Summaries by subject are in [system-d
 | D38's walk home, "home" as a place | D41 |
 | D40 (`room_upstairs` status) | D51 (the room key) |
 | D44 (engine raises the rifle on hostile) | D46.1 |
+| D32 (the talk command for words with no audience) | D53.2 (`to` in every NPC reply, the default stated) |
+| D46 hand-over words in one sentence | D53.6 (a verb acting on the item) |
+| D6 C (one batched witness call) and the one-werewolf choice call | D54 (a witness call per character; the choice made while judging) |
 
 ---
 
@@ -1253,3 +1256,151 @@ for it, and some epilogues hold the hidden truth (who the beast was) that rule 4
 3. **The ending is named once (agreed).** The engine no longer adds an "Ending: <title> (<type>)" notice; the
    ending screen's title carries the type instead ("── Into the Storm (bad) ──"). The chronicle's ending event
    and the demo's engine line are unchanged.
+
+## D53. Knowing versus being told; one way to speak; refusals that say what would work; retries that fix everything at once (2026-12-17)
+
+A playtest showed five problems with one set of causes. The Hunter was asked to judge "a werewolf hides in this
+inn", which he knew before the night began, and the player's notebook wrote "You know: silver..." a second time
+when he whispered it to her. An NPC lost its first attempt for speaking with no one to hear it, because the
+prompt gave it a chain of rules to work out its default listener. The Chef tried to hand over his silver knife,
+which lies in the dresser and which he has no command to pick up; the refusal said only "you do not hold it",
+and he tried again the next turn. The Hunter's gesture "eyes on his hands" was read as handing his rifle over,
+the message did not say which words matched, he sent the same gesture back and lost the turn. An intent over
+120 characters was refused outright, spending the one retry on a field no one acts on. And the live log showed
+one line per call: the first refused attempt and its problem were overwritten by the second.
+
+Scenarios:
+- She tells the Hunter "there's a werewolf here". He knows; nothing happens in his mind, and he is not asked to
+  judge it. The woodcutter, who overheard, still gets a claim.
+- She asks the Chef for silver. He cannot fetch it, and the briefing told him so after the first try; he tells
+  her where it is.
+- The Hunter keeps his rifle in the crook of his arm, eyes on the woodcutter's hands: no hand-over.
+
+1. **How a fact was learned is kept apart from who else said it.** A belief already has both (`source` and
+   `strong`, `speakers`); `believe()` treated a new speaker as news even behind first-hand knowledge. Now:
+   - a claim is not made to a listener who knows the fact first-hand (`belief_known` in the log);
+   - a believed fact heard again writes no journal line and fires no rules; a new speaker is added as support
+     only behind hearsay, where it counts for accusations (`belief_support`);
+   - a second speaker behind a hearsay belief still makes a claim, so the listener's trust decides whether that
+     speaker counts. A doubt then leaves the belief standing and only refuses the support (`support_refused`).
+     The proposal had dropped this claim; keeping it stops a distrusted speaker from adding support unjudged;
+   - the belief log line prints the source actually stored.
+2. **One way to speak (Ask Qing: agreed).** Every NPC reply carries `words`, `to` and `volume` together; `talk` is
+   no longer in an NPC's command list. With `to` null the engine's default listener applies, and the briefing
+   now states it: `YOUR WORDS GO TO (when "to" is null): ["hunter"]`, or "no one yet: name whom you speak to".
+   The agent no longer works out the rule. A `to` naming someone who is not a person, or itself, is sent back.
+   Recorded replies with the old `talk` command still replay. npc-10.0.
+3. **NPCs do not take things (Ask Qing: agreed).** The world keeps `take` for the player only.
+4. **A refusal says what would work.** Requirements may register a remedy (`@remedy`, beside `@requirement`),
+   worked out from world data and the actor's own commands. `holds` says whose hands a visible item is in,
+   when that is in plain view; otherwise "would have to take it first, where it lies" or "has no way to pick
+   things up; only someone who can could fetch it". It never says where a hidden item lies. `within_reach`
+   names whose hands an item is in. The hand-over check uses the same remedy.
+5. **An NPC is told its last turn.** `CharacterState.last_turn` holds its intent and what came of it (each deed
+   done, or refused with the engine's reason; words that reached no one). Its next briefing opens with
+   `YOUR LAST TURN (round N): you meant: ... What happened: ...`. Only that NPC sees it, so a plan can run over
+   turns without a planner and without leaking.
+6. **Hand-overs need a verb acting on the item.** A hand-over word right after a possessive or an article
+   (`rules.handover.not_after`) is a noun, and the item must come within `rules.handover.window` words after
+   it. Every hand-over problem quotes the matched words. The gesture field now suggests "how you look as you
+   act ... what you do to people and things is your move and command".
+7. **One retry fixes everything.** The NPC and interpreter checks return every problem at once, numbered; a
+   schema failure lists every field. The intent (both replies, 120 characters) and the NPC gesture (160) are
+   trimmed at a word and noted in the call record, not refused; the prompts suggest "under 15 words".
+   interpreter-13.2.
+8. **Each attempt is seen.** `CallRecord.errors` keeps one problem per refused attempt (`error` stays the last,
+   for older readers), and `call_model` reports each refusal to an `on_attempt` listener the moment it happens.
+   The live log writes it as an `attempt` record (under a lock, since NPC calls run in parallel); demo mode
+   prints it in the character's colour ("sent back", or "refused again" in bold); the transcript shows every
+   attempt beside its own problem.
+9. **Evals.** Two reactions: the Chef asked for silver (no `give`, accepted first try) and the Hunter speaking
+   up unaddressed (accepted first try). A reaction may now expect `not_command` and `first_try`.
+
+10. **Her notices come from the chronicle (step 5).** The player's screen notices were a list apart (refusals
+    and rolls), so a hand-over she saw reached the narrator but not her screen. Now `Round.notices` is read
+    from her own view of this round's chronicle (`PLAYER_SCREEN`: notice events she perceived, and her own
+    refusals as "Not done: <the engine's reason>"). Only dice lines stay apart, since numbers are not world
+    events; each is placed by the chronicle `seq` it happened at. An item changing hands in front of her, a
+    sound from another room, words that did not carry: all are listed once, from one source. Replays of
+    sessions recorded before this report "notices differ" where such events happened.
+
+## D54. One judgment view; a witness call per character; the one-werewolf choice made while judging (2026-12-17)
+
+D6 judged in three places with three different briefings. Inside its turn an NPC saw what it knew with its
+sources, its claims with the speaker's trust, and its whole chronicle view. Everyone who perceived something
+but got no turn was judged in one batched call: all of them in one context, each shown only a name, a
+temperament, its judgment table, its attitudes, four lines of memory and its claims, and told to judge "from
+your knowledge" without being given any. Then, if a belief left a character with two accusations against
+different people, a third call (the "choice") asked which to keep, after the contradiction was already in the
+state. Reading the rendered prompts showed the costs:
+
+- **A leak channel.** The batch put the Woodcutter's temperament ("quick to turn suspicion onto someone else")
+  in the same context as the Innkeeper's verdicts. One character's secrets could shape another's judgment, and
+  no check could see it.
+- **The same claim, judged on different information.** A bystander doubted what it would have believed in its
+  own turn, because the witness prompt left out what it knew and everything before the last four lines.
+- **The accused judged a claim about itself.** `believe` already refused the belief ("about themselves"), but
+  `add_claim` still made the claim, so the Woodcutter was asked for a verdict on "the Woodcutter is the beast".
+- **A repair after the fact.** The choice call saw two accusations and none of the knowledge behind either.
+- **Duplicate memory.** A deed aimed at a witness reached it twice: once from `rnd.witnesses`, once from the
+  chronicle. And the manner ("violent") existed only in the first, so the NPC turn never saw it.
+- **A label that contradicted the words.** "Evidence given: none: just the accusation" sat next to a line in
+  which the player named the bleeding hand: she does not hold that fact, so it was rightly not credited, but
+  the label read as if nothing was said.
+
+Scenarios:
+- She tells the Hunter "the Woodcutter is the beast". The Innkeeper overhears and takes no turn. In her own
+  witness call she sees what she knows, her attitude to the girl, her memory of the night, and this claim. She
+  never sees the Woodcutter's card. The Woodcutter, the one accused, gets no claim to judge; his reaction turn
+  answers it.
+- The Hunter already believes the Chef is the beast, on the girl's word. The Innkeeper tells him it is the
+  Woodcutter. His claim row says "conflicts with: you believe the Chef is the werewolf, because Red Riding
+  Hood said it (you are cooperative toward them)". If he believes it, the Chef accusation is dropped. If he
+  had found the fur himself, the hearsay would be doubted instead.
+- Five people perceive a fight and none acts: four witness calls run at once, apart from the four NPC turns.
+  The fifth character's claims wait for its next call, and the log says so.
+
+Choice:
+1. **One judgment view** (`gm/social/prompts/judgment.py`, `JudgmentView`). Attitudes, feelings, what it knows
+   with how it learned it, doubts, claims to judge, and this round's and earlier memory from its own chronicle
+   view: one builder, used by `npc_user` and `witness_user`. The judging rules (`JUDGING_RULES`), the judgment
+   table and the reply check (`problems`) are shared too, so a verdict rests on the same knowledge wherever it
+   is made. A test keeps the two briefings' judgment lines identical.
+2. **A witness call per character** (`r{n}:witness:{npc}`), in its own context, run in parallel like a wave of
+   NPC turns. `witnesses_due` picks every living NPC that took no turn and has claims to judge or saw a deed
+   aimed at it or done in anger; claims first, then the world's order. The calls have their own budget
+   (`witness_calls_per_round`, default 4), apart from `npc_calls_per_round`, because a witness call is short
+   and never acts; past the budget, claims stay pending for the character's next turn or call. The reply is
+   checked and sent back once like a turn (`check_witness`). Witness v8.0, NPC v10.1.
+3. **The one-werewolf choice is made while judging.** A claim that would replace a believed accusation carries
+   "conflicts with" and why the old one is held; the shared rules say there is one werewolf. Believing the new
+   one is the choice: `_one_werewolf` doubts the older belief, with one exception from D53's knowing versus
+   being told: an accusation backed by the character's own evidence is not replaced by one that is not (the
+   new one is doubted). The choice call, `ChoiceReply`, `choice_user`, `rnd.choices` and `resolve_choice` are
+   gone, and the invariant no longer needs to allow a pending choice.
+4. **No claim about the listener itself.** `add_claim` skips an accusation whose subject is the listener, logged
+   as `claim_skipped` ("about themselves"). Everyone knows what they are; the accused answers in a reaction
+   turn, not with a verdict.
+5. **What was seen is read from the chronicle only.** `rnd.witnesses` is now a set saying who gets a witness
+   call. A deed done in any manner but calmly says so in its chronicle line ("The Hunter grabs the Woodcutter
+   (violent)."), so the turn, the witness call and the narrator all see it, from one source.
+6. **An unbacked accusation reads "none you can check: only their word"**, which stays true next to the words
+   the listener heard.
+7. **A new eval, `agreement`** (`scripts/eval_inn.py --only agreement`): each judgment situation with claims is
+   judged in a turn and in a witness call, and the verdicts are compared by fact. The turn is given the reason
+   play gives ("Red Riding Hood spoke to them"), not the case's description.
+
+First run (3 runs each): turn and witness agree on 23 of 27. Three of the four differences are one case
+(`unsupported_accusation`: the Hunter on a bare accusation) where each path itself flips between runs, so the
+gap is mostly sampling on a borderline case, not a difference in what the two paths know.
+
+8. **The judgment eval gives the reason play would give.** The agreement run showed that `run_situation` passed
+   each case's own description as the NPC's reason for acting ("the girl accuses the chef with nothing behind
+   it"), which can carry the expected answer. `play_reason` now picks the reason from the same three sources
+   as play: someone spoke to the NPC ("Red Riding Hood spoke to them"), it saw a deed ("saw: ..."), or an aim
+   from the world's data came due (`aims_due`). The description stays for the report only, and a test keeps
+   it out of the reason. Judgment still passes 13/13 (one run, `saves/evals/inn_20261217_1921.md`), so the
+   earlier result did not depend on the leaked answer.
+
+Replays of sessions recorded before D54 have `witness:batch` and `choice` keys that no longer exist; those
+rounds replay with the witness default (no verdicts) and report the difference.

@@ -230,7 +230,7 @@ Both games print through `gm/core/terminal.py`, one style per role:
 | story | plain, wrapped | narration, the scene |
 | speech | **Name (to you):** "words" [gesture] | dialogue, word for word, with the speaker's gesture |
 | game master | yellow `(Game master) ...` | clarifying questions, declines, a failed model call |
-| notice | magenta `  » text` | rolls, items changing hands, refusals |
+| notice | magenta `  » text` | what you perceived plainly this round (items changing hands, sounds from afar, words that did not carry), your refusals with the reason, and dice rolls, in the order they happened |
 | log | dim | the live system log; refusals in bold |
 
 Text wraps at word boundaries to the terminal width, at most 88 columns. Every role has a text marker, so
@@ -250,7 +250,7 @@ understood them), prose again. At `demo` and `debug`, notices (») follow.
 | Level | Shows while a round runs |
 | --- | --- |
 | `story` | Nothing; only the passage and the dialogue |
-| `demo` | Each agent's decision as it is made: who acted and why it got a turn, its intent, and the deed it chose in plain words, marked ✓ ok, ↺ sent back once, or ✗ fell back to a safe default. Then the engine's refusals, the deeds it allowed, the world rules that fired, and the ending. An agent that plays a character prints in that character's colour; the interpreter in teal; the engine dim |
+| `demo` | Each agent's decision as it is made: who acted and why it got a turn, its intent, and the deed it chose in plain words, marked ✓ ok or ✗ fell back to a safe default, with each refused attempt shown as ↺ the moment it is refused, beside its problem. Then the engine's refusals, the deeds it allowed, the world rules that fired, and the ending. An agent that plays a character prints in that character's colour; the interpreter in teal; the engine dim |
 | `debug` | Every engine record |
 
 In the goblin world the live system log prints each model call, each engine verdict with the state it changed,
@@ -295,7 +295,7 @@ Evaluations call the real model, measure, and write a report to `saves/evals/`. 
 nothing. The test sentences never appear in any prompt (a test checks this).
 
 ```bash
-python scripts/eval_inn.py --runs 3 --route-runs 2          # all five parts, about 25 minutes
+python scripts/eval_inn.py --runs 3 --route-runs 2          # all six parts, about 25 minutes
 python scripts/eval_inn.py --only interpreter --runs 1      # one part, quickly
 python scripts/eval_inn.py --keep-sessions                  # keep each playthrough's save under saves/evals/
 ```
@@ -304,8 +304,9 @@ python scripts/eval_inn.py --keep-sessions                  # keep each playthro
 | --- | --- |
 | interpreter | 41 player moments: command, params, facts, persuade, manner, volume, who each line goes to |
 | facts | 20 sentences: which held facts the player's words state (precision and recall of what survives the quote check) |
-| judgment | 13 NPC situations: verdicts on claims and judgment categories |
-| reactions | 6 NPC moments from play, checked by the engine and by the reaction judge: does it follow, did it leak, did it use knowledge it lacks |
+| judgment | 13 NPC situations: verdicts on claims and judgment categories. Each NPC is given the reason play would give it (someone spoke to it, it saw a deed, or an aim came due), never the case's description (D54) |
+| agreement | the 9 judgment situations with claims, each judged in a turn and in a witness call: do the verdicts match (D54) |
+| reactions | 8 NPC moments from play, checked by the engine and by the reaction judge: does it follow, did it leak, did it use knowledge it lacks |
 | playthroughs | 3 scripted routes (good to The Hunter's Night, careless to Frenzy, chaos) with endings, latency, fallbacks, invariants and leaks |
 
 **Latest full run** (story v4, `saves/evals/inn_20261217_0218.md`):
@@ -332,6 +333,7 @@ Earlier results, one line per milestone (all `glm-5.3-flash`):
 | D42 (the ending ladder) | judgment, reactions, playthroughs | 26/26, 11/12, good 3/3 |
 | D44 (the chronicle) | full | 119/120, 0.98/1.00, 37/39, 13/18, good 3/3 |
 | D47 to D49 (story v4) | full | the latest run above |
+| D54 (witness call per character; the judgment eval gives play's reasons) | judgment, agreement | 13/13 (1 run, `inn_20261217_1921`), 23/27 (3 of the 4 differences are one borderline case that flips on both paths) |
 
 **The goblin planner.** `python scripts/eval_planner.py --settings low` (about 5 minutes) runs 23 fixed game
 moments (ambiguous speech, commands, illegal actions, whole turns) 3 times each. Expected: `low 69/69 correct`.

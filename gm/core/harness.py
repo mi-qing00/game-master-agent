@@ -4,6 +4,8 @@ call_model: role, actor, why, versioned prompt, briefing -> a typed reply valida
 and a closed-list check. An invalid reply gets one retry carrying the problem; a second failure,
 an exception or a timeout returns the role's safe default. Every call is recorded (role, actor,
 why, prompt version, latency, tokens, attempts, result, raw text) so a session can be replayed.
+Each refused attempt keeps its own problem (`errors`) and is reported the moment it happens to an
+optional `on_attempt` listener, so a live log shows a retry as it runs, not only its end (D53).
 
 Replay and tests use a client with `reply_for(key, messages, role)`: the key names the call
 ("r3:npc:hunter:1"), so recorded replies come back in the right place even when calls ran in
@@ -44,7 +46,9 @@ class CallRecord:
     summary: str = ""
     decision: dict[str, Any] | None = None  # the accepted reply as data, for the log's readers (D50)
     raw: list[str] = field(default_factory=list)
-    error: str | None = None
+    error: str | None = None  # the last problem (kept for older readers); every problem is in `errors`
+    errors: list[str] = field(default_factory=list)  # D53: one per refused attempt, in order
+    notes: list[str] = field(default_factory=list)  # D53: what the reply needed and got without a retry
     messages: list[dict[str, str]] = field(default_factory=list)
 
     def as_dict(self, with_messages: bool = False) -> dict[str, Any]:
@@ -73,10 +77,14 @@ def _ask(llm: Any, key: str, messages: list[dict[str, str]], role: str, timeout_
     return _POOL.submit(call).result(timeout=timeout_s)
 
 
+Attempt = Callable[[dict[str, Any]], None]
+
+
 def call_model(llm: Any, *, key: str, role: str, actor: str, why: str, version: str, system: str, user: str,
                schema: type[T] | None, default: Any, check: Callable[[Any], str | None] | None = None,
-               timeout_s: float = CALL_TIMEOUT_S) -> tuple[Any, CallRecord]:
-    """One validated model call. schema None means plain text (the narrator)."""
+               timeout_s: float = CALL_TIMEOUT_S, on_attempt: Attempt | None = None) -> tuple[Any, CallRecord]:
+    """One validated model call. schema None means plain text (the narrator). `on_attempt` hears each refused
+    attempt as it happens: key, role, actor, attempt number, the problem and the raw reply."""
     record = CallRecord(key=key, role=role, actor=actor, why=why, prompt_version=version)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     record.messages = list(messages)
@@ -101,8 +109,13 @@ def call_model(llm: Any, *, key: str, role: str, actor: str, why: str, version: 
             record.summary = _summary(value)
             if isinstance(value, BaseModel):
                 record.decision = value.model_dump(mode="json", exclude_defaults=True)
+                record.notes = [f"{name} trimmed to length" for name in getattr(value, "trimmed", [])]
             return value, record
         record.error = problem
+        record.errors.append(problem)
+        if on_attempt is not None:
+            on_attempt({"key": key, "role": role, "actor": actor, "attempt": attempt, "problem": problem,
+                        "raw": reply.text, "final": attempt == 2})
         again = "one corrected JSON object only" if schema is not None else "the corrected text only"
         messages = messages + [{"role": "assistant", "content": reply.text},
                                {"role": "user", "content": f"That reply was refused: {problem}. Reply again with "
@@ -127,13 +140,17 @@ def _validate(text: str, schema: type[BaseModel] | None, check: Callable[[Any], 
         try:
             value = schema.model_validate(parse_json(text))
         except (ValueError, ValidationError) as exc:
-            message = exc.errors()[0] if isinstance(exc, ValidationError) else str(exc)
-            if isinstance(message, dict):
-                where = ".".join(str(p) for p in message.get("loc", ()))
-                message = f"{where}: {message.get('msg')}" if where else str(message.get("msg"))
-            return str(message), None
+            if isinstance(exc, ValidationError):
+                # D53: every field's problem at once, so the one retry can fix them all.
+                return "; ".join(_field_problem(e) for e in exc.errors()), None
+            return str(exc), None
     problem = check(value) if check else None
     return problem, value
+
+
+def _field_problem(error: Any) -> str:
+    where = ".".join(str(p) for p in error.get("loc", ()))
+    return f"{where}: {error.get('msg')}" if where else str(error.get("msg"))
 
 
 def _summary(value: Any) -> str:

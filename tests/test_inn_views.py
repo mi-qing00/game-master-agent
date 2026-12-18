@@ -12,7 +12,7 @@ from gm.social.prompts.npc import check_npc, npc_user
 from gm.social.prompts.views import claim_row, kept_facts, people
 from gm.social.round import add_claim, believe, believes
 from tests.rules_world import BY_GUARD, BY_KEEPER, fresh_rules, guard_with_keeper, rules_round
-from tests.social_support import make_round, place
+from tests.social_support import fresh, inn, make_round, place
 
 # ====================================================================== protocol
 
@@ -84,8 +84,8 @@ def test_a_claim_from_someone_trusted_says_so():
 def test_a_bare_accusation_reads_as_bare():
     _, _, rnd = rules_round()
     row = claim_row(rnd, "guard", add_claim(rnd, "guard", "a_cook", "player"))
-    assert row["evidence given"] == "none: just the accusation" and "you already know" not in row
-    assert "none: just the accusation" in npc_user(rnd, "guard", "addressed", "test")
+    assert row["evidence given"] == "none you can check: only their word" and "you already know" not in row
+    assert "none you can check: only their word" in npc_user(rnd, "guard", "addressed", "test")
 
 
 def test_an_accusation_shows_the_evidence_given_with_it_and_what_the_listener_knows():
@@ -101,7 +101,7 @@ def test_evidence_from_another_speaker_is_not_hers():
     _, _, rnd = rules_round()
     add_claim(rnd, "guard", "f_bloody_hand", "keeper")
     claim = add_claim(rnd, "guard", "a_wolf", "player")
-    assert claim_row(rnd, "guard", claim)["evidence given"] == "none: just the accusation"
+    assert claim_row(rnd, "guard", claim)["evidence given"] == "none you can check: only their word"
 
 
 def test_a_plain_fact_claim_has_no_evidence_field():
@@ -163,7 +163,7 @@ def test_reply_with_no_one_to_hear_it_is_sent_back_once():
     _, _, rnd = rules_round()
     check = check_npc(rnd, "wolf")
     problem = check(NpcReply(words="A sip, please?"))
-    assert problem and "your words reach no one" in problem and "'player'" in problem
+    assert problem and "your words go to no one" in problem and "'player'" in problem
     assert check(NpcReply(move="front", words="A sip, please?")) is None  # a second miss keeps the turn
     assert check_npc(rnd, "wolf")(NpcReply(move="player", words="A sip?")) is None
     assert check_npc(rnd, "wolf", "player")(NpcReply(words="A sip?")) is None
@@ -320,7 +320,7 @@ def test_words_offering_what_he_does_not_hold_are_sent_back():
     place(state, "player", BY_GUARD)
     problem = check_npc(rnd, "guard", "player")(NpcReply(command="talk", params={"to": ["player"]},
                                                          words="Here's the rope, girl."))
-    assert problem and "your words hand over the rope" in problem
+    assert problem and "your words (\"here's the rope\") hand over the rope" in problem
 
 
 def test_item_words_come_from_the_data():
@@ -350,3 +350,31 @@ def test_the_interpreter_check_sends_back_params_that_do_not_fit_the_command():
     problem = check_interpreter(rnd)(InterpreterReply(kind="act", command="give",
                                                       params={"item": "gift", "target": "keeper", "how": "kindly"}))
     assert problem and problem.startswith("params:") and "unknown ['how']" in problem
+
+
+def test_a_hand_over_word_used_as_a_noun_is_no_hand_over():
+    """D53: "eyes on his hands" beside a rifle was read as handing the rifle over, and the turn was lost."""
+    from gm.social.handover import handed
+
+    world = inn()
+    gesture = "keeps the rifle in the crook of his arm and looks the Woodcutter over slowly, eyes on his hands"
+    assert handed(world, gesture, speech=False) == []
+    assert handed(world, "wipes his hands and hurries to fetch the knife for her", speech=False) == []
+    assert handed(world, "He hands her the knife.", speech=False) == ["silver_knife"]
+
+
+def test_the_item_must_come_soon_after_the_hand_over_word():
+    from gm.social.handover import handovers
+
+    world = inn()
+    assert handovers(world, "She passes slowly along the counter and the long wall toward the stew", speech=False) == []
+    assert handovers(world, "He passes her the bowl.", speech=False) == [("stew", "passes her the bowl")]
+
+
+def test_the_problem_quotes_the_matched_words_and_says_what_would_work():
+    from gm.social.handover import handover_problem
+
+    world, state = fresh()
+    rnd = make_round(world, state)
+    problem = handover_problem(rnd, "chef", "He hands her the knife.", None, None)
+    assert '("hands her the knife")' in problem and "no way to pick things up" in problem

@@ -336,6 +336,11 @@ class HandoverWords(StrictModel):
     gesture: list[str] = Field(default_factory=lambda: [
         "hands", "gives", "passes", "slides", "tosses", "pushes", "sets down", "places"])
     speech: list[str] = Field(default_factory=lambda: ["here's", "here is", "take this", "take it", "have this"])
+    not_after: list[str] = Field(default_factory=lambda: [
+        "his", "her", "their", "my", "your", "its", "our", "the", "a", "both"], description=(
+        "D53: a hand-over word right after one of these is a noun (\"eyes on his hands\"), not a deed."))
+    window: int = Field(default=6, ge=1, description=(
+        "D53: the item must be named within this many words after the hand-over word: the thing it acts on."))
 
 
 class SocialRules(StrictModel):
@@ -349,6 +354,9 @@ class SocialRules(StrictModel):
     accusation_hearsay: int = 30
     max_turns: int = Field(ge=1)
     npc_calls_per_round: int = 4
+    witness_calls_per_round: int = Field(default=4, ge=0, description=(
+        "Witness calls a round (D54): one per character who perceived something but got no turn, run in "
+        "parallel, apart from the NPC turn budget. Past it, claims wait for the character's next call."))
     npc_order: list[str] = Field(default_factory=list, description="Tie order for NPC turns.")
     engagement_rounds: int = Field(default=1, description=(
         "How many rounds an exchange keeps two people talking with each other (D45): words with no one named "
@@ -660,6 +668,15 @@ class ChronicleEvent(StrictModel):
         "Structured detail for subscribers: command, params, manner, words, to, facts, shout, line, rule."))
 
 
+class LastTurn(StrictModel):
+    """An NPC's own last turn, told back to it next time, so a plan can run over several turns (D53). Private to
+    that NPC: its intent was never heard by anyone."""
+
+    round: int
+    intent: str = ""
+    result: str = ""
+
+
 class CharacterState(StrictModel):
     pos: Pos
     alive: bool = True
@@ -672,6 +689,7 @@ class CharacterState(StrictModel):
     acted_round: int = 0
     aim_turns: dict[str, list[int]] = Field(default_factory=dict, description=(
         "Aim index -> rounds that aim gave this character a turn (for `times` and `every`, D47)."))
+    last_turn: LastTurn | None = Field(default=None, description="An NPC's own last turn and what came of it.")
 
 
 class QueuedTurn(StrictModel):

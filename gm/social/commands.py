@@ -189,18 +189,25 @@ def run(rnd: Round, actor: str, verb: str, params: dict[str, Any], *, facts: lis
 
 
 def refused(rnd: Round, actor: str, verb: str, verdict: Outcome) -> None:
-    """A refused command changes nothing; the one who tried knows it failed (the narrator tells her so)."""
-    if actor == rnd.world.player_id:
-        rnd.notice("refusal", f"Not done: {verdict.message}")
+    """A refused command changes nothing; the one who tried knows it failed (the narrator tells her so, and her
+    screen lists it from this event, D53.10)."""
     rnd.chronicle.record("refused", f"{rnd.name(actor)} tried to {verb.replace('_', ' ')} but could not: "
                          f"{verdict.message}", witnesses=rnd.chronicle.policy.only(actor), actor=actor,
                          area=area_of(rnd.world, rnd.state, actor), importance="low", command=verb,
-                         reason=verdict.reason)
+                         reason=verdict.reason, message=verdict.message)
+
+
+def with_manner(text: str, manner: Manner) -> str:
+    """A deed as its witnesses saw it (D54): how it was done is part of what was seen, so a deed done in any way
+    but calmly says so in the chronicle line every view reads (the NPC turn, the witness call, the narrator)."""
+    manner = Manner(manner)
+    return text if manner == Manner.CALM else f"{text.rstrip('.')} ({manner.value})."
 
 
 def record_deed(rnd: Round, action: Action, definition: CommandDef) -> None:
     witnesses = rnd.chronicle.policy.deed(rnd, action.actor, action.targets, action.area, definition.broadcast)
-    rnd.chronicle.record("did", describe(rnd.world, definition, action.actor, action.params), witnesses=witnesses,
+    text = with_manner(describe(rnd.world, definition, action.actor, action.params), action.manner)
+    rnd.chronicle.record("did", text, witnesses=witnesses,
                          actor=action.actor, targets=action.targets, area=action.area,
                          importance="low" if action.verb == "move" else "normal", command=action.verb,
                          params=action.params, manner=str(action.manner))
@@ -215,14 +222,13 @@ def detect(rnd: Round, action: Action, definition: CommandDef) -> None:
     else:
         who = list(rnd.chronicle.policy.deed(rnd, action.actor, action.targets, action.area, definition.broadcast))
     rnd.log("perceived", actor=action.actor, command=action.verb, by=who)
-    text = describe(rnd.world, definition, action.actor, action.params)
     for witness in who:
         if witness in (action.actor, world.player_id) or not rnd.state.characters[witness].alive:
             continue
         appraise(rnd, witness, Detector.EVENT, action.actor, action=action)
         appraise(rnd, witness, Detector.MANNER, action.actor, action=action)
         if witness in action.targets or action.manner != Manner.CALM:
-            rnd.witnesses.setdefault(witness, []).append(f"{text} (manner: {action.manner})")
+            rnd.witnesses.add(witness)
 
 
 def heard_afar(rnd: Round, action: Action, template: str) -> None:

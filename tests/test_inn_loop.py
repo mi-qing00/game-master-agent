@@ -16,8 +16,8 @@ from gm.social.chronicle import perceived
 from gm.social.loop import CLARIFY_DEFAULT, SocialLoop, recap, replay_round
 from gm.social.round import believes, label
 from gm.social.storage import read_social_events
-from tests.rules_world import fresh_rules, rules_world
-from tests.social_support import Script, act, believe_all, make_round, place, play
+from tests.rules_world import fresh_rules, guard_with_keeper, rules_world
+from tests.social_support import Script, act, believe_all, make_round, pending_ids, place, play
 
 NOTHING = act("inspect", params={"target": "hearth"})  # a harmless action in the front room: one round passes
 
@@ -110,6 +110,92 @@ def test_aims_call_the_npc_with_its_goal():
     assert "r2:npc:keeper" in script.keys and "r1:npc:keeper" not in script.keys
 
 
+# ====================================================================== witnesses (D54)
+
+
+def _overheard(witness_reply=None, rules=None):
+    """The player tells the guard the wolf is the werewolf; the keeper, two tiles off, overhears it and gets no
+    turn, so it judges in a witness call of its own. The wolf, the one accused, hears it too."""
+    world, state = guard_with_keeper()
+    if rules:
+        world = world.model_copy(update={"rules": world.rules.model_copy(update=rules)})
+    seen: dict[str, list] = {}
+
+    def keeper(messages):
+        seen["keeper"] = messages
+        return witness_reply(messages) if witness_reply else {"beliefs": {c: "believe" for c in pending_ids(messages)}}
+
+    script = Script([act("talk", params={"to": ["guard"], "words": "The wolf is the werewolf."},
+                        facts=[{"id": "a_wolf", "quote": "The wolf is the werewolf"}])],
+                    witnesses={(1, "keeper"): keeper})
+    loop = SocialLoop(world, state, script, dice=Dice(scripted=[10] * 40))
+    outcome = loop.run_round("tell the guard")
+    return loop, script, outcome, seen
+
+
+def test_a_bystander_judges_in_its_own_witness_call():
+    loop, script, outcome, seen = _overheard()
+    assert "r1:witness:keeper" in script.keys and not any(k.endswith(":witness:batch") for k in script.keys)
+    assert believes(loop.state, "keeper", "a_wolf")
+    assert outcome.event.invariants == []
+
+
+def test_a_witness_call_shows_only_that_characters_own_mind():
+    """One context per character: nobody else's goal, secret or temperament can reach the reply."""
+    _, _, _, seen = _overheard()
+    system, user = seen["keeper"][0]["content"], seen["keeper"][-1]["content"]
+    assert "Get through the night paid." in system
+    assert "Find the wolf." not in system + user and "Stay hidden." not in system + user
+
+
+def test_the_turn_and_the_witness_call_judge_from_the_same_view():
+    """D54: the briefing's mind and memory lines are one builder's output, wherever the character judges."""
+    from gm.social.prompts.judgment import JudgmentView
+    from gm.social.prompts.npc import npc_user, witness_user
+
+    world, state = guard_with_keeper()
+    rnd = make_round(world, state)
+    from gm.social.round import add_claim
+
+    add_claim(rnd, "keeper", "a_wolf", "player")
+    view = JudgmentView(rnd, "keeper")
+    lines = view.mind_lines() + view.memory_lines()
+    for briefing in (npc_user(rnd, "keeper", "addressed", "x"), witness_user(rnd, "keeper")):
+        assert all(line in briefing.splitlines() for line in lines)
+
+
+def test_the_accused_gets_no_claim_about_itself():
+    loop, _, outcome, _ = _overheard()
+    assert not any(c.fact == "a_wolf" for c in loop.state.characters["wolf"].claims)
+    assert any(r["kind"] == "claim_skipped" and r["who"] == "wolf" for r in outcome.event.records)
+
+
+def test_witness_calls_have_their_own_budget():
+    loop, script, outcome, _ = _overheard(rules={"witness_calls_per_round": 0})
+    assert not any(":witness:" in k for k in script.keys)
+    assert any(c.fact == "a_wolf" for c in loop.state.characters["keeper"].claims)  # waits for its next call
+    assert any(r["kind"] == "queue" and r.get("skipped_witnesses") == ["keeper"] for r in outcome.event.records)
+
+
+def test_a_witness_reply_missing_a_verdict_or_naming_a_foreign_judgment_is_sent_back():
+    from gm.models.social_protocol import WitnessReply
+    from gm.social.prompts.npc import check_witness
+    from gm.social.round import add_claim
+
+    world, state = guard_with_keeper()
+    rnd = make_round(world, state)
+    claim = add_claim(rnd, "keeper", "a_wolf", "player")
+    check = check_witness(rnd, "keeper")
+    problem = check(WitnessReply(judgments=[{"category": "no_such_judgment", "toward": "wolf"}]))
+    assert "2 problems" in problem and claim.id in problem and "no_such_judgment" in problem
+    assert check(WitnessReply(beliefs={claim.id: "doubt"})) is None
+
+
+def test_a_deed_done_in_anger_reads_so_in_the_chronicle():
+    loop = _play(Script([{"kind": "decline", "reason": "punch the guard", "manner": "violent"}]))
+    assert any("(violent)" in line for line in perceived(loop.state.chronicle, "guard"))
+
+
 # ====================================================================== harness and reliability
 
 
@@ -142,6 +228,32 @@ def test_second_invalid_reply_falls_back_to_the_default():
     value, record = call_model(Flaky(["not json", "still not json"]), key="k", role="npc", actor="cook", why="t",
                                version="v", system="s", user="u", schema=NpcReply, default="DEFAULT")
     assert value == "DEFAULT" and record.outcome == "default"
+
+
+def test_each_refused_attempt_keeps_its_problem_and_is_heard_as_it_happens():
+    """D53: the first problem was overwritten by the second, and the live log saw neither attempt."""
+    heard = []
+    llm = Flaky(['{"command": "fly"}', '{"command": "swim"}'])
+    value, record = call_model(llm, key="k", role="npc", actor="cook", why="t", version="v", system="s", user="u",
+                               schema=NpcReply, default="D", check=lambda r: f"no {r.command}",
+                               on_attempt=heard.append)
+    assert value == "D" and record.errors == ["no fly", "no swim"]
+    assert [(h["attempt"], h["problem"], h["final"]) for h in heard] == [(1, "no fly", False), (2, "no swim", True)]
+
+
+def test_every_field_problem_is_reported_at_once():
+    llm = Flaky(['{"volume": "scream", "manner": "sly"}', '{}'])
+    _, record = call_model(llm, key="k", role="npc", actor="cook", why="t", version="v", system="s", user="u",
+                           schema=NpcReply, default=None)
+    assert "volume" in record.errors[0] and "manner" in record.errors[0]
+
+
+def test_a_long_intent_is_trimmed_not_refused():
+    llm = Flaky([json.dumps({"intent": "keep her talking " * 20})])
+    value, record = call_model(llm, key="k", role="npc", actor="cook", why="t", version="v", system="s", user="u",
+                               schema=NpcReply, default=None)
+    assert record.outcome == "ok" and len(value.intent) <= 120 and value.intent.endswith("…")
+    assert record.notes == ["intent trimmed to length"]
 
 
 def test_timeout_and_exception_fall_back():
@@ -377,3 +489,20 @@ def test_the_recap_leaves_out_lines_she_did_not_hear():
     rnd.chronicle.record("said", 'The cook said to everyone: "Soup!"', witnesses=only("cook", "player"),
                          actor="cook", words="Soup!", to=[], told=["player"], everyone=True, shout=True)
     assert recap(rnd)["heard"] == [{"from": "cook", "to": "everyone", "words": "Soup!"}]
+
+
+def test_a_refused_reading_is_in_the_live_log_and_the_transcript(tmp_path):
+    """D53: the refused attempt is a live record the moment it is refused, and the transcript shows each attempt
+    beside its own problem."""
+    seen = []
+    world, state = fresh_rules()
+    files = SessionFiles("attempts", saves_dir=tmp_path)
+    loop = SocialLoop(world, state, Script([act("fly"), NOTHING]), dice=Dice(scripted=[10] * 40), files=files,
+                      listeners=[seen.append])
+    loop.run_round("fly away")
+    attempts = [r for r in seen if r["source"] == "attempt"]
+    assert len(attempts) == 1 and "fly" in attempts[0]["data"]["problem"]
+    calls = [i for i, r in enumerate(seen) if r["source"] == "planner"]
+    assert seen.index(attempts[0]) < calls[0]  # heard before the call's own record
+    transcript = (files.folder / "transcript.md").read_text()
+    assert "attempt 1:" in transcript and "refused: command 'fly'" in transcript

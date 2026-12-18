@@ -33,6 +33,12 @@ def format_engine_record(r: dict[str, Any]) -> str:
         return f"  belief {r['who']}: {r['stance']} {r['fact']} ({extra}, from {r.get('source', '-')})"
     if kind == "journal":
         return f"  journal: you {'know' if r['strength'] == 'strong' else 'heard from ' + r['source']}: {r['fact']}"
+    if kind == "belief_known":
+        return f"  {r['who']} already knows {r['fact']} ({r['held']}); from {r['source']}: nothing new"
+    if kind == "belief_support":
+        return f"  support {r['who']}: {r['fact']} now said by {', '.join(r['speakers'])}"
+    if kind == "support_refused":
+        return f"  support {r['who']}: {r['fact']} not counted from {r['speaker']} (doubted)"
     if kind == "claim":
         return f"  claim {r['claim']}: {r['speaker']} -> {r['listener']}: {r['fact']}"
     if kind == "persuasion" and r.get("already_rolled"):
@@ -41,7 +47,7 @@ def format_engine_record(r: dict[str, Any]) -> str:
     if kind == "persuasion":
         return (f"  persuasion {r['speaker']} -> {r['listener']}: d20 {r['roll']} {r['bonus']:+d} vs {r['dc']} "
                 f"({r['attitude']}): {'success' if r['success'] else 'fail'}")
-    if kind in ("contradiction", "clue", "rule", "standoff", "ending", "one_werewolf", "one_werewolf_choice",
+    if kind in ("contradiction", "clue", "rule", "standoff", "ending", "one_werewolf", "claim_skipped",
                 "schedule", "conversation", "queue", "queue_done", "attempt", "invariant_failed", "dropped",
                 "facts_dropped", "status_ended", "gesture", "ignored", "manner_repeat", "words_withheld",
                 "addressed_absent", "move_merged", "no_audience"):
@@ -63,10 +69,16 @@ def append_social_transcript(files: Any, world: SocialWorld, event: SocialEvent)
         lines.append(f"- **{call['role']} / {call['actor']}** ({call['why']}, {call['prompt_version']}): "
                      f"{call['outcome']}, {call['attempts']} attempt(s), {call['latency_ms']} ms, "
                      f"tokens {call.get('prompt_tokens')}/{call.get('completion_tokens')}")
-        for raw in call.get("raw", []):
+        errors = call.get("errors") or []
+        for i, raw in enumerate(call.get("raw", [])):
+            lines.append(f"  attempt {i + 1}:")
             lines.append("  ```\n  " + raw.strip().replace("\n", "\n  ")[:1500] + "\n  ```")
-        if call.get("error"):
+            if i < len(errors):
+                lines.append(f"  refused: {errors[i]}")  # D53: each attempt beside its own problem
+        if call.get("error") and not errors:
             lines.append(f"  error: {call['error']}")
+        for note in call.get("notes") or []:
+            lines.append(f"  note: {note}")
     lines.append("\n### Engine")
     for record in event.records:
         text = format_engine_record(record)

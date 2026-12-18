@@ -11,6 +11,7 @@ Listeners (the CLI, later a GUI) receive the same records as they are written.
 
 import datetime
 import json
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -31,6 +32,7 @@ class LiveLog:
         self.listeners = list(listeners or [])
         self.turn: int | None = None
         self._turn_started: float | None = None
+        self._lock = threading.Lock()  # D53: NPC calls run in parallel and report attempts from their threads
 
     def emit(self, source: str, text: str, **data: Any) -> Record:
         record: Record = {
@@ -41,13 +43,14 @@ class LiveLog:
         }
         if data:
             record["data"] = data
-        if self.path is not None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
-                f.flush()
-        for listener in self.listeners:
-            listener(record)
+        with self._lock:
+            if self.path is not None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self.path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    f.flush()
+            for listener in self.listeners:
+                listener(record)
         return record
 
     def start_turn(self, number: int, player_input: str) -> None:

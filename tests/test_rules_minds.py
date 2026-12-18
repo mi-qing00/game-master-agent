@@ -27,7 +27,6 @@ from gm.social.round import (
     judge_claim,
     label,
     persuasion_roll,
-    resolve_choice,
 )
 from gm.social.speech import WITHHELD, guarded, speak
 from tests.rules_world import (
@@ -171,14 +170,74 @@ def test_doubting_a_support_undoes_the_accusation_change():
     assert state.characters["cook"].scores["wolf"] == 25
 
 
-def test_one_werewolf_choice_keeps_first_without_a_valid_reply():
+def test_one_werewolf_the_newer_belief_replaces_the_older():
     world, state, rnd = rules_round()
     for fact in ("a_cook", "a_keeper"):
         judge_claim(rnd, "guard", add_claim(rnd, "guard", fact, "wolf").id, "believe")
-    assert rnd.choices == [("guard", "a_cook", "a_keeper")]
-    resolve_choice(rnd, "guard", "a_cook", "a_keeper", "nonsense")
-    assert believes(state, "guard", "a_cook") and not believes(state, "guard", "a_keeper")
+    assert believes(state, "guard", "a_keeper") and not believes(state, "guard", "a_cook")
     assert invariants(world, state) == []
+
+
+def test_one_werewolf_own_evidence_is_not_replaced_by_hearsay():
+    world, state, rnd = rules_round()
+    believe(rnd, "guard", "a_cook", "seen")
+    judge_claim(rnd, "guard", add_claim(rnd, "guard", "a_keeper", "wolf").id, "believe")
+    assert believes(state, "guard", "a_cook") and not believes(state, "guard", "a_keeper")
+    assert any(r["kind"] == "one_werewolf" and r["why"] == "own evidence over hearsay" for r in rnd.records)
+    assert invariants(world, state) == []
+
+
+def test_a_claim_that_would_replace_an_accusation_says_so():
+    from gm.social.prompts.judgment import JudgmentView
+
+    _, state, rnd = rules_round()
+    judge_claim(rnd, "guard", add_claim(rnd, "guard", "a_cook", "wolf").id, "believe")
+    add_claim(rnd, "guard", "a_keeper", "player")
+    row = JudgmentView(rnd, "guard").claims()[0]
+    assert row["conflicts with"] == [{"you believe": "The cook is the werewolf.",
+                                      "because": f"the wolf said it (you are {label(rnd.world, state, 'guard', 'wolf')} "
+                                                 "toward them)"}]
+
+
+def test_no_claim_about_the_listener_itself():
+    _, state, rnd = rules_round()
+    assert add_claim(rnd, "cook", "a_cook", "player") is None
+    assert state.characters["cook"].claims == []
+    assert any(r["kind"] == "claim_skipped" and r["reason"] == "about themselves" for r in rnd.records)
+
+
+def test_no_claim_about_what_the_listener_knows_first_hand():
+    _, state, rnd = rules_round()
+    assert add_claim(rnd, "guard", "f_shot_arm", "player") is None
+    assert state.characters["guard"].claims == []
+    assert state.characters["guard"].beliefs["f_shot_arm"].source == "self"
+    assert any(r["kind"] == "belief_known" and r["who"] == "guard" for r in rnd.records)
+
+
+def test_the_player_hearing_what_she_knows_writes_no_note():
+    _, state, rnd = rules_round()
+    notes = len(state.journal)
+    add_claim(rnd, "player", "f_medicine_heals", "guard")
+    belief = state.characters["player"].beliefs["f_medicine_heals"]
+    assert len(state.journal) == notes and belief.source == "self" and belief.speakers == []
+
+
+def test_a_second_speaker_doubted_adds_no_support():
+    world, state, rnd = rules_round()
+    judge_claim(rnd, "cook", add_claim(rnd, "cook", "a_wolf", "player").id, "believe")
+    judge_claim(rnd, "cook", add_claim(rnd, "cook", "a_wolf", "keeper").id, "doubt")
+    assert believes(state, "cook", "a_wolf")
+    assert state.characters["cook"].beliefs["a_wolf"].speakers == ["player"]
+    assert label(world, state, "cook", "wolf") != "hostile"
+    assert any(r["kind"] == "support_refused" for r in rnd.records)
+
+
+def test_the_same_speaker_again_is_nothing_new():
+    _, state, rnd = rules_round()
+    judge_claim(rnd, "cook", add_claim(rnd, "cook", "a_wolf", "player").id, "believe")
+    score = state.characters["cook"].scores["wolf"]
+    judge_claim(rnd, "cook", add_claim(rnd, "cook", "a_wolf", "player").id, "believe")
+    assert state.characters["cook"].scores["wolf"] == score
 
 
 def test_player_takes_in_what_she_is_told():

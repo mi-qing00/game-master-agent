@@ -55,10 +55,9 @@ def test_the_interpreter_wears_its_own_teal_and_the_narrator_stays_dim(demo):
 
 
 def test_a_witness_call_counts_its_beliefs_and_names_its_judgments(demo):
-    text = demo.line(call("npc", "innkeeper", {"beliefs": {"innkeeper": {"c1": "believe", "c2": "doubt"}},
-                                               "judgments": {"innkeeper": [{"category": "spreads_panic",
-                                                                            "toward": "hunter"}]}},
-                          why="witness judgments"))
+    text = demo.line(call("npc", "innkeeper", {"beliefs": {"c1": "believe", "c2": "doubt"},
+                                               "judgments": [{"category": "spreads_panic", "toward": "hunter"}]},
+                          why="witness: judges what it perceived"))
     assert "1 claim believed" in text and "1 claim doubted" in text and "The Hunter spreads panic" in text
 
 
@@ -67,6 +66,25 @@ def test_a_sent_back_reply_and_a_fallback_say_so(demo):
         call("npc", "chef", {"intent": "x"}, outcome="retried", error="named an unknown id"))
     text, _, bold = demo.entry(call("npc", "chef", None, outcome="timeout", error="no reply within 30 s"))
     assert "nothing was done" in text and bold
+
+
+def test_a_refused_attempt_shows_as_it_happens_with_its_own_problem(demo):
+    """D53: each attempt is a live record; the call line no longer repeats what was already shown."""
+    text, color, bold = demo.entry({"source": "attempt", "data": {
+        "role": "npc", "actor": "chef", "attempt": 1, "problem": "your gesture hands over the knife", "final": False}})
+    assert "The Chef" in text and "sent back" in text and "hands over the knife" in text
+    assert color == demo.world.characters["chef"].color and not bold
+    final = demo.entry({"source": "attempt", "data": {"role": "npc", "actor": "chef", "attempt": 2,
+                                                      "problem": "still wrong", "final": True}})
+    assert "refused again" in final[0] and final[2]
+    retried = demo.line(call("npc", "chef", {"intent": "x"}, outcome="retried", error="e", errors=["e"]))
+    assert "sent back once" not in retried
+    fallback = demo.line(call("npc", "chef", None, outcome="default", error="e", errors=["a", "e"]))
+    assert fallback.rstrip().endswith("nothing was done") and "default:" not in fallback
+
+
+def test_an_npc_speaking_to_someone_by_name_reads_so(demo):
+    assert "→ speaks to the Hunter" in demo.line(call("npc", "chef", {"words": "Here.", "to": ["hunter"]}))
 
 
 def test_the_engine_line_shows_refusals_bold_and_skips_talk_and_beliefs(demo):

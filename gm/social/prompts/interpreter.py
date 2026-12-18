@@ -15,6 +15,7 @@ from gm.social.prompts.views import (
     handles,
     held,
     in_earshot,
+    joined,
     menu_docs,
     people,
     voice_docs,
@@ -23,7 +24,7 @@ from gm.social.round import Round
 from gm.social.screens import layout
 from gm.social.speech import EVERYONE, is_everyone
 
-INTERPRETER_VERSION = "interpreter-13.1"
+INTERPRETER_VERSION = "interpreter-13.2"
 
 
 
@@ -37,7 +38,7 @@ another writer narrates.
 
 Reply with one JSON object:
 {{"kind": "act" | "question" | "clarify" | "decline",
-  "intent": "<few words>",
+  "intent": "<under 15 words>",
   "move": "<where to walk first, or null>",
   "command": "<one deed from the menu, or null>",
   "params": {{...the deed's parameters...}},
@@ -203,43 +204,55 @@ def check_interpreter(rnd: Round):
     held = {f["id"] for f in facts_held(rnd, player)} | {a["id"] for a in accusations(world)}
 
     def check(reply) -> str | None:
-        if reply.kind != "act":
-            return None
+        """Every problem with the reading at once (D53), so one retry can fix them all."""
+        return joined(problems(reply)) if reply.kind == "act" else None
+
+    def problems(reply) -> list[str]:
+        found: list[str] = []
+        structural = False
         if reply.command is not None and reply.command not in verbs:
-            return f"command {reply.command!r} is not on the menu ({sorted(verbs)})"
-        if reply.command not in (None, "move", world.rules.speech_command):
+            found.append(f"command {reply.command!r} is not on the menu ({sorted(verbs)})")
+            structural = True
+        elif reply.command not in (None, "move", world.rules.speech_command):
             shape = commands.shape_failure(rnd, commands.command_id(rnd, player, reply.command), reply.command,
                                            reply.params)
             if shape:
-                return f"params: {shape[1]}"  # D49: a slip of the reading, not a fact of the world
+                found.append(f"params: {shape[1]}")  # D49: a slip of the reading, not a fact of the world
+                structural = True
         for line in reply.lines:
             names = [n for n in (line.to if isinstance(line.to, list) else [line.to]) if n]
             if is_everyone(line.to):
                 continue
             if player in names:
-                return "lines: 'to' must not include the player herself"
-            if any(world.handle_type(n) != HandleType.CHARACTER for n in names):
-                return f"lines: 'to' {line.to!r} must be character ids or \"{EVERYONE}\""
+                found.append("lines: 'to' must not include the player herself")
+                structural = True
+            elif any(world.handle_type(n) != HandleType.CHARACTER for n in names):
+                found.append(f"lines: 'to' {line.to!r} must be character ids or \"{EVERYONE}\"")
+                structural = True
         listed = [f.id for f in reply.facts] + [f.id for line in reply.lines for f in line.facts]
         unknown = [f for f in listed if f not in held]
         if unknown:
-            return f"facts {unknown} are not in FACTS YOU HOLD or ACCUSATIONS"
+            found.append(f"facts {unknown} are not in FACTS YOU HOLD or ACCUSATIONS")
         for line in reply.lines:
             unsaid = [f.id for f in line.facts if not says_it(world, f)]
             if unsaid:
-                return (f"line {line.words!r}: the quote for {unsaid} does not say what that fact says; list a "
-                        "fact only when the line states it")
-            problem = basis_problem(rnd, line)
-            if problem:
-                return f"line {line.words!r}: {problem}"
+                found.append(f"line {line.words!r}: the quote for {unsaid} does not say what that fact says; list "
+                             "a fact only when the line states it")
+            if not structural:
+                problem = basis_problem(rnd, line)
+                if problem:
+                    found.append(f"line {line.words!r}: {problem}")
         if reply.move and world.handle_type(reply.move) is None:
-            return f"move target {reply.move!r} is not in HANDLES"
-        problem = reach_problem(rnd, reply) or earshot_problem(rnd, reply)
-        if problem:
-            return problem
+            found.append(f"move target {reply.move!r} is not in HANDLES")
+            structural = True
         if reply.command == world.rules.speech_command and not reply.lines and not reply.params.get("words"):
-            return "put what she says in lines"
+            found.append("put what she says in lines")
         if reply.command is None and reply.move is None and not reply.lines:
-            return "kind act needs a move, lines or a command"
-        return None
+            found.append("kind act needs a move, lines or a command")
+        if not structural:
+            problem = reach_problem(rnd, reply) or earshot_problem(rnd, reply)
+            if problem:
+                found.append(problem)
+        return found
+
     return check

@@ -60,7 +60,12 @@ Effect = Callable[[Ctx, Node], None]
 
 Sight = Seen | Callable[[Node, "SocialWorld"], Seen]
 
+Remedy = Callable[[Ctx, Node], str | None]
+
 REQUIREMENTS: dict[str, tuple[Requirement, tuple[str, ...]]] = {}
+# D53: what would make a failed requirement hold, worked out from world data and the actor's own commands, so a
+# refusal says what would work and not only what failed. Optional per requirement; never a hidden fact.
+REMEDIES: dict[str, Remedy] = {}
 EFFECTS: dict[str, tuple[Effect, tuple[str, ...]]] = {}
 EFFECT_SIGHT: dict[str, Sight] = {}
 
@@ -68,6 +73,14 @@ EFFECT_SIGHT: dict[str, Sight] = {}
 def requirement(name: str, *args: str) -> Callable[[Requirement], Requirement]:
     def register(fn: Requirement) -> Requirement:
         REQUIREMENTS[name] = (fn, args)
+        return fn
+    return register
+
+
+def remedy(name: str) -> Callable[[Remedy], Remedy]:
+    """Register what would make the requirement `name` hold (D53)."""
+    def register(fn: Remedy) -> Remedy:
+        REMEDIES[name] = fn
         return fn
     return register
 
@@ -122,11 +135,13 @@ def _status_sight(node: Node, world: "SocialWorld") -> Seen:
 
 
 def first_failure(ctx: Ctx, nodes: list[Node]) -> Failure | None:
+    """The first requirement that fails, its message followed by what would make it hold, when that is known."""
     for node in nodes:
         fn, _ = REQUIREMENTS[node["op"]]
         failure = fn(ctx, node)
         if failure is not None:
-            return failure
+            way = REMEDIES[node["op"]](ctx, node) if node["op"] in REMEDIES else None
+            return (failure[0], f"{failure[1]} {way}") if way else failure
     return None
 
 
@@ -158,6 +173,38 @@ def _holds(ctx: Ctx, node: Node) -> Failure | None:
             return "item_not_in_inventory", f"{_name(ctx, who)} is not holding the {_name(ctx, item)}."
         return "target_lacks_item", f"{_name(ctx, who)} is not holding the {_name(ctx, item)}."
     return None
+
+
+def pick_up_verbs(rnd: Round, actor: str) -> list[str]:
+    """The actor's commands that put an item in its own hands (their effects move an item to "actor")."""
+    world = rnd.world
+    verbs = []
+    for cid in world.characters[actor].commands:
+        command = world.commands[cid]
+        if any(e.get("op") == "transfer_item" and e.get("to") == "actor" for e in command.effects):
+            verbs.append(command.name)
+    return verbs
+
+
+def holding_remedy(rnd: Round, actor: str, item: str) -> str:
+    """What it would take for `actor` to hold `item`, in words that give away nothing it cannot see (D53):
+    whose hands it is in only when that is in plain view; where a hidden item lies, never."""
+    world, state = rnd.world, rnd.state
+    holder = state.holders.get(item)
+    name = rnd.name(actor)
+    if holder in state.characters and holder != actor and world.items[item].visible and area_of(
+            world, state, holder) == area_of(world, state, actor):
+        return f"The {rnd.name(item)} is in {rnd.name(holder)}'s hands."
+    verbs = pick_up_verbs(rnd, actor)
+    if verbs:
+        return f"{name} would have to {verbs[0]} it first, where it lies."
+    return f"{name} has no way to pick things up; only someone who can could fetch it."
+
+
+@remedy("holds")
+def _holds_remedy(ctx: Ctx, node: Node) -> str | None:
+    who = ctx.get(node.get("who", "actor"))
+    return holding_remedy(ctx.rnd, ctx.actor, ctx.get(node["item"])) if who == ctx.actor else None
 
 
 @requirement("target_holds", "item")
@@ -420,6 +467,18 @@ def _within_reach(ctx: Ctx, node: Node) -> Failure | None:
     if not next_to(world, position(world, state, ctx.actor), world.fixtures[holder].pos):
         ctx.out["reach"] = holder
         return "not_within_reach", f"{_name(ctx, ctx.actor)} is not next to {_name(ctx, holder)}."
+    return None
+
+
+@remedy("within_reach")
+def _within_reach_remedy(ctx: Ctx, node: Node) -> str | None:
+    """An item in someone's hands is not lying anywhere; say whose, when that is in plain view (D53)."""
+    world, state = ctx.rnd.world, ctx.rnd.state
+    item = ctx.get(node["item"])
+    holder = state.holders.get(item)
+    if holder in state.characters and world.items[item].visible and area_of(world, state, holder) == area_of(
+            world, state, ctx.actor):
+        return f"It is in {_name(ctx, holder)}'s hands."
     return None
 
 

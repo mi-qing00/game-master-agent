@@ -11,7 +11,7 @@ Contents
 3. [The harness: one way to call a model](#3-the-harness-one-way-to-call-a-model)
 4. [The interpreter](#4-the-interpreter)
 5. [NPC agents](#5-npc-agents)
-6. [The witness and choice calls](#6-the-witness-and-choice-calls)
+6. [The witness call](#6-the-witness-call)
 7. [The narrator](#7-the-narrator)
 8. [The reaction judge](#8-the-reaction-judge)
 9. [Keeping secrets out of prompts and replies](#9-keeping-secrets-out-of-prompts-and-replies)
@@ -39,10 +39,9 @@ produced each reply.
 
 | Agent | When | Sees | Decides | Never sees | Version |
 | --- | --- | --- | --- | --- | --- |
-| **Interpreter** | Once per player message | The player's deeds, her facts, the people in sight with where they stand, the layout, who is in earshot, a recap of what she heard and saw in the last 3 rounds | The kind of message; one walk, her spoken lines (to whom and why, volume, quoted facts, persuade, manner), at most one deed | Others' minds, scores, hidden items, the story's truth | interpreter-13.1 |
-| **NPC** (one per turn, in parallel) | When an event or a standing aim gives it a turn | Its card, its goal, why it acts now, the people here, what it holds, its attitudes as words, what it feels, what it knows and doubts, claims to judge, its own view of the chronicle, who it is talking with, who is in earshot, the facts it may share | A private intent, one walk, at most one deed, words with an audience and volume, a gesture, quoted facts, verdicts on every claim, judgments | Other minds, hidden statuses, the facts it must keep, anything it did not perceive | npc-9.2 |
-| **Witness** (batched) | When someone heard claims or saw a deed but got no turn | For each of them: the claims to judge and what they know | Verdicts and judgments only, no words or deeds | The same as an NPC | witness-7.0 |
-| **Choice** | When a character comes to believe two different accusations | The two accusations, who said each and how it feels toward them, what it knows | Which one to keep (there is one werewolf) | Everything else | choice-6.1 |
+| **Interpreter** | Once per player message | The player's deeds, her facts, the people in sight with where they stand, the layout, who is in earshot, a recap of what she heard and saw in the last 3 rounds | The kind of message; one walk, her spoken lines (to whom and why, volume, quoted facts, persuade, manner), at most one deed | Others' minds, scores, hidden items, the story's truth | interpreter-13.2 |
+| **NPC** (one per turn, in parallel) | When an event or a standing aim gives it a turn | Its card, its goal, why it acts now, the people here, what it holds, its attitudes as words, what it feels, what it knows and doubts, claims to judge, its own view of the chronicle, who it is talking with, whom its words go to when it names no one, its own last turn and what came of it, who is in earshot, the facts it may share | A private intent, one walk, at most one deed, words with `to` and volume, a gesture, quoted facts, verdicts on every claim, judgments | Other minds, hidden statuses, the facts it must keep, anything it did not perceive | npc-10.1 |
+| **Witness** (one per character, in parallel) | When a character has claims to judge or saw a deed aimed at it or done in anger, but got no turn | Its goal, secret, temperament and how it treats people; the same judgment view as its turn: attitudes, feelings, what it knows and how, doubts, claims (with any accusation they would replace), its own view of the chronicle | Verdicts and judgments only, no words or deeds | Every other character, and everything an NPC never sees | witness-8.0 |
 | **Narrator** | Once per round | The player's view of the round as ordered beats, with each spoken line as a slot; the scene; whether the night ends | Prose around the slots | Gestures, hidden facts, other minds, the epilogue | narrator-9.2 |
 | **Reaction judge** | After play, never on the game's path | The exact messages one NPC got and its reply | Four labels: follows, leak, outside knowledge, story | Nothing hidden from it; it reviews | judge-1.1 |
 
@@ -54,14 +53,20 @@ produced each reply.
 build messages ──▶ model (timeout 15 s) ──▶ parse JSON ──▶ schema (Pydantic) ──▶ check(reply)
                                                 │ any problem                         │ a problem
                                                 ▼                                     ▼
-                                     one retry, with the problem stated ◀─────────────┘
+                                 one retry, with every problem stated ◀─────────────┘
                                                 │ still wrong, or a timeout or an error
                                                 ▼
                                        the role's safe default
 ```
 
-- **One retry, with the reason.** The retry message quotes the problem in the engine's own words ("as things
-  stand you cannot give: the Hunter is not next to you"), so the model can correct itself (D37).
+- **One retry, with every reason.** The retry message quotes the problems in the engine's own words ("as
+  things stand you cannot give: the Hunter is not next to you"), so the model can correct itself (D37). Every
+  problem comes at once, numbered, and a schema failure lists every field, so one retry can fix them all
+  (D53).
+- **Cosmetic fields are trimmed, not refused.** A long intent or gesture is cut at a word and noted in the
+  record; refusing it spent the retry, and sometimes the turn, on something no one acts on (D53).
+- **Each attempt is reported as it happens** to an `on_attempt` listener: the live log writes an `attempt`
+  record with the problem, and `CallRecord.errors` keeps one problem per attempt (D53).
 - **Safe defaults** never invent a deed: the interpreter's is a clarify ("I lost the thread there; nothing
   happened. Try again."); an NPC's is an empty turn; the witness's is no verdicts; the narrator's is the engine
   telling the beats itself.
@@ -109,39 +114,70 @@ the walk, the lines and the deed together (D8).
 `beliefs` (a verdict for every claim) and `judgments`. The same shape as the player's reading, so the engine
 applies both the same way (D9). Words with a deed are said right after it (D27).
 
+**One way to speak.** Speech is never a command for an NPC: `talk` is left out of its command list, and its
+words always travel with `to` and `volume`. With `to` null the engine's default listener applies (whoever
+addressed it, the one its deed is aimed at, the one it walks up to, the one it is talking with), and the
+briefing states the result instead of the rule: `YOUR WORDS GO TO (when "to" is null): ["hunter"]`, or "no one
+yet: name whom you speak to" (D53).
+
 **What the prompt holds** (in this order): the card (temperament, traits, drives), the goal, why it acts now,
 where it is and whether it is held, the people here with where they stand, what it holds, its attitudes as
 words, what it feels (a mood as a feeling), what it knows and doubts, claims to judge with the evidence behind
 each, what it perceived this round, what it perceived earlier tonight (dated), who it is talking with, who is
-in earshot, the facts it may share, its deeds, and the handles it may name.
+in earshot, the facts it may share, its deeds, and the handles it may name. Right after why it acts now comes
+its own last turn: what it meant and what came of it, refusals with the engine's reason (D53).
 
 **The reply check** (`check_npc`) sends a reply back once when:
 
-- the deed is not one of its commands, or it names itself as listener;
+- the deed is not one of its commands, or `to` names itself or someone who is not a person;
 - it lists a fact it may not share, or one it keeps to itself ("rewrite your words");
 - its words would reach no one (it names the people present; "everyone" only to shout);
 - its gesture gives away something it keeps;
-- its words or gesture hand over an item it does not hold, or one no command in the reply moves (D46);
+- its words or gesture hand over an item it does not hold, or one no command in the reply moves (D46). A
+  hand-over word must act on the item as a verb ("hands her the knife", not "eyes on his hands"), and the
+  problem quotes the words that matched (D53);
 - someone who would hear the words may not hear a guarded fact in them;
 - a claim has no verdict, or a judgment is not one of its categories;
 - the plan fails on a scratch copy of the state, judged from where its walk ends: "as things stand you cannot
   talk: the Hunter is not in the kitchen" (D37, D47, D49);
 - the person it addresses would not hear it from where it will stand (D45).
 
-A second miss falls back to the safe default, except for words that reach no one: then the walk and deed still
-happen and only the words go unsaid (D32).
+All of them are reported together. A second miss falls back to the safe default, except for words that reach no
+one: then the walk and deed still happen and only the words go unsaid (D32).
+
+**Refusals say what would work.** A requirement may carry a remedy, worked out from world data and the actor's
+own commands, so "the Chef is not holding the silver knife" goes on "he has no way to pick things up; only
+someone who can could fetch it". A remedy says whose hands a visible item is in, never where a hidden one lies
+(D53).
 
 **A private intent.** A few words on what the character wants from the turn. It is never said, seen or
 recorded in the chronicle, and it can disagree with what the character did; demo mode shows the two side by
 side, which is the point (D50).
 
-## 6. The witness and choice calls
+## 6. The witness call
 
-**Witness.** Anyone who heard claims or saw a deed this round but got no turn (past the budget, or a watchful
-bystander) still needs verdicts and judgments. They go in one batched call instead of one call each (D6).
+**Job.** A character who heard claims, or saw a deed aimed at it or done in anger, but got no turn (past the
+budget, or a bystander) still judges what it perceived. Each gets its own call (`r{n}:witness:{npc}`), in its
+own context, run in parallel after the NPC waves (D54). The calls have their own budget,
+`witness_calls_per_round`; past it, claims wait for the character's next turn or call.
 
-**Choice.** A character may come to believe two different accusations. The world has one werewolf, so a short
-call asks which one it keeps, showing who said each and how it feels toward them.
+**Input.** The same judgment view an NPC turn reads (`JudgmentView` in `gm/social/prompts/judgment.py`):
+attitudes, feelings, what it knows and how it learned it, doubts, claims to judge, and its memory of this round
+and earlier, from its own view of the chronicle. The same judging rules, the same judgment table, the same reply
+check. A test keeps the two briefings' judgment lines identical, so a verdict does not depend on which path
+asked for it. It never sees anyone else's card: one character per context is what keeps one character's secret
+from shaping another's verdict.
+
+**One werewolf, decided while judging.** A claim that would replace an accusation the character already
+believes says so ("conflicts with", and why the old one is held). Believing it is the choice, and the engine
+drops the older belief, unless the older one rests on the character's own evidence and the new one does not
+(D53's knowing versus being told). There is no separate choice call.
+
+**No claim about oneself.** An accusation about the listener makes no claim (`claim_skipped`): the accused
+answers it in a reaction turn, not with a verdict.
+
+**Eval.** `scripts/eval_inn.py --only agreement` judges each claim situation in both paths and compares the
+verdicts by fact.
 
 ## 7. The narrator
 
@@ -234,7 +270,7 @@ Every agent's work can be seen while it happens and read back afterwards.
 
 | Where | What it shows |
 | --- | --- |
-| `--show demo` | Each agent's decision as it is made: who acted and why it got a turn, its intent, the deed in plain words, ✓ ok, ↺ sent back once, ✗ fell back; then the engine's refusals, allowed deeds, rule fires and the ending (D50) |
+| `--show demo` | Each agent's decision as it is made: who acted and why it got a turn, its intent, the deed in plain words, ✓ ok, ↺ each refused attempt with its problem as it happens, ✗ fell back; then the engine's refusals, allowed deeds, rule fires and the ending (D50) |
 | `--show debug` | Every engine record |
 | `events.jsonl` | Every call's full messages, raw reply, accepted decision, outcome, time and prompt version |
 | `chronicle.jsonl` | What happened and who perceived it |
@@ -289,7 +325,8 @@ Problem cases it handles, each covered by tests:
 | --- | --- | --- |
 | One interpreter call per message | Speed: the planner loop cost 3 to 6 s before any NPC spoke | D8 |
 | NPC replies share the player's shape | One way to apply both | D9 |
-| Listener verdicts inside each NPC's own reply; a batched witness call for the rest | Fewer calls, and words match the verdict | D6 |
+| Listener verdicts inside each NPC's own reply; a witness call of its own, from the same judgment view, for the rest | Words match the verdict; one context per character keeps secrets apart; the same claim is judged on the same knowledge | D6, D54 |
+| The one-werewolf choice made while judging, not in a call after | The choice is made with everything the character knows, before the contradiction exists | D54 |
 | Guarded facts kept out of words, and checked against everyone who would hear | Dropping a fact id while the words said it leaked anyway | D19, D45 |
 | Lines, each to its own audience, beside at most one deed | One message, several people, a deed and a request for help | D21, D28 |
 | Only the addressed get a turn and a roll | Everyone answering burned the budget and drowned the player | D22 |
@@ -309,3 +346,6 @@ Problem cases it handles, each covered by tests:
 | Her own deeds marked as hers to the narrator | It wrote her as someone beside "you" | D49 |
 | A private intent on NPC replies, shown in demo mode | Watching the agents' design at work is the point of the demo | D50 |
 | The narrator is told the night ends, never the epilogue | It copied the epilogue, sometimes with the hidden truth | D52 |
+| NPC words always carry `to`; the briefing states the default listener | Working out the default from a rule cost attempts | D53 |
+| Refusals carry what would work; an NPC is told its last turn | The Chef tried twice to give a knife he could never fetch | D53 |
+| Every problem in one retry; cosmetic fields trimmed; each attempt logged | One problem per attempt and a length limit lost turns, unseen | D53 |

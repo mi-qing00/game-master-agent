@@ -24,7 +24,7 @@ from tests.rules_world import (
     rules_round,
     rules_world_data,
 )
-from tests.social_support import Script, act
+from tests.social_support import Script, act, fresh, make_round, place
 
 
 @pytest.fixture
@@ -241,3 +241,42 @@ def test_open_social_new_resume_and_mismatch(tmp_path):
     files.state_path.write_text(json.dumps(data))
     with pytest.raises(WorldMismatchError):
         open_social(files, world)
+
+
+# ====================================================================== her notices come from the chronicle (D53.10)
+
+
+def test_an_item_handed_to_her_is_on_her_screen():
+    from gm.models.social_protocol import NpcReply
+    from gm.social.engine import apply_npc_turn
+
+    world, state = fresh()
+    rnd = make_round(world, state)
+    state.characters["player"].pos = state.characters["chef"].pos[0], state.characters["chef"].pos[1] + 1
+    apply_npc_turn(rnd, "chef", NpcReply(command="give", params={"item": "stew", "target": "player"},
+                                         words="Eat, love.", to=["player"]), "player")
+    assert any(n["kind"] == "notice" and "stew passes from the Chef to Red Riding Hood" in n["text"]
+               for n in rnd.notices)
+
+
+def test_a_hand_over_she_did_not_see_is_not_on_her_screen():
+    from gm.social import commands
+
+    world, state = fresh()
+    rnd = make_round(world, state)
+    state.characters["hunter"].pos = state.characters["chef"].pos[0], state.characters["chef"].pos[1] + 1
+    assert commands.run(rnd, "chef", "give", {"item": "stew", "target": "hunter"}).ok
+    assert not [n for n in rnd.notices if "stew" in n["text"]]
+
+
+def test_her_refusal_reads_not_done_with_the_reason_and_rolls_keep_their_place():
+    from gm.social import commands
+
+    _, state, rnd = rules_round(rolls=[20])
+    place(state, "player", (9, 2))
+    commands.run(rnd, "player", "give", {"item": "silver", "target": "guard"})
+    commands.run(rnd, "player", "talk", {"to": ["guard"], "words": "Trust me"}, facts=["a_wolf"], persuade=True)
+    rnd.chronicle.tell("player", "A shutter bangs upstairs.")
+    kinds = [n["kind"] for n in rnd.notices]
+    assert kinds == ["refusal", "roll", "notice"]
+    assert rnd.notices[0]["text"].startswith("Not done: ")

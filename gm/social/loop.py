@@ -27,7 +27,7 @@ from gm.core.harness import CALL_TIMEOUT_S, CallRecord, RecordedClient, call_mod
 from gm.core.live import Listener, LiveLog
 from gm.core.storage import save_state
 from gm.models.social import ChronicleEvent, QueuedTurn, SocialEvent, SocialState, SocialWorld
-from gm.models.social_protocol import ChoiceReply, InterpreterReply, NpcReply, WitnessReply
+from gm.models.social_protocol import InterpreterReply, NpcReply, WitnessReply
 from gm.social.chronicle import NARRATOR_VIEW, ChronicleView, render
 from gm.social.engine import (
     aims_due,
@@ -39,23 +39,23 @@ from gm.social.engine import (
     player_action,
     run_schedules,
     took_turn,
+    witnesses_due,
 )
 from gm.social.grid import area_of
 from gm.social.log import append_social_transcript, format_engine_record
 from gm.social.prompts.interpreter import INTERPRETER_VERSION, check_interpreter, interpreter_system, interpreter_user
 from gm.social.prompts.narrator import NARRATOR_VERSION, RoundPassage, as_text, narrator_system, narrator_user
 from gm.social.prompts.npc import (
-    CHOICE_VERSION,
     NPC_VERSION,
     WITNESS_VERSION,
     check_npc,
-    choice_user,
+    check_witness,
     npc_system,
     npc_user,
     witness_system,
     witness_user,
 )
-from gm.social.round import Round, resolve_choice
+from gm.social.round import Round
 
 RECENT_KEEP = 5
 # Design review 3A: when the interpreter call fails, say so honestly; the player did nothing wrong, and a
@@ -121,7 +121,7 @@ class SocialLoop:
             self.llm, key=f"r{rnd.number}:interpreter:player", role="planner", actor="player", why="read message",
             version=INTERPRETER_VERSION, system=interpreter_system(rnd), user=interpreter_user(rnd, player_input),
             schema=InterpreterReply, default=CLARIFY_DEFAULT, check=check_interpreter(rnd),
-            timeout_s=self.timeout_s)
+            timeout_s=self.timeout_s, on_attempt=self._attempt)
         self._call(calls, record)
         rnd.log("interpreter", reading=reading.kind, move=reading.move, command=reading.command, params=reading.params,
                 facts=[f.model_dump() for f in reading.facts], persuade=reading.persuade, manner=str(reading.manner),
@@ -208,7 +208,7 @@ class SocialLoop:
             addressed = [self._addressed_by(rnd, entry) for entry in wave]
             jobs = [self._npc_job(rnd, entry, by) for entry, by in zip(wave, addressed, strict=True)]
             for entry in wave:
-                rnd.witnesses.pop(entry.npc, None)
+                rnd.witnesses.discard(entry.npc)
             results = parallel(jobs)
             used += len(wave)
             pending = []
@@ -224,9 +224,8 @@ class SocialLoop:
                         pending.append(new)
                 rnd.queue = []
             aims = [a for a in aims if a.npc not in acted]
-        used += self._witnesses(rnd, calls, acted, budget - used)
-        used += self._choices(rnd, calls, budget - used)
-        info = {"acted": acted, "dropped": dropped, "calls": used}
+        witnessed = self._witnesses(rnd, calls, acted)
+        info = {"acted": acted, "dropped": dropped, "calls": used, "witness_calls": witnessed}
         rnd.log("queue_done", **info)
         return info
 
@@ -243,48 +242,43 @@ class SocialLoop:
         return None
 
     def _npc_job(self, rnd: Round, entry: QueuedTurn, addressed_by: str | None):
-        system, user = npc_system(rnd, entry.npc), npc_user(rnd, entry.npc, entry.why, entry.detail)
+        system, user = npc_system(rnd, entry.npc), npc_user(rnd, entry.npc, entry.why, entry.detail, addressed_by)
         check = check_npc(rnd, entry.npc, addressed_by)
         key = f"r{rnd.number}:npc:{entry.npc}"
 
         def job() -> tuple[NpcReply, CallRecord]:
             return call_model(self.llm, key=key, role="npc", actor=entry.npc, why=f"{entry.why}: {entry.detail}",
                               version=NPC_VERSION, system=system, user=user, schema=NpcReply, default=NpcReply(),
-                              check=check, timeout_s=self.timeout_s)
+                              check=check, timeout_s=self.timeout_s, on_attempt=self._attempt)
         return job
 
-    def _witnesses(self, rnd: Round, calls: list[CallRecord], acted: list[str], left: int) -> int:
-        who = [n for n in rnd.witnesses if n not in acted and rnd.state.characters[n].alive]
+    def _witnesses(self, rnd: Round, calls: list[CallRecord], acted: list[str]) -> int:
+        """One call per character who perceived something but took no turn (D54), each in its own context, in
+        parallel, within their own budget. Past it, claims stay pending for the character's next call."""
+        due = witnesses_due(rnd, acted)
+        budget = self.world.rules.witness_calls_per_round
+        who, skipped = due[:budget], due[budget:]
+        if skipped:
+            rnd.log("queue", skipped_witnesses=skipped, reason="witness budget")
         if not who:
             return 0
-        if left <= 0:
-            rnd.log("queue", skipped_witnesses=who, reason="budget")
-            return 0
-        reply, record = call_model(
-            self.llm, key=f"r{rnd.number}:witness:batch", role="npc", actor=",".join(who), why="witness judgments",
-            version=WITNESS_VERSION, system=witness_system(), user=witness_user(rnd, who), schema=WitnessReply,
-            default=WitnessReply(), timeout_s=self.timeout_s)
-        self._call(calls, record)
-        for npc in who:
-            apply_verdicts(rnd, npc, reply.beliefs.get(npc, {}), reply.judgments.get(npc, []))
-        return 1
+        rnd.log("queue", witnesses=who)
+        results = parallel([self._witness_job(rnd, npc) for npc in who])
+        for npc, (reply, record) in zip(who, results, strict=True):
+            self._call(calls, record)
+            apply_verdicts(rnd, npc, reply.beliefs, reply.judgments)
+        return len(who)
 
-    def _choices(self, rnd: Round, calls: list[CallRecord], left: int) -> int:
-        used = 0
-        while rnd.choices:
-            npc, kept, new = rnd.choices.pop(0)
-            choice = None
-            if used < left:
-                system, user = choice_user(rnd, npc, kept, new)
-                reply, record = call_model(
-                    self.llm, key=f"r{rnd.number}:choice:{npc}:{kept}", role="npc", actor=npc, why="one werewolf",
-                    version=CHOICE_VERSION, system=system, user=user, schema=ChoiceReply, default=None,
-                    timeout_s=self.timeout_s)
-                self._call(calls, record)
-                choice = reply.believe if reply else None
-                used += 1
-            resolve_choice(rnd, npc, kept, new, choice)
-        return used
+    def _witness_job(self, rnd: Round, npc: str):
+        system, user, check = witness_system(rnd, npc), witness_user(rnd, npc), check_witness(rnd, npc)
+        key = f"r{rnd.number}:witness:{npc}"
+
+        def job() -> tuple[WitnessReply, CallRecord]:
+            return call_model(self.llm, key=key, role="npc", actor=npc, why="witness: judges what it perceived",
+                              version=WITNESS_VERSION, system=system, user=user, schema=WitnessReply,
+                              default=WitnessReply(), check=check, timeout_s=self.timeout_s,
+                              on_attempt=self._attempt)
+        return job
 
     def _narrate(self, rnd: Round, player_input: str, reading: InterpreterReply, calls: list[CallRecord],
                  time_passed: bool) -> tuple[str, str, list[tuple[str, Any]]]:
@@ -301,7 +295,7 @@ class SocialLoop:
             self.llm, key=f"r{rnd.number}:narrator:{len(calls)}", role="narrator", actor="narrator",
             why="narrate round", version=NARRATOR_VERSION, system=narrator_system(self.world),
             user=narrator_user(rnd, player_input, intent, passage, ends=rnd.state.ending is not None), schema=None,
-            default=passage.engine_text(), check=passage.check, timeout_s=self.timeout_s)
+            default=passage.engine_text(), check=passage.check, timeout_s=self.timeout_s, on_attempt=self._attempt)
         self._call(calls, record)
         parts = passage.render(text)
         return as_text(parts), "model" if record.outcome in ("ok", "retried") else "fallback", parts
@@ -329,6 +323,12 @@ class SocialLoop:
         calls.append(record)
         self.live.emit(record.role, f"{record.actor} ({record.why}) {record.summary}  [{record.latency_ms} ms, "
                        f"{record.attempts} attempt(s), {record.outcome}]", **record.as_dict())
+
+    def _attempt(self, data: dict[str, Any]) -> None:
+        """A refused attempt, the moment it is refused (D53): the live log shows the retry as it runs."""
+        then = "nothing will be done" if data["final"] else "sent back"
+        self.live.emit("attempt", f"{data['actor']} ({data['role']}) attempt {data['attempt']} refused, {then}: "
+                       f"{data['problem']}", **data)
 
     def _sink(self, record: dict[str, Any]) -> None:
         text = format_engine_record(record)

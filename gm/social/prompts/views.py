@@ -141,7 +141,9 @@ def attitude_words(world: SocialWorld, state: SocialState) -> dict[str, str]:
 def claim_row(rnd: Round, npc: str, claim) -> dict[str, Any]:
     """A claim as the listener weighs it (D33). An accusation also shows what the speaker gave for it (the other
     facts the same speaker told this listener this round) and what the listener already knows that backs it,
-    so a bare accusation reads as bare and a backed one as backed."""
+    so a bare accusation reads as bare and a backed one as backed. A detail said but not credited as a fact (the
+    speaker does not hold it) is still in the words the listener perceived; the row says only that nothing
+    behind the accusation can be checked, so it never contradicts those words (D54)."""
     world, state = rnd.world, rnd.state
     row: dict[str, Any] = {"id": claim.id, "claim": world.facts[claim.fact].text, "from": rnd.name(claim.speaker)}
     definition = world.facts[claim.fact]
@@ -150,9 +152,17 @@ def claim_row(rnd: Round, npc: str, claim) -> dict[str, Any]:
     given = [world.facts[c.fact].text for c in state.characters[npc].claims
              if c.speaker == claim.speaker and c.round == claim.round and c.id != claim.id
              and world.facts[c.fact].kind != FactKind.ACCUSATION]
-    row["evidence given"] = given or "none: just the accusation"
+    row["evidence given"] = given or "none you can check: only their word"
     known = [world.facts[f].text for f in definition.supported_by if believes(state, npc, f)]
     if known:
         row["you already know"] = known
     return row
 
+
+def joined(problems: list[str]) -> str | None:
+    """One problem as it is; several numbered, so the agent fixes them all in its one retry (D53)."""
+    if not problems:
+        return None
+    if len(problems) == 1:
+        return problems[0]
+    return f"{len(problems)} problems, fix them all: " + " ".join(f"({i}) {p}" for i, p in enumerate(problems, 1))

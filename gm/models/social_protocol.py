@@ -4,9 +4,9 @@ Every name in a reply must come from the closed lists in that model's briefing; 
 that and sends one retry with the problem, then falls back to the role's safe default.
 """
 
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from gm.models.social import Manner, Volume
 
@@ -18,6 +18,27 @@ class ReplyModel(BaseModel):
     refusing the whole reply over it cost an NPC its turn in play (scenario 1, D24)."""
 
     model_config = ConfigDict(extra="ignore")
+
+    # D53: fields the engine never acts on (a private intent, a gesture's length) are trimmed when too long,
+    # not refused: refusing them spent the one retry, and sometimes the turn, on something cosmetic.
+    TRIM: ClassVar[dict[str, int]] = {}
+    _trimmed: list[str] = PrivateAttr(default_factory=list)
+
+    @property
+    def trimmed(self) -> list[str]:
+        """The cosmetic fields cut to length, for the call record."""
+        return list(self._trimmed)
+
+    @model_validator(mode="after")
+    def _trim_cosmetic(self) -> "ReplyModel":
+        for name, limit in self.TRIM.items():
+            text = getattr(self, name)
+            if isinstance(text, str) and len(text) > limit:
+                cut = text[:limit - 1]
+                cut = cut.rsplit(" ", 1)[0] if " " in cut else cut
+                object.__setattr__(self, name, cut.rstrip(" ,;:") + "…")
+                self._trimmed.append(name)
+        return self
 
     @model_validator(mode="before")
     @classmethod
@@ -69,10 +90,12 @@ class SpokenLine(ReplyModel):
 class InterpreterReply(ReplyModel):
     """The player's message, read as at most one move plus one command (D8)."""
 
+    TRIM: ClassVar[dict[str, int]] = {"intent": 120}
+
     kind: Literal["act", "question", "clarify", "decline"] = Field(
         description="act: the character does something. question: asks the game master. clarify: unclear, ask "
         "back. decline: nothing in the game can do it (attacks too: Red Riding Hood is unarmed).")
-    intent: str = Field(default="", max_length=120)
+    intent: str = Field(default="", description="A few words; cut to 120 characters when longer (D53).")
     move: str | None = Field(default=None, description="Where to walk first: a person, fixture or room.")
     command: str | None = Field(default=None, description="A command from the menu, or null.")
     params: dict[str, Any] = Field(default_factory=dict)
@@ -94,16 +117,22 @@ class Judgment(ReplyModel):
 class NpcReply(ReplyModel):
     """One NPC's turn: an optional move, at most one command, its line, and its verdicts (D6, D9)."""
 
-    intent: str = Field(default="", max_length=120, description=(
+    TRIM: ClassVar[dict[str, int]] = {"intent": 120, "gesture": 160}
+
+    intent: str = Field(default="", description=(
         "What the character wants from this turn, in a few words. Private: no one in the story hears or sees "
-        "it; it is logged so the agent's choice can be read beside what it did (D50)."))
+        "it; it is logged so the agent's choice can be read beside what it did (D50). Cut to 120 characters "
+        "when longer (D53)."))
 
     move: str | None = None
     command: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)
     words: str | None = Field(default=None, max_length=400)
+    to: list[str] | str | None = Field(default=None, description=(
+        "Whom the words are said to: character ids, or \"everyone\" (D53: the one way an NPC speaks). Null: "
+        "the engine's default listener, which the briefing names."))
     volume: Volume | None = Field(default=None, description="How loudly the words are said (D45); null: talk.")
-    gesture: str | None = Field(default=None, max_length=120)
+    gesture: str | None = Field(default=None, description="Cut to 160 characters when longer (D53).")
     facts: list[SaidFact] = Field(default_factory=list)
     persuade: bool = False
     manner: Manner = Manner.CALM
@@ -112,13 +141,7 @@ class NpcReply(ReplyModel):
 
 
 class WitnessReply(ReplyModel):
-    """Batched judgments for witnesses who do not take a turn this round."""
+    """One character's judgments when it perceived something but takes no turn (D54): its own call."""
 
-    judgments: dict[str, list[Judgment]] = Field(default_factory=dict)
-    beliefs: dict[str, dict[str, Literal["believe", "doubt"]]] = Field(default_factory=dict)
-
-
-class ChoiceReply(ReplyModel):
-    """The one-werewolf choice: which accusation the NPC believes."""
-
-    believe: str
+    beliefs: dict[str, Literal["believe", "doubt"]] = Field(default_factory=dict)
+    judgments: list[Judgment] = Field(default_factory=list)

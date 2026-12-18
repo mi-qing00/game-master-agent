@@ -58,19 +58,19 @@ schemas/               JSON Schema exported from gm/models (scripts/export_schem
 
 gm/models/             Pydantic schemas and enums: the single definition of every file
   social.py            the inn's world and state (SocialWorld, SocialState, ChronicleEvent)
-  social_protocol.py   the inn's model replies (InterpreterReply, NpcReply, WitnessReply, ChoiceReply)
+  social_protocol.py   the inn's model replies (InterpreterReply, NpcReply, WitnessReply)
 
 gm/core/               shared by both engines
   config.py            settings from .env
   llm.py               the model client: one call in, one timed reply out; no prompts
-  harness.py           a model call with a timeout, one retry with the problem, then a safe default
+  harness.py           a model call with a timeout, one retry with every problem, then a safe default
   judge.py             the reaction judge (D35)
   terminal.py          one print style per role, wrapping, names and colours, slash commands
   dice.py, grid.py     seeded dice; tiles, paths, adjacency
   live.py, storage.py  the live log; atomic saves, append-only logs, session paths
 
 gm/social/             the Blood Moon Inn engine
-  loop.py              the round loop: interpreter, NPC waves, witness and choice calls, narrator, save
+  loop.py              the round loop: interpreter, NPC waves, witness calls, narrator, save
   engine.py            a round's steps: the player's action, NPC turns, ReplyPlan, dry runs, verdicts
   round.py             one round's state changes: scores and labels, beliefs, claims, persuasion, moods
   commands.py          check and run a command from the world file
@@ -89,7 +89,8 @@ gm/social/             the Blood Moon Inn engine
   review.py            rebuild each NPC prompt from a logged round and judge it
   storage.py           load a world, open or create a save
   evals.py             the evaluation cases
-  prompts/             one module per model role (see agent-design.md)
+  prompts/             one module per model role (see agent-design.md); judgment.py is the judgment view
+                       the NPC turn and the witness call share (D54)
 
 gm/tool_engine/        the goblin engine, kept whole so it can retire in one step (section 15)
 ```
@@ -128,7 +129,7 @@ NPC waves (parallel calls, budget 4 per round)
    │   the reply is checked on a scratch copy from where its walk ends; sent back once; then a safe default
    │   replies are applied in queue order; new reactions form the next wave
    ▼
-witness call (judgments for those who got no turn) ── one-werewolf choice calls ── the cook's routine
+witness calls (one per character who got no turn, in parallel, own budget, D54) ── the cook's routine
    │   ── round-end world rules ── moods and statuses wear off ── endings
    ▼
 invariants checked ── narrator (1 call: the player's view in order, each line a slot it places but never
@@ -136,8 +137,9 @@ invariants checked ── narrator (1 call: the player's view in order, each lin
    state saved
 ```
 
-A round makes 3 to 5 model calls: one interpreter, one per NPC turn (in parallel within a wave), sometimes a
-witness or choice call, and one narrator. p50 is about 12 to 17 s.
+A round makes 3 to 5 model calls on the critical path: one interpreter, one per NPC turn (in parallel within a
+wave), the witness calls (in parallel, one per character who perceived something but got no turn), and one
+narrator. p50 is about 12 to 17 s.
 
 A message that passes no time (a question, a clarify, a decline, every deed refused) commits nothing and runs
 no NPC turns (D12, D31).
@@ -233,20 +235,26 @@ Appraisals move scores: an event appraisal (paying, -40; a threat), a manner app
 counted again only after `manner_repeat_rounds`), and judgments an NPC files (`wild_accusation`,
 `gives_away_stock`) (D24).
 
-**Claims and beliefs.** A fact said aloud becomes a claim to everyone who heard it. Each hearer gives a verdict
-(believe or doubt) on its next turn or in the witness call. A belief records its speakers and whether it is
-first-hand. Rules:
+**Claims and beliefs.** A fact said aloud becomes a claim to everyone who heard it, except to someone who knows
+it first-hand (D53), and except an accusation to the one it accuses (D54). Each hearer gives a verdict
+(believe or doubt) on its next turn or in its witness call, both from the same judgment view (D54). A
+belief records how it was learned (`source`, `strong`) apart from who else said it (`speakers`). Rules:
+
+- A fact already believed and heard again teaches nothing: no journal line, no rules. A new speaker is added
+  as support only behind hearsay, and only when the listener believes that speaker's claim; a doubt refuses
+  the support and leaves the belief standing (D53).
 
 - An accusation's own speaker counts as one hearsay support; baseless shouting is countered by the listener's
   judgment (D5).
 - A lie is exposed only when the listener believes every fact in its `exposed_by` (D4), and accusations that
   rest only on an exposed liar's word fall with the lie (D15).
 - An accusation shows the listener what backs it: evidence given this round and facts the listener already
-  believes. A bare accusation says "evidence given: none" (D33).
+  believes. A bare accusation says "evidence given: none you can check: only their word" (D33, D54).
 - A conclusion from clues is a suspicion (`strong: false`); proof is first-hand (the silver cut) or a third
   clue (D47).
-- There is one werewolf: when a character comes to believe two different accusations, a short choice call asks
-  which one it keeps.
+- There is one werewolf. A claim that would replace a believed accusation says so in its row, so the choice is
+  made while judging; believing the new one drops the old, unless the old rests on the character's own
+  evidence and the new does not (D54).
 
 **Persuasion.** One roll per speaker and listener per round, against the listener's band; later lines reuse
 the result (D30). A landed roll opens a guarded fact only toward the persuader, and only when the persuader
@@ -279,6 +287,7 @@ carried turns) that disagreed. Now there is one.
         ├─▶ interpreter recap: what the player heard and saw
         ├─▶ narrator: the player's view as ordered beats; lines become {L1}, {L2} slots
         ├─▶ display printers, leak check, session review
+        ├─▶ the player's screen notices: what she perceived, her refusals, rolls placed by seq (D53.10)
 ```
 
 - **Event kinds:** said, did (with outcome), moved, transferred, revealed, status changed, rule fired (only
@@ -409,13 +418,19 @@ them from the social engine's primitives, so the tool engine can retire, is in T
 | The room is a key she holds | The deal must be visible in the present state while lasting facts are open | D51 |
 | Leaving is allowed, warned once, and ends the night | Barred doors are not locked; the choice is hers | D51 |
 | Replay refuses another world version | Reporting every round as different hides the reason | D51 |
+| No claim about what the listener knows first-hand; a repeat teaches nothing | The Hunter judged what he knew, and her notes repeated | D53 |
+| Requirements may carry a remedy from world data | A refusal named what failed, not what would work | D53 |
+| NPCs never take things; only the player does | The puzzle is hers; the Chef can tell her where the knife is | D53 |
+| Her screen notices are read from her chronicle view | A hand-over she saw reached the narrator, not her screen | D53.10 |
+| One judgment view; a witness call per character; the one-werewolf choice made while judging | A batched witness shared one context across characters and judged on less than a turn | D54 |
 
 ## 17. Known gaps
 
 Tracked in [TODOS.md](../TODOS.md):
 
 - Lasting facts created in play (deals, debts, promises) have no store (open question, D51).
-- `rnd.lines` and `rnd.witnesses` still run beside the chronicle, filled from the same hearing result.
+- `rnd.lines` still runs beside the chronicle, filled from the same hearing result (`rnd.witnesses` now only
+  says who gets a witness call, D54).
 - Replies in one NPC wave are checked against the state before the wave.
 - Two primitives (`status_ending`, `clear_status`) have no test and no world uses them.
 - The goblin world still wraps its old tools instead of using the social primitives.

@@ -111,7 +111,7 @@ def test_words_said_after_walking_away_from_the_listener_reach_no_one():
     the reply back, and if it still arrives the words go unsaid (logged), never refused half-way."""
     world, state, rnd = rules_round()
     reply = NpcReply(command="move", params={"to": "back"}, words="I'll fetch it.")
-    assert "reach no one" in check_npc(rnd, "keeper", "player")(reply)
+    assert "go to no one" in check_npc(rnd, "keeper", "player")(reply)
     apply_npc_turn(rnd, "keeper", reply, "player")
     assert [r["command"] for r in verdicts(rnd, "keeper")] == ["move"]
     assert any(r["kind"] == "no_audience" for r in rnd.records)
@@ -216,3 +216,57 @@ def test_a_fact_with_said_with_words_is_kept_only_when_its_quote_holds_one():
     assert grounded(rnd, "player", said, "It heals cuts.") == ["f_medicine_heals"]
     other = [SaidFact(id="f_quiet", quote="all quiet")]  # no said_with: any paraphrase that is in the words
     assert grounded(rnd, "player", other, "All quiet back there.") == ["f_quiet"]
+
+
+# ====================================================================== one way to speak (D53)
+
+
+def test_npc_words_go_to_whom_its_reply_names():
+    _, _, rnd = rules_round(rolls=[10] * 6)
+    apply_npc_turn(rnd, "wolf", NpcReply(words="Evening.", to=["player"]), None)
+    line = next(line for line in rnd.lines if line["speaker"] == "wolf")
+    assert line["to"] == ["player"] and line["volume"] == "talk"
+
+
+def test_npc_words_to_everyone_are_a_shout():
+    _, _, rnd = rules_round(rolls=[10] * 6)
+    apply_npc_turn(rnd, "wolf", NpcReply(words="Help!", to="everyone"), None)
+    assert any(line["speaker"] == "wolf" and line["volume"] == "shout" for line in rnd.lines)
+
+
+def test_named_listener_wins_over_the_default():
+    _, _, rnd = rules_round(rolls=[10] * 6)
+    apply_npc_turn(rnd, "guard", NpcReply(words="You, stay.", to=["wolf"]), "player")
+    line = next(line for line in rnd.lines if line["speaker"] == "guard")
+    assert line["to"] == ["wolf"]
+
+
+def test_the_npc_check_refuses_a_to_naming_no_one_real_or_itself():
+    _, _, rnd = rules_round()
+    check = check_npc(rnd, "wolf", None)
+    assert "not people" in check(NpcReply(words="Hi.", to=["ghost"]))
+    assert "yourself" in check(NpcReply(words="Hi.", to=["wolf"]))
+
+
+def test_the_briefing_names_the_default_listener():
+    from gm.social.prompts.npc import npc_user
+
+    _, _, rnd = rules_round()
+    assert 'YOUR WORDS GO TO (when "to" is null): ["player"]' in npc_user(rnd, "guard", "addressed", "", "player")
+    assert "no one yet" in npc_user(rnd, "wolf", "reaction", "")
+
+
+def test_the_npc_menu_does_not_offer_speech_as_a_command():
+    from gm.social.prompts.npc import npc_system
+
+    _, _, rnd = rules_round()
+    assert "- talk(" not in npc_system(rnd, "guard")
+
+
+def test_the_npc_check_reports_every_problem_at_once():
+    from gm.models.social_protocol import Judgment
+
+    _, _, rnd = rules_round()
+    problem = check_npc(rnd, "wolf", "player")(NpcReply(words="Hi.", facts=[{"id": "f_nope", "quote": "Hi"}],
+                                                        judgments=[Judgment(category="grudge", toward="player")]))
+    assert problem.startswith("2 problems") and "f_nope" in problem and "grudge" in problem

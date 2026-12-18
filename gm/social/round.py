@@ -5,8 +5,9 @@ reach it through closed-list replies the loop has validated (believe/doubt per c
 categories from the NPC's own table, a one-werewolf choice). Brief C2 and C3.
 
 A `Round` collects what happens during one player message: structured log records (the engine's trace),
-its chronicle (what happened in the world and who perceived it, D44), mechanical notices for the player
-(rolls, refusals, the ending), NPC turns to queue and the lines spoken.
+its chronicle (what happened in the world and who perceived it, D44), the dice lines for the player's screen
+(rolls), NPC turns to queue and the lines spoken. Her screen's notices are read from the chronicle events she
+witnessed, with the rolls placed among them (D53.10): one source for what happened to her.
 """
 
 from collections.abc import Callable
@@ -57,13 +58,14 @@ class Round:
     dice: Dice
     number: int
     records: list[dict[str, Any]] = field(default_factory=list)
-    notices: list[dict[str, str]] = field(default_factory=list)
+    mechanics: list[dict[str, Any]] = field(default_factory=list)  # dice lines, each placed by chronicle seq
     queue: list[QueuedTurn] = field(default_factory=list)
     lines: list[dict[str, Any]] = field(default_factory=list)
     persuaded: set[str] = field(default_factory=set)
     persuaded_by: dict[str, set[str]] = field(default_factory=dict)  # listener -> speakers whose words landed
-    choices: list[tuple[str, str, str]] = field(default_factory=list)  # (npc, kept, new) to ask
-    witnesses: dict[str, list[str]] = field(default_factory=dict)      # npc -> actions needing judgment
+    # D54: who saw a deed aimed at them or done in anger and may want to judge it; what they saw is in the
+    # chronicle, so this only says who gets a witness call.
+    witnesses: set[str] = field(default_factory=set)
     rolls: list[int] = field(default_factory=list)
     rolled: dict[tuple[str, str], bool] = field(default_factory=dict)  # (speaker, listener) -> landed
     sink: Callable[[dict[str, Any]], None] | None = None
@@ -81,12 +83,20 @@ class Round:
             self.sink(record)
 
     def notice(self, kind: str, text: str) -> None:
-        """A mechanical line for the player's screen (a roll, a refusal, the ending). What happens in the world
-        is a chronicle event instead. Like every event it starts with a capital: names are stored mid-sentence
-        ("the Chef handles the silver"), D48."""
+        """A mechanical line for the player's screen (a roll): numbers, never world events, which are chronicle
+        events instead. It is placed among her chronicle notices where it happened. Like every event it starts
+        with a capital: names are stored mid-sentence ("the Chef handles the silver"), D48."""
         text = sentence(text)
-        self.notices.append({"kind": kind, "text": text})
+        seq = len(self.state.chronicle) + len(self.chronicle.pending)
+        self.mechanics.append({"kind": kind, "text": text, "seq": seq})
         self.log("notice", notice_kind=kind, text=text)
+
+    @property
+    def notices(self) -> list[dict[str, str]]:
+        """The player's screen notices this round, in order (D53.10)."""
+        from gm.social.chronicle import screen_notices
+
+        return screen_notices(self)
 
     def name(self, who: str | None) -> str:
         if who is None:
@@ -207,12 +217,15 @@ def believe(rnd: Round, who: str, fact: str, source: str, *, strong: bool | None
         return
     strong = source in FIRST_HAND if strong is None else strong
     current = me.beliefs.get(fact)
+    if current and current.stance == "believed" and (current.strong or not strong):
+        # D53: nothing is learned. How a fact was learned (source, strong) and who else said it (speakers) are
+        # kept apart: a known fact heard again writes no journal line and fires no rules. A new speaker is
+        # support only behind hearsay (accusation_support); behind first-hand knowledge it changes nothing.
+        _heard_again(rnd, who, fact, source, current)
+        return
     speakers = list(current.speakers) if current else []
     if source in rnd.world.characters and source not in speakers:
         speakers.append(source)
-    if current and current.stance == "believed" and (current.strong or not strong) and len(speakers) == len(
-            current.speakers):
-        return  # nothing new
     keep_strong = bool(current and current.stance == "believed" and current.strong)
     me.beliefs[fact] = Belief(stance="believed", source=current.source if keep_strong else source,
                               strong=strong or keep_strong, speakers=speakers, since=rnd.number)
@@ -231,8 +244,29 @@ def believe(rnd: Round, who: str, fact: str, source: str, *, strong: bool | None
         rnd.state.journal.append(_journal(rnd, note))
     else:
         rnd.log("belief", who=who, fact=fact, stance="believe",
-                strength="strong" if strong or keep_strong else "hearsay", source=source)
+                strength="strong" if strong or keep_strong else "hearsay", source=me.beliefs[fact].source)
     _after_belief(rnd, who, fact)
+
+
+def _heard_again(rnd: Round, who: str, fact: str, source: str, current: Belief) -> None:
+    """A believed fact reaches `who` again (D53): only a new hearsay speaker adds anything, and only support."""
+    if current.strong or source not in rnd.world.characters or source in current.speakers:
+        rnd.log("belief_known", who=who, fact=fact, source=source,
+                held="first-hand" if current.strong else "hearsay")
+        return
+    current.speakers.append(source)
+    rnd.log("belief_support", who=who, fact=fact, source=source, speakers=list(current.speakers))
+    _reevaluate_accusations(rnd, who, fact)
+
+
+def _reevaluate_accusations(rnd: Round, who: str, fact: str) -> None:
+    """The accusations `fact` is (or supports), weighed again."""
+    world = rnd.world
+    if world.facts[fact].kind == FactKind.ACCUSATION:
+        evaluate_accusation(rnd, who, fact)
+    for accusation, definition in world.facts.items():
+        if fact in definition.supported_by and believes(rnd.state, who, accusation):
+            evaluate_accusation(rnd, who, accusation)
 
 
 def _journal(rnd: Round, text: str):
@@ -241,11 +275,7 @@ def _journal(rnd: Round, text: str):
 
 def _after_belief(rnd: Round, who: str, fact: str) -> None:
     world = rnd.world
-    if world.facts[fact].kind == FactKind.ACCUSATION:
-        evaluate_accusation(rnd, who, fact)
-    for accusation, definition in world.facts.items():
-        if fact in definition.supported_by and believes(rnd.state, who, accusation):
-            evaluate_accusation(rnd, who, accusation)
+    _reevaluate_accusations(rnd, who, fact)
     check_contradictions(rnd, who)
     for rule in world.world_rules:
         if rule.on == "belief" and fact in rule.believes and all(believes(rnd.state, who, f) for f in rule.believes):
@@ -320,22 +350,26 @@ def evaluate_accusation(rnd: Round, who: str, accusation: str) -> None:
 
 
 def _one_werewolf(rnd: Round, who: str, new: str) -> None:
+    """There is one werewolf (D54): a character never holds two accusations against different people.
+
+    The newly believed accusation replaces the old one. A claim's verdict was given with the conflict shown
+    ("conflicts with" in the judgment view), so believing it is the character's choice; a belief that comes
+    from evidence is the freshest thing it knows. One exception, from D53's knowing versus being told: an
+    accusation backed by the character's own evidence is not replaced by one that is not; the new one is
+    doubted instead."""
     world = rnd.world
+    if not believes(rnd.state, who, new):
+        return
     others = [f for f, d in world.facts.items() if d.kind == FactKind.ACCUSATION and f != new
               and believes(rnd.state, who, f) and d.about != world.facts[new].about]
-    for kept in others:
-        if (who, kept, new) not in rnd.choices:
-            rnd.choices.append((who, kept, new))
-            rnd.log("one_werewolf", npc=who, believed=kept, new=new)
-
-
-def resolve_choice(rnd: Round, npc: str, kept: str, new: str, choice: str | None) -> None:
-    """Apply the NPC's one-werewolf choice; without a valid one, keep the accusation believed first."""
-    if choice not in (kept, new):
-        choice = kept
-    dropped = new if choice == kept else kept
-    rnd.log("one_werewolf_choice", npc=npc, keeps=choice, doubts=dropped)
-    doubt(rnd, npc, dropped, "one werewolf")
+    for old in others:
+        keep_old = accusation_support(rnd, who, old)[0] and not accusation_support(rnd, who, new)[0]
+        loser = new if keep_old else old
+        rnd.log("one_werewolf", npc=who, keeps=old if keep_old else new, doubts=loser,
+                why="own evidence over hearsay" if keep_old else "the newer belief")
+        doubt(rnd, who, loser, "one werewolf")
+        if keep_old:
+            return
 
 
 # ====================================================================== claims and detectors (C3)
@@ -346,6 +380,17 @@ def add_claim(rnd: Round, listener: str, fact: str, speaker: str) -> Claim | Non
     state, world = rnd.state, rnd.world
     if listener == world.player_id:
         believe(rnd, listener, fact, speaker)
+        return None
+    definition = world.facts[fact]
+    if definition.kind == FactKind.ACCUSATION and definition.about == listener:
+        # D54: everyone knows what they are (`believe` already refuses the belief), so an accusation about the
+        # listener is nothing to judge. The accused answers it in a reaction turn (the scheduler), not a verdict.
+        rnd.log("claim_skipped", who=listener, fact=fact, source=speaker, reason="about themselves")
+        return None
+    held = state.characters[listener].beliefs.get(fact)
+    if held is not None and held.stance == "believed" and held.strong:
+        # D53: no one judges hearsay about what they know first-hand; the claim would only be noise.
+        rnd.log("belief_known", who=listener, fact=fact, source=speaker, held="first-hand")
         return None
     claim = Claim(id=f"c{state.next_id}", fact=fact, speaker=speaker, round=rnd.number)
     state.next_id += 1
@@ -424,7 +469,11 @@ def judge_claim(rnd: Round, listener: str, claim_id: str, verdict: str) -> None:
         believe(rnd, listener, claim.fact, claim.speaker)
     else:
         claim.stance = "doubted"
-        rnd.log("belief", who=listener, fact=claim.fact, stance="doubt", reason="judgment")
+        if believes(rnd.state, listener, claim.fact):
+            # D53: the fact stays believed; only this speaker's word is not counted as support.
+            rnd.log("support_refused", who=listener, fact=claim.fact, speaker=claim.speaker)
+        else:
+            rnd.log("belief", who=listener, fact=claim.fact, stance="doubt", reason="judgment")
 
 
 def pending_claims(state: SocialState, npc: str) -> list[Claim]:

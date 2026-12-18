@@ -75,6 +75,8 @@ class DemoPrinter:
         source, data = record["source"], record.get("data") or {}
         if source in ROLES:
             return self._call(source, data)
+        if source == "attempt":
+            return self._attempt(data)
         if source == ENGINE:
             return self._engine(data.get("record") or {})
         if source == "turn" and "model_calls" in data:
@@ -91,16 +93,27 @@ class DemoPrinter:
         outcome, actor = data.get("outcome", "ok"), data.get("actor", "")
         why = data.get("why", "").split(":")[0]
         who = ROLES[source] if source != "npc" else self._name(actor)
-        reason = {"witness judgments": "witness"}.get(why, why) if source == "npc" else ""
+        reason = why if source == "npc" else ""
         head = (f"{MARK.get(outcome, '?')} {who[:WHO_W]:<{WHO_W}} {reason[:WHY_W]:<{WHY_W}} "
                 f"{data.get('latency_ms', 0) / 1000:4.1f} s  ")
         color = "interpreter" if source == "planner" else _color_of(self.world, actor) if source == "npc" else None
         if outcome not in ("ok", "retried"):
-            return head + f"{outcome}: {_short(data.get('error'))}; nothing was done", color, True
+            # D53: each refused attempt was shown as it happened; a timeout or error had none.
+            shown = "" if data.get("errors") else f"{outcome}: {_short(data.get('error'))}; "
+            return head + f"{shown}nothing was done", color, True
         text = head + self._decision(source, actor, why, data.get("decision") or {}, data.get("summary", ""))
-        if outcome == "retried":
-            text += f"\n{COLUMN}(sent back once: {_short(data.get('error'))})"
+        if outcome == "retried" and not data.get("errors"):
+            text += f"\n{COLUMN}(sent back once: {_short(data.get('error'))})"  # a record from before D53
         return text, color, False
+
+    def _attempt(self, data: dict[str, Any]) -> tuple[str, str | None, bool]:
+        """A refused attempt, as it happens (D53): who, which attempt, and the problem it was sent back with."""
+        source, actor = data.get("role", ""), data.get("actor", "")
+        who = ROLES.get(source, source) if source != "npc" else self._name(actor)
+        color = "interpreter" if source == "planner" else _color_of(self.world, actor) if source == "npc" else None
+        then = "refused again" if data.get("final") else "sent back"
+        return (f"↺ {who[:WHO_W]:<{WHO_W}} {then:<{WHY_W}}       {_short(data.get('problem'), 200)}",
+                color, bool(data.get("final")))
 
     def _decision(self, source: str, actor: str, why: str, d: dict[str, Any], summary: str) -> str:
         if source == "narrator":
@@ -111,10 +124,8 @@ class DemoPrinter:
                 return f"{kind}: {d.get('question') or d.get('reason') or d.get('intent', '')}"
             player = self.world.player_id if self.world else actor
             return self._intent_and_deed(player, d, said=len(d.get("lines") or []))
-        if why == "witness judgments":
+        if why == "witness":
             return self._witness(d)
-        if "believe" in d:
-            return "chooses which accusation to believe"
         return self._intent_and_deed(actor, d, said=1 if d.get("words") else 0)
 
     def _intent_and_deed(self, actor: str, d: dict[str, Any], said: int) -> str:
@@ -123,6 +134,9 @@ class DemoPrinter:
             deeds.append(self._deed(actor, "move", {"to": d["move"]}))
         if d.get("command"):
             deeds.append(self._deed(actor, d["command"], d.get("params") or {}))
+        elif said and d.get("to"):
+            deeds.append(self._deed(actor, self.world.rules.speech_command if self.world else "talk",
+                                    {"to": d["to"]}))  # D53: an NPC's words name their listener
         elif said:
             deeds.append("speaks" if said == 1 else f"speaks ({said} lines)")
         intent = d.get("intent") or "(no intent given)"
@@ -136,6 +150,8 @@ class DemoPrinter:
             return verb
         if verb == world.rules.speech_command:
             to = params.get("to") or []
+            if to == "everyone" or to == ["everyone"]:
+                return "speaks to everyone"
             return "speaks to " + (", ".join(world.name_of(t) for t in to) if isinstance(to, list) else str(to))
         text = describe(world, world.commands[cid], actor,
                         {k: v for k, v in params.items() if isinstance(v, (str, list))})
@@ -143,9 +159,10 @@ class DemoPrinter:
         return text[len(name):].lstrip() if text.startswith(name) else text
 
     def _witness(self, d: dict[str, Any]) -> str:
-        beliefs = [v for per in (d.get("beliefs") or {}).values() for v in per.values()]
+        """One character's witness call (D54): its verdicts and judgments, counted."""
+        beliefs = list((d.get("beliefs") or {}).values())
         judged = [f"{self._name(j.get('toward', ''))} {j.get('category', '').replace('_', ' ')}"
-                  for per in (d.get("judgments") or {}).values() for j in per]
+                  for j in d.get("judgments") or []]
         parts = [f"{beliefs.count(v)} claim{'s' if beliefs.count(v) != 1 else ''} {done}"
                  for v, done in (("believe", "believed"), ("doubt", "doubted")) if beliefs.count(v)]
         parts += [f"judges: {', '.join(judged)}"] if judged else []

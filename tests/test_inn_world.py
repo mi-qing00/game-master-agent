@@ -13,7 +13,7 @@ from gm.social.chronicle import perceived
 from gm.social.engine import invariants
 from gm.social.prompts.views import kept_facts, people
 from gm.social.round import believe, believes, change_score, label
-from tests.social_support import Script, act, believe_all, fresh, make_round, play, seen
+from tests.social_support import Script, act, believe_all, fresh, inn, make_round, play, seen
 
 NOTHING = act("inspect", params={"target": "fireplace"})
 HOLD = {"command": "detain", "params": {"target": "woodcutter"}}
@@ -386,3 +386,77 @@ def test_one_word_of_a_place_name_does_not_place_a_character():
     data["characters"]["woodcutter"]["card"]["appearance"] = "A big man waiting by the back door."
     with pytest.raises(ValueError, match="places them"):
         SocialWorld.model_validate(data)
+
+
+# ====================================================================== refusals say what would work (D53)
+
+
+def test_the_chef_is_told_he_cannot_fetch_what_he_does_not_hold():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    verdict = commands.check(rnd, "chef", "give", {"item": "silver_knife", "target": "player"})
+    assert not verdict.ok and "no way to pick things up" in verdict.message
+
+
+def test_her_refusal_says_take_it_first_without_giving_away_where_it_lies():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    verdict = commands.check(rnd, "player", "give", {"item": "silver_knife", "target": "hunter"})
+    assert "take it first" in verdict.message and "dresser" not in verdict.message
+
+
+def test_a_visible_item_in_someones_hands_is_named_as_theirs():
+    world, state = fresh()
+    rnd = make_round(world, state)
+    verdict = commands.check(rnd, "player", "give", {"item": "rifle", "target": "hunter"})
+    assert "in the Hunter's hands" in verdict.message
+
+
+def test_every_remedy_belongs_to_a_requirement():
+    from gm.social.primitives import REMEDIES, REQUIREMENTS
+
+    assert set(REMEDIES) <= set(REQUIREMENTS)
+
+
+def test_an_npc_is_told_its_last_turn_and_what_came_of_it():
+    from gm.models.social_protocol import NpcReply
+    from gm.social.engine import apply_npc_turn
+    from gm.social.prompts.npc import npc_user
+
+    world, state = fresh()
+    rnd = make_round(world, state)
+    reply = NpcReply(intent="lend her my knife", command="give", params={"item": "silver_knife", "target": "player"})
+    apply_npc_turn(rnd, "chef", reply, "player")
+    last = state.characters["chef"].last_turn
+    assert last.intent == "lend her my knife" and "could not give" in last.result
+    briefing = npc_user(make_round(world, state, number=2), "chef", "reaction", "")
+    assert "YOUR LAST TURN (round 1): you meant: lend her my knife." in briefing
+    assert "no way to pick things up" in briefing
+
+
+def test_the_agreement_eval_compares_the_turn_and_witness_verdicts_by_fact():
+    """D54: the eval's plumbing, offline: both paths see the same claim, and verdicts are compared by fact."""
+    from gm.core.llm import ModelReply
+    from gm.social.evals import agreement_cases, run_agreement
+    from tests.social_support import pending_ids
+
+    class Doubter:
+        model = "scripted"
+
+        def reply_for(self, key, messages, role):
+            verdicts = {c: "doubt" for c in pending_ids(messages)}
+            return ModelReply(text=json.dumps({"beliefs": verdicts}))
+
+    case = next(s for s in agreement_cases() if s.id == "unsupported_accusation")
+    result = run_agreement(Doubter(), inn(), case)
+    assert result["pass"] and result["turn"] == result["witness"] and result["turn"]
+
+
+def test_every_judgment_case_gets_the_reason_play_would_give_not_its_description():
+    """The case's description is for the report: it can carry the expected answer, so the NPC never sees it."""
+    from gm.social.evals import SITUATIONS, _situation_round, play_reason
+
+    world = inn()
+    for s in SITUATIONS:
+        why, detail, _ = play_reason(_situation_round(world, s), s)
+        assert why in ("addressed", "reaction", "aim") and detail and s.describe not in detail, s.id

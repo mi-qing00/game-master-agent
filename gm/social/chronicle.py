@@ -119,6 +119,9 @@ NPC_NOW = ViewConfig()
 """This round, for an NPC's prompt."""
 NPC_EARLIER = ViewConfig(now=False, earlier_rounds=2, older="high", limit=12)
 """Before this round: the last two rounds in full, then only what mattered most."""
+PLAYER_SCREEN = ViewConfig(kinds=frozenset({"notice", "refused"}))
+"""This round, the plain notices the player perceived (an item changing hands, a sound from afar, words that
+did not carry) and her own refusals: what her screen lists under the passage (D53.10)."""
 
 
 class ChronicleView:
@@ -149,6 +152,23 @@ class ChronicleView:
 
     def texts(self, rnd: "Round", dated: bool = False) -> list[str]:
         return [render(event, sense, dated) for event, sense in self.events(rnd)]
+
+
+def screen_notices(rnd: "Round") -> list[dict[str, str]]:
+    """The player's notices this round (D53.10): the chronicle events her screen lists, read from her view, with
+    the round's dice lines placed where they happened. A refusal reads "Not done: <the engine's reason>"."""
+    player = rnd.world.player_id
+    placed: list[tuple[int, int, dict[str, str]]] = []
+    for event, sense in ChronicleView(player, PLAYER_SCREEN).events(rnd):
+        if event.kind == "refused":
+            if event.actor != player:
+                continue
+            text = sentence(f"Not done: {event.data.get('message') or render(event, sense)}")
+            placed.append((event.seq, 1, {"kind": "refusal", "text": text}))
+        else:
+            placed.append((event.seq, 1, {"kind": "notice", "text": render(event, sense)}))
+    placed += [(m["seq"], 0, {"kind": m["kind"], "text": m["text"]}) for m in rnd.mechanics]
+    return [notice for _, _, notice in sorted(placed, key=lambda p: (p[0], p[1]))]
 
 
 def render(event: ChronicleEvent, sense: Sense, dated: bool = False) -> str:

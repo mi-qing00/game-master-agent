@@ -5,7 +5,8 @@
     python scripts/eval_inn.py --only playthroughs --route-runs 1
 
 Parts: interpreter (30 moments x runs), facts (15 sentences x runs), judgment (12 situations x runs),
-reactions (6 NPC moments x runs, each checked by the reaction judge),
+agreement (the judgment situations with claims, each judged in a turn and in a witness call, D54),
+reactions (8 NPC moments x runs, each checked by the reaction judge),
 playthroughs (good, careless, chaos x route-runs). The leak check runs over every playthrough round.
 Independent calls run in parallel threads. The last line printed is the one-line summary.
 """
@@ -29,7 +30,9 @@ from gm.social.evals import (  # noqa: E402
     REACTIONS,
     ROUTES,
     SITUATIONS,
+    agreement_cases,
     fact_scores,
+    run_agreement,
     run_fact_sentence,
     run_interpreter,
     run_reaction,
@@ -38,7 +41,7 @@ from gm.social.evals import (  # noqa: E402
 )
 from gm.social.storage import load_social_world  # noqa: E402
 
-PARTS = ("interpreter", "facts", "judgment", "reactions", "playthroughs")
+PARTS = ("interpreter", "facts", "judgment", "agreement", "reactions", "playthroughs")
 
 
 def pool_map(fn, items, workers=8):
@@ -92,6 +95,17 @@ def main() -> None:
         for r in results:
             if not r["pass"]:
                 print(f"  judgment FAIL {r['id']}: {json.dumps(r.get('reply'))[:240]}")
+
+    if "agreement" in args.only:
+        jobs = [s for s in agreement_cases() for _ in range(args.runs)]
+        results = pool_map(lambda s: run_agreement(llm, world, s), jobs)
+        passed = sum(r["pass"] for r in results)
+        report["agreement"] = results
+        summary.append(f"turn and witness agree {passed}/{len(results)}")
+        for r in results:
+            if not r["pass"]:
+                print(f"  agreement DIFF {r['id']}: turn {r.get('turn')} witness {r.get('witness')} "
+                      f"{r.get('error', '')}")
 
     if "reactions" in args.only:
         jobs = [r for r in REACTIONS for _ in range(args.runs)]
