@@ -6,6 +6,7 @@ from gm.models.enums import (
     Behavior,
     Condition,
     DeclineReason,
+    DialogueAct,
     Direction,
     EntityKind,
     HpTag,
@@ -33,7 +34,7 @@ from gm.models.world import EquipEffect, GateDef, Hint, MonsterDef, NpcDef, NpcF
 __all__ = [
     "SCHEMA_VERSION", "Pos", "StrictModel", "PLAYER", "DECLINE",
     "ActionName", "Behavior", "Condition", "DeclineReason", "Direction", "EntityKind", "HpTag", "ItemEffectType",
-    "Mode", "NoticeKind", "ReasonCode", "Terrain",
+    "DialogueAct", "Mode", "NoticeKind", "ReasonCode", "Terrain",
     "DialogueLine", "Event", "Notice", "Step", "ToolCall", "WorldEvent",
     "AttackArgs", "DeclineArgs", "InteractArgs", "MoveArgs", "Proposal", "Result", "UseItemArgs",
     "Clarification", "GameState", "GateState", "JournalEntry", "MemoryEntry", "MonsterState", "NpcState",

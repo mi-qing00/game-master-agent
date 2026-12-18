@@ -8,8 +8,8 @@ each reason code the player can trigger.
 import pytest
 
 from gm.models import ReasonCode, World
-from gm.rules import player_attack
-from gm.storage import new_state
+from gm.tool_engine.rules import player_attack
+from gm.tool_engine.storage import new_state
 from tests.conftest import (
     CAVE_SIDE_OF_GATE,
     NEXT_TO_GOBLIN,
@@ -60,7 +60,7 @@ ILLEGAL_CASES = [
     ("boxed-in", boxed_in, {"action": "move", "argument": {"to": "cave"}}, ReasonCode.NO_PATH),
     ("walk-into-wall", None, {"action": "move", "argument": {"direction": "west"}}, ReasonCode.TILE_BLOCKED),
     ("attack-unseen-goblin", None, {"action": "attack", "argument": {"target": "goblin"}}, ReasonCode.UNKNOWN_TARGET),
-    ("walk-to-unseen-goblin", None, {"action": "move", "argument": {"to": "goblin"}}, ReasonCode.UNKNOWN_TARGET),
+    ("walk-to-unseen-goblin", None, {"action": "move", "argument": {"to": "goblin"}}, ReasonCode.GATE_CLOSED),
     ("attack-from-far", gate_open, {"action": "attack", "argument": {"target": "goblin"}}, ReasonCode.TARGET_NOT_ADJACENT),
     ("trade-from-far", None, {"action": "use_item", "argument": {"item": "gold", "target": "merchant"}}, ReasonCode.TARGET_NOT_ADJACENT),
     ("talk-from-far", None, {"action": "interact", "argument": {"target": "merchant"}}, ReasonCode.TARGET_NOT_ADJACENT),

@@ -14,11 +14,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from gm.models import Event, GameState, World  # noqa: E402
+from gm.models.social import SocialEvent, SocialState, SocialWorld  # noqa: E402
 
 SCHEMAS = {
     "world.schema.json": World,
     "state.schema.json": GameState,
     "event.schema.json": Event,
+    "social_world.schema.json": SocialWorld,
+    "social_state.schema.json": SocialState,
+    "social_event.schema.json": SocialEvent,
 }
 
 

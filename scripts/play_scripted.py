@@ -19,11 +19,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.dice import Dice  # noqa: E402
-from gm.engine import Game  # noqa: E402
+from gm.core.dice import Dice  # noqa: E402
+from gm.core.storage import SessionFiles, append_event  # noqa: E402
 from gm.models import SCHEMA_VERSION, Event, Step  # noqa: E402
-from gm.scene import describe_scene  # noqa: E402
-from gm.storage import SessionFiles, append_event, load_world  # noqa: E402
+from gm.tool_engine.engine import Game  # noqa: E402
+from gm.tool_engine.scene import describe_scene  # noqa: E402
+from gm.tool_engine.storage import load_world, open_session  # noqa: E402
 
 SESSION = "scripted"
 
@@ -87,7 +88,7 @@ def main() -> None:
     if args.reset and files.folder.exists():
         shutil.rmtree(files.folder)
 
-    state, resumed = files.open(world)
+    state, resumed = open_session(files, world)
     game = Game(world, state, Dice(random.Random(args.seed + state.turn)))
     print(describe_scene(game.observe(), resumed=resumed))
     print()

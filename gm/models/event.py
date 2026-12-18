@@ -41,7 +41,9 @@ class DialogueLine(StrictModel):
     line: str = Field(description="Words spoken aloud. Empty when the NPC only reacted with a gesture.")
     gesture: str | None = Field(default=None, description="Body language, e.g. raises an eyebrow.")
     mode: str = Field(default="talk", description="talk: the player spoke to them; react: they were involved.")
-    topic: str | None = None
+    dialogue: str | None = Field(default=None, description="The dialogue act the player made, if any.")
+    about: str | None = Field(default=None, description="The subject of ask_about or ask_for.")
+    topic: str | None = Field(default=None, description="Before world version 5: the topic asked about.")
     facts_given: list[str] = Field(default_factory=list)
 
 

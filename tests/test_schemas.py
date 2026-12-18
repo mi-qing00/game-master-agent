@@ -6,9 +6,10 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from gm.migrations import SchemaVersionError
+from gm.core.storage import WorldMismatchError, save_state
 from gm.models import World
-from gm.storage import WorldMismatchError, load_state, load_world, save_state
+from gm.tool_engine.migrations import SchemaVersionError
+from gm.tool_engine.storage import load_state, load_world
 from tests.conftest import ROOT
 
 
@@ -26,7 +27,7 @@ def test_shipped_world_is_valid(world):
         (lambda d: d["items"]["gold"]["effect"].update(type="explode"), "type"),
         (lambda d: d["entities"]["merchant"].update(pos=[0, 0]), "not a floor tile"),
         (lambda d: d["entities"]["goblin"].update(home_zone="castle"), "home_zone"),
-        (lambda d: d["entities"]["merchant"].update(sells={"potion": "gold"}), "unknown item"),
+        (lambda d: d["entities"]["merchant"]["sells"].update(potion="gold"), "unknown item"),
         (lambda d: d["map"].append("####"), "length"),
     ],
     ids=["unknown-field", "missing-bonus", "unknown-behavior", "unknown-effect",

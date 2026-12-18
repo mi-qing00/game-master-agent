@@ -9,11 +9,13 @@ import json
 
 import pytest
 
-from gm.agent import Agent
-from gm.dice import Dice
-from gm.engine import replay_step
-from gm.llm import ModelReply, parse_action
-from gm.storage import SessionFiles, load_state, read_events
+from gm.core.dice import Dice
+from gm.core.llm import ModelReply
+from gm.core.storage import SessionFiles
+from gm.tool_engine.agent import Agent
+from gm.tool_engine.engine import replay_step
+from gm.tool_engine.prompts import parse_action
+from gm.tool_engine.storage import load_state, open_session, read_events
 from tests.conftest import NEXT_TO_MERCHANT, move_to, world_part
 
 
@@ -47,18 +49,41 @@ class FakeLLM:
         return "\n".join(m["content"] for messages in self.messages_for(role) for m in messages)
 
 
+REASONING = {"addressed_to": "game master", "intent": "command: scripted"}
+
+
+def entry(action: str, argument: dict) -> dict:
+    """The plan entry the agent will hold a call to."""
+    subject = {"move": "to", "use_item": "item"}.get(action, "target")
+    out = {"action": action}
+    if action == "use_item":
+        out["item"] = argument.get("item")
+        if argument.get("target"):
+            out["target"] = argument["target"]
+    elif argument.get(subject) or argument.get("direction"):
+        out["target"] = argument.get(subject) or argument.get("direction")
+    return out
+
+
 def call(action: str, **argument) -> dict:
-    return {"action": action, "argument": argument}
+    """A scripted planner reply. As a turn's first reply its plan is just this call; use planned() when
+    the turn makes several calls."""
+    return {**REASONING, "plan": [entry(action, argument)], "action": action, "argument": argument}
+
+
+def planned(first: dict, *later: dict) -> dict:
+    """The first reply of a turn whose plan covers it and the later calls."""
+    return {**first, "plan": [entry(c["action"], c.get("argument", {})) for c in (first, *later)]}
 
 
 def done() -> dict:
-    return {"action": "done"}
+    return {**REASONING, "plan": [], "action": "done"}
 
 
 def make_agent(world, tmp_path, replies, rolls=None, prepare=None) -> tuple[Agent, FakeLLM]:
     files = SessionFiles("test", saves_dir=tmp_path)
     if prepare is not None:
-        state, _ = files.open(world)
+        state, _ = open_session(files, world)
         prepare(state)
         files.save(state)
     llm = FakeLLM(replies)
@@ -88,7 +113,8 @@ def test_one_tool_then_done_then_narration(world, tmp_path):
 def test_planner_chains_two_tools(world, tmp_path):
     agent, _ = make_agent(
         world, tmp_path,
-        [call("use_item", item="gold", target="merchant"), call("use_item", item="sword"), done(), "Steel in hand."],
+        [planned(call("use_item", item="gold", target="merchant"), call("use_item", item="sword")),
+         call("use_item", item="sword"), done(), "Steel in hand."],
         prepare=lambda s: move_to(s, "player", NEXT_TO_MERCHANT),
     )
     outcome = agent.run_turn("buy the sword and draw it")
@@ -119,7 +145,7 @@ def test_question_needs_no_tool(world, tmp_path):
 
 def test_planner_is_not_asked_again_after_the_last_action(world, tmp_path):
     moves = [call("move", direction="north", steps=1), call("move", direction="south", steps=1)] * 2
-    agent, llm = make_agent(world, tmp_path, moves[:3] + ["You pace back and forth."])
+    agent, llm = make_agent(world, tmp_path, [planned(*moves[:3]), *moves[1:3], "You pace back and forth."])
     outcome = agent.run_turn("pace around")
     assert len(outcome.event.steps) == 3
     assert len(llm.messages_for("planner")) == 3, "a fourth call could only answer 'done'"
@@ -194,7 +220,8 @@ def test_empty_narration_uses_engine_words(world, tmp_path):
 def test_each_role_sees_only_its_own_context(world, tmp_path):
     agent, llm = make_agent(
         world, tmp_path,
-        [call("move", to="merchant"), call("interact", target="merchant", say="hello"), done(),
+        [planned(call("move", to="merchant"), call("interact", target="merchant", say="hello")),
+         call("interact", target="merchant", say="hello"), done(),
          "Welcome, friend, I'm Odo.", "Odo grins at you over his stall."],
     )
     agent.run_turn("go say hello to the merchant")
@@ -213,7 +240,7 @@ def test_npc_reveals_facts_only_when_asked(world, tmp_path):
     agent, llm = make_agent(
         world, tmp_path,
         [call("interact", target="merchant", say="hi"), done(), "I'm Odo.", "He waves.",
-         call("interact", target="merchant", say="any trouble around?", topic="trouble"), done(),
+         call("interact", target="merchant", say="any trouble around?", dialogue="ask_about", about="trouble"), done(),
          "A goblin raids us from the cave!", "He shivers."],
         prepare=lambda s: move_to(s, "player", NEXT_TO_MERCHANT),
     )
@@ -233,7 +260,7 @@ def test_npc_reveals_facts_only_when_asked(world, tmp_path):
 
 def test_planner_never_sees_npc_briefing(world, tmp_path):
     agent, llm = make_agent(
-        world, tmp_path, [call("interact", target="merchant", topic="trouble"), done(), "Hm.", "He frowns."],
+        world, tmp_path, [call("interact", target="merchant", dialogue="ask_about", about="trouble"), done(), "Hm.", "He frowns."],
         prepare=lambda s: move_to(s, "player", NEXT_TO_MERCHANT),
     )
     agent.run_turn("ask about trouble")
@@ -247,7 +274,8 @@ def test_planner_never_sees_npc_briefing(world, tmp_path):
 def test_events_are_logged_and_replay_exactly(world, tmp_path):
     agent, _ = make_agent(
         world, tmp_path,
-        [call("move", to="gate"), call("interact", target="gate"), done(), "Open.",
+        [planned(call("move", to="gate"), call("interact", target="gate")), call("interact", target="gate"), done(),
+         "Open.",
          call("move", to="cave"), done(), "In.",
          call("attack", target="goblin"), "Hit."],
         rolls=[15, 3, 15, 3],  # initiative: you 15, goblin 3; then your attack, then the goblin's

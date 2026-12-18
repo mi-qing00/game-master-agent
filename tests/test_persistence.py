@@ -5,10 +5,11 @@ import os
 
 import pytest
 
-from gm.engine import Game
+from gm.core.storage import SessionFiles, append_event, save_state
 from gm.models import SCHEMA_VERSION, Event
-from gm.scene import describe_scene
-from gm.storage import SessionFiles, append_event, load_state, read_events, save_state
+from gm.tool_engine.engine import Game
+from gm.tool_engine.scene import describe_scene
+from gm.tool_engine.storage import load_state, open_session, read_events
 from tests.conftest import NEXT_TO_MERCHANT, VILLAGE_SIDE_OF_GATE, make_game, move_to
 
 
@@ -23,7 +24,7 @@ def test_save_then_load_is_equal(world, state, tmp_path):
 
 def test_restart_continues_from_the_saved_turn(world, tmp_path):
     files = SessionFiles("demo", saves_dir=tmp_path)
-    state, resumed = files.open(world)
+    state, resumed = open_session(files, world)
     assert resumed is False
     game = make_game(world, state)
     for proposal in (
@@ -37,7 +38,7 @@ def test_restart_continues_from_the_saved_turn(world, tmp_path):
 
     # "Restart": nothing survives except the files on disk.
     del game, state
-    reopened, resumed = SessionFiles("demo", saves_dir=tmp_path).open(world)
+    reopened, resumed = open_session(SessionFiles("demo", saves_dir=tmp_path), world)
     assert resumed is True
     assert [j.text for j in reopened.journal][-1] == "You draw the sword."
     assert reopened.player.equipped == "sword"

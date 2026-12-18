@@ -72,6 +72,20 @@ class Mode(StrEnum):
     ENDED = "ended"              # victory or defeat: epilogue, then the session ends
 
 
+class DialogueAct(StrEnum):
+    """What the player is doing in a conversation. The planner picks one; the world data decides
+    which facts each act unlocks, so the planner never has to guess the designer's labels."""
+
+    GREET = "greet"                # starting to talk, introductions
+    CHAT = "chat"                  # small talk, remarks, anything without a request
+    ASK_ABOUT = "ask_about"        # a question about something (needs "about")
+    ASK_FOR_HELP = "ask_for_help"  # what should I do, any advice, where next
+    ASK_FOR = "ask_for"            # wanting something the person has (needs "about")
+    BARGAIN = "bargain"            # haggling, asking a price, offering a deal
+    THREATEN = "threaten"          # threats and intimidation
+    FAREWELL = "farewell"          # leaving the conversation
+
+
 class NoticeKind(StrEnum):
     """Categories of player-facing system messages, shown apart from the narration."""
 

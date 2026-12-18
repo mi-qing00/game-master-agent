@@ -2,9 +2,10 @@
 
 import json
 
-from gm.engine import observe
-from gm.scene import describe_scene
-from gm.storage import load_state, save_state
+from gm.core.storage import save_state
+from gm.tool_engine.engine import observe
+from gm.tool_engine.scene import describe_scene
+from gm.tool_engine.storage import load_state
 from tests.conftest import VILLAGE_SIDE_OF_GATE, make_game, move_to
 
 
@@ -14,9 +15,10 @@ def names(observation):
 
 def test_goblin_is_hidden_behind_the_closed_gate(world, state):
     observation = observe(world, state)
-    assert names(observation) == ["merchant", "gate"]
-    assert "goblin" not in json.dumps(observation)
-    assert "goblin" not in describe_scene(observation, resumed=False)
+    assert names(observation) == ["merchant", "gate"], "not seen, so not among the things around you"
+    assert observation["heard_of"] == {"goblin": "cave"}, "the intro tells of it: a rumour, not a sighting"
+    assert "goblin" not in json.dumps(observation["nearby"])
+    assert "the goblin: not seen yet; said to be in the cave." in describe_scene(observation, resumed=False)
     assert any("scratching" in line for line in observation["atmosphere"]), "a hint may foreshadow it"
 
 

@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import Field, model_validator
 
 from gm.models.base import StrictModel
-from gm.models.enums import DeclineReason, Direction, ReasonCode
+from gm.models.enums import DeclineReason, DialogueAct, Direction, ReasonCode
 
 # ---------------------------------------------------------------- the model's reply
 
@@ -55,17 +55,26 @@ class InteractArgs(StrictModel):
     say: str | None = Field(
         default=None,
         max_length=300,
-        description="The player's spoken words, copied exactly from their message. Omit if they gave no words.",
+        description="The player's spoken words, copied exactly (their earlier words if they ask to repeat them). "
+        "Omit if they gave no words: never write words for them.",
     )
-    topic: str | None = Field(
+    dialogue: DialogueAct | None = Field(
         default=None,
-        description="When talking: which of the person's listed topics the player is asking about. Omit if none fits.",
+        description="When talking: what the player is doing in the conversation (greet, chat, ask_about, "
+        "ask_for_help, ask_for, bargain, threaten, farewell). Omit for a gate.",
+    )
+    about: str | None = Field(
+        default=None,
+        max_length=40,
+        description="For ask_about and ask_for: the thing, in one or two words from the player or STATE.",
     )
 
 
 class DeclineArgs(StrictModel):
     reason: DeclineReason
-    request: str = Field(max_length=200, description="The part of the player's request that cannot happen.")
+    request: str | None = Field(
+        default=None, max_length=200,
+        description="The part of the player's request that cannot happen. If omitted, the agent fills it in.")
 
 
 # ---------------------------------------------------------------- results

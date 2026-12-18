@@ -7,10 +7,11 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.dice import Dice  # noqa: E402
-from gm.engine import Game  # noqa: E402
+from gm.core.dice import Dice  # noqa: E402
+from gm.core.storage import DEFAULT_WORLD  # noqa: E402
 from gm.models import GameState, World  # noqa: E402
-from gm.storage import DEFAULT_WORLD, load_world, new_state  # noqa: E402
+from gm.tool_engine.engine import Game, observe  # noqa: E402
+from gm.tool_engine.storage import load_world, new_state  # noqa: E402
 
 
 @pytest.fixture
@@ -55,3 +56,11 @@ BOOKKEEPING = {"turn", "recent", "pending_clarification"}
 def world_part(state: GameState) -> dict:
     """The state minus the agent's per-message bookkeeping: what a refusal or a question must not change."""
     return state.model_dump(exclude=BOOKKEEPING)
+
+
+def at_merchant(s):
+    move_to(s, "player", NEXT_TO_MERCHANT)
+
+
+def merchant_view(world, state):
+    return next(i for i in observe(world, state)["nearby"] if i["name"] == "merchant")

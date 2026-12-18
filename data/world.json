@@ -1,13 +1,15 @@
 {
   "schema_version": 1,
   "world_id": "village-and-cave",
-  "world_version": 4,
+  "world_version": 6,
   "lore": [
     "Setting: Thornfield, a small farming village of thatched roofs and muddy lanes. Cozy fantasy with real danger, like a tabletop one-shot.",
     "The east side of the village ends at an old stone wall. An oak gate in the wall leads to a cave in the hillside.",
     "Lately something has been stealing chickens and frightening people at night. Folk keep their doors shut.",
     "The cave beyond the gate is cold, damp and dark."
   ],
+  "intro": "Thornfield has not slept well in weeks. Something slips through the village at night: chickens vanish, doors stay barred, and folk whisper about a goblin in the cave past the eastern gate. In the muddy square a wiry trader keeps his stall open anyway, and among his pots and rope you catch the glint of a fine blade.",
+  "goal": "Stop the goblin that has been raiding Thornfield.",
   "map": [
     "###########",
     "#....#....#",
@@ -49,6 +51,9 @@
     "speed": 4,
     "inventory": [
       "gold"
+    ],
+    "heard_of": [
+      "goblin"
     ]
   },
   "items": {
@@ -74,7 +79,7 @@
         1
       ],
       "display_name": "Odo",
-      "appearance": "A wiry trader in a patched green coat, standing behind a stall of pots, rope and one fine sword.",
+      "appearance": "A wiry trader in a patched green coat, standing behind a stall of pots and rope.",
       "persona": "Odo, the village trader. Fast-talking, cheerful, loves a bargain, and a little cowardly. He calls people 'friend', exaggerates, and hates the thought of goblins. He only says what he knows, and he answers the question he was asked rather than telling everything at once.",
       "sells": {
         "sword": "gold"
@@ -82,71 +87,169 @@
       "facts": [
         {
           "id": "intro",
-          "topic": "greeting",
+          "acts": [
+            "greet"
+          ],
           "text": "He introduces himself as Odo, the village trader.",
           "when": {}
         },
         {
           "id": "sword_teaser",
-          "topic": "greeting",
+          "acts": [
+            "greet"
+          ],
           "text": "He hints that he has one fine blade for sale, if the price is right.",
           "when": {
             "npc_has_stock": "sword"
           }
         },
         {
-          "id": "goblin_raids",
-          "topic": "trouble",
-          "text": "A goblin has been raiding the village. It lairs in the cave past the eastern gate.",
-          "when": {
-            "entity_alive": "goblin"
-          }
-        },
-        {
-          "id": "goblin_dead",
-          "topic": "trouble",
-          "text": "The goblin is dead. He is grateful and calls the player the hero of the village.",
-          "when": {
-            "entity_defeated": "goblin"
-          }
-        },
-        {
           "id": "sword_offer",
-          "topic": "sword",
-          "text": "He will trade his sword for the player's bag of gold. It is the only blade in the village sharp enough for goblin work.",
+          "acts": [
+            "ask_for",
+            "bargain",
+            "ask_about"
+          ],
+          "about": [
+            "sword",
+            "blade",
+            "weapon"
+          ],
+          "reveals_price": "sword",
+          "text": "The sword is not free: he will trade it for the player's bag of gold, and nothing less. It is the only blade in the village sharp enough for goblin work.",
           "when": {
             "npc_has_stock": "sword",
             "player_has_item": "gold"
-          }
+          },
+          "unlocks": [
+            "goblin_raids"
+          ]
         },
         {
           "id": "sword_saved",
-          "topic": "sword",
+          "acts": [
+            "ask_for",
+            "bargain",
+            "ask_about"
+          ],
+          "about": [
+            "sword",
+            "blade",
+            "weapon"
+          ],
           "text": "He is saving the sword for a buyer with gold.",
           "when": {
             "npc_has_stock": "sword",
             "player_lacks_item": "gold"
-          }
+          },
+          "unlocks": [
+            "goblin_raids"
+          ]
         },
         {
           "id": "sword_sold",
-          "topic": "sword",
-          "text": "He sold the player his sword, and reminds them to draw it before any fight.",
+          "acts": [
+            "ask_about",
+            "ask_for",
+            "bargain"
+          ],
+          "about": [
+            "sword",
+            "blade",
+            "weapon"
+          ],
+          "text": "He sold the player his only sword and has nothing else worth buying. A sword is for the goblin trouble; draw it before any fight.",
           "when": {
             "player_has_item": "sword"
-          }
+          },
+          "unlocks": [
+            "goblin_raids"
+          ]
+        },
+        {
+          "id": "goblin_raids",
+          "acts": [
+            "ask_about"
+          ],
+          "about": [
+            "goblin",
+            "goblins",
+            "monster",
+            "trouble",
+            "danger",
+            "raid",
+            "raids",
+            "cave",
+            "night",
+            "chicken",
+            "chickens",
+            "scratching",
+            "noise",
+            "noises"
+          ],
+          "text": "A goblin has been raiding the village at night. It lairs in the cave past the eastern gate.",
+          "when": {
+            "entity_alive": "goblin"
+          },
+          "unlocks": [
+            "gate_shut",
+            "gate_open",
+            "village_fear"
+          ],
+          "mentions": [
+            "goblin"
+          ]
+        },
+        {
+          "id": "goblin_dead",
+          "acts": [
+            "ask_about",
+            "chat",
+            "ask_for_help"
+          ],
+          "about": [],
+          "text": "The goblin is dead. He is grateful and calls the player the hero of the village.",
+          "when": {
+            "entity_defeated": "goblin"
+          },
+          "unlocks": [
+            "village_safe"
+          ]
         },
         {
           "id": "gate_shut",
-          "topic": "gate",
-          "text": "The eastern gate is shut, but it opens by hand from this side.",
+          "acts": [
+            "ask_about"
+          ],
+          "about": [
+            "gate",
+            "door",
+            "wall",
+            "east",
+            "beyond",
+            "behind"
+          ],
+          "text": "The eastern gate is shut, but it opens by hand from this side. The cave lies beyond it.",
           "when": {
             "gate_closed": "gate"
-          }
+          },
+          "unlocks": [
+            "village_fear"
+          ]
         },
         {
           "id": "gate_open",
-          "topic": "gate",
+          "acts": [
+            "ask_about"
+          ],
+          "about": [
+            "gate",
+            "door",
+            "wall",
+            "east",
+            "beyond",
+            "behind"
+          ],
           "text": "The gate is open now, and he would rather the goblin did not come through it.",
           "when": {
             "gate_open": "gate",
@@ -155,7 +258,19 @@
         },
         {
           "id": "village_fear",
-          "topic": "village",
+          "acts": [
+            "ask_about",
+            "chat"
+          ],
+          "about": [
+            "village",
+            "thornfield",
+            "people",
+            "folk",
+            "town",
+            "trade",
+            "business"
+          ],
           "text": "Most folk have shuttered their doors since the raids began; trade has dried up.",
           "when": {
             "entity_alive": "goblin"
@@ -163,19 +278,66 @@
         },
         {
           "id": "village_safe",
-          "topic": "village",
+          "acts": [
+            "ask_about",
+            "chat"
+          ],
+          "about": [
+            "village",
+            "thornfield",
+            "people",
+            "folk",
+            "town",
+            "trade",
+            "business"
+          ],
           "text": "With the goblin gone, the village can open its doors again.",
           "when": {
             "entity_defeated": "goblin"
           }
+        },
+        {
+          "id": "help_arm",
+          "acts": [
+            "ask_for_help"
+          ],
+          "text": "Advice: nobody should face the trouble bare-handed; a proper blade comes first, and he happens to have one.",
+          "when": {
+            "player_lacks_item": "sword",
+            "entity_alive": "goblin"
+          }
+        },
+        {
+          "id": "help_gate",
+          "acts": [
+            "ask_for_help"
+          ],
+          "text": "Advice: now that the player is armed, the trouble comes from the cave past the eastern gate; open it and deal with the goblin, blade drawn first.",
+          "when": {
+            "player_has_item": "sword",
+            "gate_closed": "gate",
+            "entity_alive": "goblin"
+          },
+          "mentions": [
+            "goblin"
+          ]
+        },
+        {
+          "id": "help_fight",
+          "acts": [
+            "ask_for_help"
+          ],
+          "text": "Advice: the gate is open; the goblin is in the cave beyond it. Draw the blade before stepping in.",
+          "when": {
+            "player_has_item": "sword",
+            "gate_open": "gate",
+            "entity_alive": "goblin"
+          },
+          "mentions": [
+            "goblin"
+          ]
         }
-      ],
-      "topics": {
-        "trouble": "worries, dangers or strange happenings around the village",
-        "sword": "the blade he has for sale: its price, quality and use",
-        "gate": "the old gate in the village wall",
-        "village": "Thornfield and how its people are doing"
-      }
+      ]
     },
     "gate": {
       "kind": "gate",
@@ -223,5 +385,65 @@
       "text": "The cave is damp and dim; water drips somewhere in the dark.",
       "when": {}
     }
-  ]
+  ],
+  "commands": {
+    "move": {
+      "name": "move",
+      "description": "Walk towards a known entity or a zone, or in a direction.",
+      "params": {
+        "to": "entity or zone",
+        "direction": "direction",
+        "steps": "number"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "move"
+        }
+      ]
+    },
+    "attack": {
+      "name": "attack",
+      "description": "Attack someone on a neighbouring tile.",
+      "params": {
+        "target": "creature"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "attack"
+        }
+      ]
+    },
+    "use_item": {
+      "name": "use_item",
+      "description": "Use a carried item on someone next to you, or on yourself.",
+      "params": {
+        "item": "item",
+        "target": "entity"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "use_item"
+        }
+      ]
+    },
+    "interact": {
+      "name": "interact",
+      "description": "Open a gate, or talk to a person, on a neighbouring tile.",
+      "params": {
+        "target": "entity",
+        "say": "text",
+        "dialogue": "dialogue act",
+        "about": "text"
+      },
+      "effects": [
+        {
+          "op": "v5_tool",
+          "tool": "interact"
+        }
+      ]
+    }
+  }
 }

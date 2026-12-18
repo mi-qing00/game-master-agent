@@ -6,8 +6,8 @@ the engine is deterministic given the recorded dice, and the log is faithful.
 
 import random
 
-from gm.dice import Dice
-from gm.engine import Game, replay_step
+from gm.core.dice import Dice
+from gm.tool_engine.engine import Game, replay_step
 
 SCRIPT = [
     {"action": "move", "argument": {"to": "merchant"}},

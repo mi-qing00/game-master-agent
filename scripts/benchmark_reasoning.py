@@ -17,18 +17,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.config import Settings  # noqa: E402
-from gm.engine import Game  # noqa: E402
-from gm.llm import (  # noqa: E402
-    ZhipuClient,
+from gm.core.config import Settings  # noqa: E402
+from gm.core.llm import ZhipuClient  # noqa: E402
+from gm.tool_engine.engine import Game  # noqa: E402
+from gm.tool_engine.prompts import (  # noqa: E402
     build_narrator_prompt,
     build_planner_prompt,
     narrator_message,
     parse_action,
     planner_turn_message,
 )
-from gm.storage import load_world, new_state  # noqa: E402
-from gm.views import narrator_scene, planner_view, story_beats  # noqa: E402
+from gm.tool_engine.storage import load_world, new_state  # noqa: E402
+from gm.tool_engine.views import narrator_scene, planner_view, story_beats  # noqa: E402
 
 SETTINGS = ["default", "low", "high", "off"]
 

@@ -1,0 +1,588 @@
+{
+  "$defs": {
+    "Belief": {
+      "additionalProperties": false,
+      "properties": {
+        "since": {
+          "default": 0,
+          "title": "Since",
+          "type": "integer"
+        },
+        "source": {
+          "description": "self, seen, inspect, rule, or the character who said it.",
+          "title": "Source",
+          "type": "string"
+        },
+        "speakers": {
+          "description": "Everyone who told it (hearsay support).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Speakers",
+          "type": "array"
+        },
+        "stance": {
+          "enum": [
+            "believed",
+            "doubted"
+          ],
+          "title": "Stance",
+          "type": "string"
+        },
+        "strong": {
+          "description": "First-hand (self, seen, inspect, rule with a first-hand premise).",
+          "title": "Strong",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stance",
+        "source",
+        "strong"
+      ],
+      "title": "Belief",
+      "type": "object"
+    },
+    "CharacterState": {
+      "additionalProperties": false,
+      "properties": {
+        "acted_round": {
+          "default": 0,
+          "title": "Acted Round",
+          "type": "integer"
+        },
+        "aim_turns": {
+          "additionalProperties": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "description": "Aim index -> rounds that aim gave this character a turn (for `times` and `every`, D47).",
+          "title": "Aim Turns",
+          "type": "object"
+        },
+        "alive": {
+          "default": true,
+          "title": "Alive",
+          "type": "boolean"
+        },
+        "beliefs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Belief"
+          },
+          "title": "Beliefs",
+          "type": "object"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "last_turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LastTurn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An NPC's own last turn and what came of it."
+        },
+        "pos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Pos",
+          "type": "array"
+        },
+        "received": {
+          "description": "Items ever received from someone.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Received",
+          "type": "array"
+        },
+        "scores": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Scores",
+          "type": "object"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/Status"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "wounded": {
+          "default": false,
+          "title": "Wounded",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pos"
+      ],
+      "title": "CharacterState",
+      "type": "object"
+    },
+    "ChronicleEvent": {
+      "additionalProperties": false,
+      "description": "One thing that happened, in order (D44). Witnesses are stamped when it happens and never worked out\nagain: a view of the chronicle is a filter over them, so no one later \"remembers\" what they did not see.\n\n    full     perceives `text` (sees the deed, hears the words)\n    partial  perceives `partial` only (sees two people talk quietly; hears a shot from another room)",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "area": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area"
+        },
+        "data": {
+          "additionalProperties": true,
+          "description": "Structured detail for subscribers: command, params, manner, words, to, facts, shout, line, rule.",
+          "title": "Data",
+          "type": "object"
+        },
+        "importance": {
+          "default": "normal",
+          "enum": [
+            "low",
+            "normal",
+            "high"
+          ],
+          "title": "Importance",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "said",
+            "did",
+            "refused",
+            "rule",
+            "notice",
+            "inspected",
+            "ending",
+            "seed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "partial": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a partial witness perceives.",
+          "title": "Partial"
+        },
+        "round": {
+          "description": "0 for events seeded before play.",
+          "minimum": 0,
+          "title": "Round",
+          "type": "integer"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "text": {
+          "description": "What a full witness perceives, in the third person.",
+          "title": "Text",
+          "type": "string"
+        },
+        "witnesses": {
+          "additionalProperties": {
+            "enum": [
+              "full",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "title": "Witnesses",
+          "type": "object"
+        }
+      },
+      "required": [
+        "seq",
+        "round",
+        "kind",
+        "text"
+      ],
+      "title": "ChronicleEvent",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "description": "A fact told to a listener, waiting for (or past) its believe/doubt verdict.",
+      "properties": {
+        "exposed": {
+          "default": false,
+          "title": "Exposed",
+          "type": "boolean"
+        },
+        "fact": {
+          "title": "Fact",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "persuaded": {
+          "default": false,
+          "title": "Persuaded",
+          "type": "boolean"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "speaker": {
+          "title": "Speaker",
+          "type": "string"
+        },
+        "stance": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "believed",
+            "doubted"
+          ],
+          "title": "Stance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "fact",
+        "speaker",
+        "round"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "JournalLine": {
+      "additionalProperties": false,
+      "properties": {
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "round",
+        "text"
+      ],
+      "title": "JournalLine",
+      "type": "object"
+    },
+    "LastTurn": {
+      "additionalProperties": false,
+      "description": "An NPC's own last turn, told back to it next time, so a plan can run over several turns (D53). Private to\nthat NPC: its intent was never heard by anyone.",
+      "properties": {
+        "intent": {
+          "default": "",
+          "title": "Intent",
+          "type": "string"
+        },
+        "result": {
+          "default": "",
+          "title": "Result",
+          "type": "string"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "round"
+      ],
+      "title": "LastTurn",
+      "type": "object"
+    },
+    "ScoreChange": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "title": "After",
+          "type": "integer"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The fact or claim the change rests on (for undo).",
+          "title": "Cause"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "integer"
+        },
+        "detector": {
+          "title": "Detector",
+          "type": "string"
+        },
+        "npc": {
+          "title": "Npc",
+          "type": "string"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "toward": {
+          "title": "Toward",
+          "type": "string"
+        },
+        "undone": {
+          "default": false,
+          "title": "Undone",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "round",
+        "npc",
+        "toward",
+        "category",
+        "detector",
+        "delta",
+        "after"
+      ],
+      "title": "ScoreChange",
+      "type": "object"
+    },
+    "Status": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "since": {
+          "description": "Round it was set.",
+          "title": "Since",
+          "type": "integer"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Last round it lasts; None: until removed.",
+          "title": "Until"
+        }
+      },
+      "required": [
+        "name",
+        "since"
+      ],
+      "title": "Status",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "characters": {
+      "additionalProperties": {
+        "$ref": "#/$defs/CharacterState"
+      },
+      "title": "Characters",
+      "type": "object"
+    },
+    "chronicle": {
+      "description": "Everything that happened, in order, with who perceived it (D44). Rounds already played; the current round's events are added when the round is kept.",
+      "items": {
+        "$ref": "#/$defs/ChronicleEvent"
+      },
+      "title": "Chronicle",
+      "type": "array"
+    },
+    "ending": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ending"
+    },
+    "fixtures": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "description": "Fixture -> its state.",
+      "title": "Fixtures",
+      "type": "object"
+    },
+    "format": {
+      "const": "social",
+      "default": "social",
+      "title": "Format",
+      "type": "string"
+    },
+    "holders": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Item -> character (or fixture) holding it.",
+      "title": "Holders",
+      "type": "object"
+    },
+    "journal": {
+      "items": {
+        "$ref": "#/$defs/JournalLine"
+      },
+      "title": "Journal",
+      "type": "array"
+    },
+    "next_id": {
+      "default": 1,
+      "description": "Counter for claim ids.",
+      "title": "Next Id",
+      "type": "integer"
+    },
+    "recent": {
+      "description": "Last player messages and readings.",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Recent",
+      "type": "array"
+    },
+    "round": {
+      "default": 0,
+      "description": "Player messages so far (one message = one round).",
+      "minimum": 0,
+      "title": "Round",
+      "type": "integer"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "score_log": {
+      "items": {
+        "$ref": "#/$defs/ScoreChange"
+      },
+      "title": "Score Log",
+      "type": "array"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "shots": {
+      "default": 0,
+      "description": "Silver bullets fired (invariant: at most one).",
+      "title": "Shots",
+      "type": "integer"
+    },
+    "world_id": {
+      "title": "World Id",
+      "type": "string"
+    },
+    "world_version": {
+      "title": "World Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "world_id",
+    "world_version",
+    "session_id",
+    "characters",
+    "holders"
+  ],
+  "title": "SocialState",
+  "type": "object"
+}

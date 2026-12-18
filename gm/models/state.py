@@ -19,6 +19,10 @@ class PlayerState(StrictModel):
         default_factory=list,
         description="Entities the player has seen. Only these are shown to the model or can be targeted.",
     )
+    heard_of: dict[str, str] = Field(
+        default_factory=dict,
+        description="Entities the player has been told about but not seen -> the zone they are said to be in.",
+    )
 
 
 class JournalEntry(StrictModel):

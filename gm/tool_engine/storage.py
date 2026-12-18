@@ -1,0 +1,114 @@
+"""The goblin world's files: load and check world.json, build, load and migrate a save, read its events."""
+
+import json
+from pathlib import Path
+
+from gm.core.storage import DEFAULT_WORLD, SessionFiles, WorldMismatchError, read_json, save_state
+from gm.models import (
+    SCHEMA_VERSION,
+    Event,
+    GameState,
+    GateDef,
+    GateState,
+    MonsterDef,
+    MonsterState,
+    NpcDef,
+    NpcState,
+    PlayerState,
+    World,
+)
+from gm.tool_engine.migrations import upgrade
+from gm.tool_engine.modes import compute_mode
+from gm.tool_engine.perception import refresh_knowledge
+
+
+def load_world(path: Path = DEFAULT_WORLD) -> World:
+    data = upgrade(read_json(path), str(path))
+    return World.model_validate(data)
+
+
+def new_state(world: World, session_id: str) -> GameState:
+    """The starting state, built entirely from world.json."""
+    start = world.player_start
+    entities = {}
+    for name, d in world.entities.items():
+        if isinstance(d, NpcDef):
+            entities[name] = NpcState(kind=d.kind, pos=d.pos, stock=list(d.sells))
+        elif isinstance(d, GateDef):
+            entities[name] = GateState(kind=d.kind, pos=d.pos, open=d.open)
+        elif isinstance(d, MonsterDef):
+            entities[name] = MonsterState(kind=d.kind, pos=d.pos, hp=d.hp)
+    state = GameState(
+        schema_version=SCHEMA_VERSION,
+        world_id=world.world_id,
+        world_version=world.world_version,
+        session_id=session_id,
+        turn=0,
+        player=PlayerState(
+            pos=start.pos,
+            hp=start.hp,
+            max_hp=start.max_hp,
+            base_attack=start.base_attack,
+            inventory=list(start.inventory),
+            heard_of={name: world.said_to_be_in(name) for name in start.heard_of},
+        ),
+        entities=entities,
+    )
+    refresh_knowledge(world, state)
+    state.mode = compute_mode(world, state)
+    return state
+
+
+def load_state(path: Path, world: World) -> GameState:
+    data = upgrade(read_json(path), str(path))
+    state = GameState.model_validate(data)
+    if (state.world_id, state.world_version) != (world.world_id, world.world_version):
+        raise WorldMismatchError(
+            f"{path} was saved for world {state.world_id} v{state.world_version}, "
+            f"but the loaded world is {world.world_id} v{world.world_version}"
+        )
+    check_state_matches_world(state, world, str(path))
+    return state
+
+
+def check_state_matches_world(state: GameState, world: World, label: str = "state") -> None:
+    """Catch hand-edited or corrupted saves that pass the schema but name things
+    the world does not have (for example an unknown item in the inventory)."""
+    problems = []
+    if set(state.entities) != set(world.entities):
+        problems.append(f"entities {sorted(state.entities)} do not match the world's {sorted(world.entities)}")
+    for name, entity in state.entities.items():
+        definition = world.entities.get(name)
+        if definition is not None and definition.kind != entity.kind:
+            problems.append(f"entities.{name} is a {entity.kind}, but the world says {definition.kind}")
+    for name in state.player.known:
+        if name not in world.entities:
+            problems.append(f"player.known has unknown entity {name!r}")
+    for item in state.player.inventory:
+        if item not in world.items:
+            problems.append(f"player.inventory has unknown item {item!r}")
+    if state.player.equipped is not None and state.player.equipped not in state.player.inventory:
+        problems.append(f"player.equipped {state.player.equipped!r} is not in the inventory")
+    if problems:
+        raise WorldMismatchError(f"{label}: " + "; ".join(problems))
+
+
+def read_events(path: Path) -> list[Event]:
+    if not path.exists():
+        return []
+    events = []
+    with open(path, encoding="utf-8") as f:
+        for number, line in enumerate(f, start=1):
+            if line.strip():
+                data = upgrade(json.loads(line), f"{path}:{number}")
+                events.append(Event.model_validate(data))
+    return events
+
+
+def open_session(files: SessionFiles, world: World) -> tuple[GameState, bool]:
+    """Returns (state, resumed). Creates and saves a new game if none exists."""
+    if files.state_path.exists():
+        return load_state(files.state_path, world), True
+    state = new_state(world, files.session_id)
+    save_state(state, files.state_path)
+    return state, False

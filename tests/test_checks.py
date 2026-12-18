@@ -1,6 +1,6 @@
 """The consistency checker catches narration that contradicts the engine's record."""
 
-from gm.checks import check_event
+from gm.tool_engine.checks import check_event
 from tests.conftest import NEXT_TO_GOBLIN, move_to
 from tests.test_agent import call, done, make_agent
 
@@ -24,7 +24,9 @@ def test_flags_a_sword_when_fighting_bare_handed(world, tmp_path):
 
 
 def test_flags_a_monster_the_player_has_not_seen(world, tmp_path):
-    found = checks_for(world, tmp_path, [done(), "Somewhere, a goblin cackles."], "listen")
+    def never_heard(s):
+        s.player.heard_of = {}
+    found = checks_for(world, tmp_path, [done(), "Somewhere, a goblin cackles."], "listen", prepare=never_heard)
     assert "unseen entity" in found
 
 

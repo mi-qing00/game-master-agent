@@ -1,285 +1,74 @@
 # Game Master Agent
 
-A persistent text adventure where a language model is the game master: it reads the
-player's free text, chooses which game tool to call, and narrates what happened.
-Python owns every rule, dice roll, monster decision and saved value, so the model can
-propose anything but can only change the game through legal actions.
+Text games where language models play the game master and the characters, and Python owns every rule. The
+models read the player's free text, play each character and narrate; the engine checks every proposal against
+the rules and is the only thing that changes the game.
 
 **Core rule: the model proposes, the engine decides.**
 
-> Status: complete for the course hand-in (v4). Rules engine, schemas, save and resume, the three-role
-> LLM agent loop (Zhipu `glm-5.3-flash`), the terminal game with a live system log, 164 tests and a
-> planner evaluation (69/69). The project document is `docs/project_document.pdf`, the slides are
-> `presentation/game_master_agent.pptx`, and a recorded run is in `docs/sample_run/`.
+Two worlds:
 
-## The game
+- **Blood Moon Inn** (v6, branch `blood-moon`): a social deduction game. You are Little Red Riding Hood,
+  stranded by a storm at an inn where a werewolf wears one of the guests. Win people over, find proof, and see
+  the beast put down before the blood moon peaks. Each character is its own model agent that sees only what it
+  could know; every event is recorded once with who perceived it; rules, characters and endings are data.
+- **The goblin world** (v4/v5): a small adventure with a merchant, a gate and a goblin, where a planner model
+  calls Python tools. The course hand-in: [docs/project_document.pdf](docs/project_document.pdf).
 
-An 11 by 5 tile map with two zones joined by a gate that starts closed.
-
-```text
-###########
-#..M.#....#      M  Odo the merchant: sells a sword for your bag of gold
-#....G..g.#      G  gate: closed until you open it; you cannot see past it
-#P...#....#      g  goblin: hidden at first; chases you in the cave, fights on contact
-###########      P  you, starting with 10 HP, attack 1 and a bag of gold
-  village  cave
-```
-
-Four actions, each a tool the model can choose:
-
-| Action | Example argument | What it does |
-| --- | --- | --- |
-| `move` | `{"to": "merchant"}` or `{"direction": "east", "steps": 2}` | Engine finds the path and walks up to 4 tiles, stopping next to the target |
-| `interact` | `{"target": "gate"}`, `{"target": "merchant", "say": "what's next?"}` | Opens the gate, or talks to the merchant |
-| `use_item` | `{"item": "gold", "target": "merchant"}`, `{"item": "sword"}` | Trades gold for the sword, or equips it (attack 1 to 3) |
-| `attack` | `{"target": "goblin"}` | d20 roll, 8 or more hits, damage equals your attack |
-
-The planner can also stop without a tool: `done` (finished, or the message was only a question),
-`decline` (no tool can do it: magic, cheats, an item that does not exist) or `clarify` (the message
-could mean different things, so the game master asks one question back).
-
-Combat starts when you and the goblin become adjacent. Both roll initiative (d20, ties to you) and
-then each side gets one action per round, in that order.
-
-Every illegal proposal is rejected with a reason code (for example `gate_closed`,
-`target_not_adjacent`, `item_not_in_inventory`) and leaves the game state unchanged.
-
-## Setup
+## Quick start
 
 Requires Python 3.11 or newer.
 
 ```bash
-cd game_master_agent
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env          # then put your Zhipu key in it: ZAI_API_KEY=...
 ```
-
-Takes about 30 seconds. Expected result: `Successfully installed ... openai-... pydantic-... pytest-...`.
-
-Then copy `.env.example` to `.env` and put your Zhipu key in it (`.env` is in `.gitignore`, so it
-never reaches GitHub):
 
 ```bash
-ZAI_API_KEY=your-key-here
-# optional: ZAI_BASE_URL (default https://api.z.ai/api/paas/v4), ZAI_MODEL (default glm-5.3-flash)
+python cli.py --world blood_moon --session inn --new          # start the Blood Moon Inn
+python cli.py --world blood_moon --session inn                # resume it
+python cli.py --world blood_moon --session inn --show story   # story only (demo is the default, debug shows everything)
+python cli.py                                                 # the goblin world
+python -m pytest -q                                           # 628 tests, about 2 seconds, no key needed
 ```
 
-Check the key and find the right endpoint:
+Type what you do in plain words and put what you say in quotes. `/look`, `/state`, `/help` and `/quit` cost
+nothing.
 
-```bash
-python scripts/smoke_test_zhipu.py
-```
+## Documentation
 
-Takes 5 to 30 seconds. Expected result: at least one line ending in
-`OK  {"action": "move", "argument": {"to": "merchant"}}`, then the `ZAI_BASE_URL=` line to add to `.env`.
+Everything is in [docs/](docs/README.md):
 
-## Play
-
-```bash
-python cli.py          # resume session "demo", or start it
-python cli.py --new    # start over
-```
-
-Type what you want in plain words, for example `walk over to the merchant`, `buy the sword and draw it`,
-`open the gate`. Put words your character says aloud in quotes: `ask Odo "what do you sell?"`.
-While a turn runs, the terminal prints the live system log: each model call, each engine verdict
-with the state it changed, and each save, as it happens. Then the system lines (») and the story:
-
-```text
-[exploration] > yea sure. i'll buy two
-  21:42:10.512  [5]   turn      input "yea sure. i'll buy two"
-  21:42:10.513  [5]   planner   asking the planner model
-  21:42:13.435  [5]   planner   -> use_item {"item": "gold", "target": "merchant"}  (command: buy two swords)  [2922 ms]
-  21:42:13.436  [5]   agent     plan: buy sword, buy sword
-  21:42:13.440  [5]   engine    LEGAL use_item
-                                  entities.merchant.stock: ["sword"] → []
-                                  player.inventory: ["gold"] → ["sword"]
-  21:42:15.010  [5]   planner   -> use_item {"item": "gold", "target": "merchant"}  (command: buy two swords)  [1570 ms]
-  21:42:15.012  [5]   engine    REFUSED use_item (item_not_in_inventory): You are not carrying gold.; state unchanged
-  ...
-  » Obtained: sword.
-  » Handed over: gold.
-  » You are not carrying gold.
-
-Odo pockets the coins with a delighted grin. "Pleasure doing business, friend! ..."
-```
-
-Each turn takes about 5 to 10 seconds, depending on the model's response time. `/state` prints a
-character card. To follow the log from a second terminal: `python scripts/tail_live.py`. Quit with `/quit` or Ctrl+C;
-every action is already saved. Running `python cli.py` again resumes from `saves/demo/state.json`.
-
-### Reading the transcript
-
-Every turn is also written to `saves/demo/transcript.md`: the observation the model was given, each
-model call with what was fed to it, its reasoning and raw reply, how the engine responded (legal or
-refused, dice, the goblin's turn, state changes, notices), and the narration. Open it in VS Code's
-Markdown preview (Cmd+Shift+V). To print a single turn in the terminal, or rebuild the file from the
-event log:
-
-```bash
-python scripts/show_log.py --event 3    # print turn 3
-python scripts/show_log.py              # rebuild saves/demo/transcript.md from events.jsonl
-```
-
-## How the agent works
-
-Three model roles share one model (`glm-5.3-flash`) but never one context. The engine sits in the
-middle and is the only thing that changes the game.
-
-| Role | Sees | Decides | Never sees |
-| --- | --- | --- | --- |
-| **Planner** | Compact state, the last 3 messages, the journal, the last narration (marked: not evidence), tool docs generated from the code | The kind of message, a plan, then which tool to call next, one at a time, reading each result; `done`, `decline`, `clarify` | Lore, NPC facts, monster HP |
-| **NPC voice** (Odo) | His persona, his own memory, facts unlocked by the topic asked, what he already told | What he says (talk), or how he reacts to what you did to him (react): a line, a gesture, or both | Anything he did not witness, facts nobody asked about |
-| **Narrator** | Lore, the scene, this turn's story beats, NPC lines and gestures to quote, last narration | How the moment reads; quotes are checked against what was really said | Tool docs, monster HP, unseen things |
-
-```text
-player text ─▶ PLANNER ─tool call─▶ ENGINE ─result (changes only)─▶ PLANNER ─ … ─ done
-                                      │ world events ─▶ journal + NPC memories
-                         (if talked) NPC VOICE ─line─▶ ENGINE records it
-                                      └─ story beats + NPC lines ─▶ NARRATOR ─▶ story
-```
-
-| Engine rule | What it means |
+| Read | For |
 | --- | --- |
-| Perception | The model only learns what the character has seen. The goblin stays hidden until the gate opens |
-| World events | Every legal action becomes a neutral event, delivered to whoever could perceive it: your journal, Odo's memory. Refused requests produce nothing, because nothing happened |
-| Disclosure | Odo's facts unlock by topic and are marked as told, so he answers what you ask instead of reciting everything |
-| Modes | Exploration: up to 3 tools per message. Combat: one action each per round, in initiative order. Ended: epilogue, then the session closes |
-| Conversation memory | The last few messages, what the planner made of them and what came of them, kept in the save |
-| Topics | Odo's topics carry a short hint, are shown only to the planner, and drop out once told |
-| Notices | Plain system lines from the engine (rolls, items, refusals, victory), shown apart from the story |
-| Hidden numbers | Monster health is never shown, only how hurt it looks |
-
-Problem cases the agent handles, each covered by tests:
-
-| Problem | What happens |
-| --- | --- |
-| Illegal action (gate closed, too far, item missing, friendly target) | Engine refuses with a reason code; the planner sees it and can try another step |
-| Made-up action or cheating (`set_hp`) | Refused as `unknown_action`; state unchanged |
-| Request no tool covers (a potion that does not exist) | The planner uses `decline`; logged and shown as a notice |
-| Narration claims something that did not happen | State reflects only the engine; `check_consistency.py` flags it |
-| Reply is not valid JSON | Up to two retries, then the turn ends safely |
-| More tool calls than the mode allows | The planner is not asked again; unfinished plan entries are reported as a notice |
-| Ambiguous message | The planner uses `clarify`; the answer is read together with the question next turn |
-| Narrator invents a quote | Detected, rewritten once, then the sentence is removed |
-| Network or API failure | Turn ends with a clear message; completed actions are already saved |
-| Reasoning setting not supported by the API | Retried without it; noted in the transcript |
-
-## Measuring the planner
-
-```bash
-python scripts/eval_planner.py --settings low    # about 5 minutes, needs the API key
-```
-
-Runs 23 fixed game moments (ambiguous speech, commands, illegal actions, whole turns) against the
-real model 3 times each and writes a report to `saves/evals/`. Expected result: `low 69/69 correct`.
-The test sentences never appear in the prompt; `tests/test_evals.py` fails if they do.
-
-## Checking the narration
-
-```bash
-python scripts/check_consistency.py      # under a second
-```
-
-Compares every narration with the engine's record and writes `saves/demo/consistency.md`: a
-weapon mentioned in a fight while bare-handed, a monster named before it was seen, monster HP as a
-number, copied system labels, NPC lines not quoted exactly. On the second playtest log (before the
-three-role design) it found the 4 bare-handed contradictions we had spotted by hand.
-
-## Tuning speed
-
-```bash
-python scripts/benchmark_reasoning.py    # about 1 to 2 minutes
-```
-
-Times the planner and narrator with each reasoning setting (`default`, `low`, `high`, `off`) and
-shows which ones the API accepts. Put the winners in `.env` as `ZAI_REASONING_PLANNER`,
-`ZAI_REASONING_NARRATOR` and `ZAI_REASONING_NPC` (default `low` for all three).
-
-## Run the tests
-
-```bash
-python -m pytest -v
-```
-
-Takes about 2 seconds and needs no API key. Expected result: `164 passed`.
-
-| Test file | What it proves |
-| --- | --- |
-| `test_schemas.py` | `world.json` and saves match their schemas; bad files fail with the field named |
-| `test_grid.py` | Paths, walls, the closed gate, movement limits; a 400-step random fuzz never breaks map rules |
-| `test_tools.py` | Every reason code fires on its illegal case and changes nothing; legal actions do the right thing |
-| `test_monster.py` | The goblin waits, chases, attacks, and never leaves the cave |
-| `test_persistence.py` | Save and resume is exact; a crash during saving cannot corrupt the file |
-| `test_replay.py` | A logged turn re-runs to exactly the same result; a tampered log is detected |
-| `test_agent.py` | The three-role loop with a scripted fake model: tool chaining, recovery, cheating, bad JSON, limits, API failure, and that each role sees only its own context |
-| `test_perception.py` | The model never learns about things the character has not seen |
-| `test_modes.py` | Combat starts on contact, initiative order, one action each per round; victory ends the game with an epilogue |
-| `test_npc_and_notices.py` | NPC facts follow the state; notices report rolls, items and refusals; monster HP stays hidden |
-| `test_transcript.py` | The readable transcript shows inputs, reasoning, replies and engine responses |
-| `test_checks.py` | The consistency checker flags contradictions and passes clean narration |
-| `test_live.py` | The live log records each step in order and survives a crash mid-turn |
-| `test_evals.py` | The planner eval builds its moments correctly and its sentences never leak into the prompt |
-| `test_v4.py` | Conversation memory, exact plans, clarify, NPC reactions, the dialogue guard, the narrator's scene |
-
-## Scripted demo without the model
-
-Run it twice. The first run plays the village half and exits; the second run starts a new
-process that loads the save from disk and finishes the fight.
-
-```bash
-python scripts/play_scripted.py --reset   # part 1: merchant, trade, equip, closed gate, open gate
-python scripts/play_scripted.py           # part 2: resumes from saves/scripted/state.json
-```
-
-Each takes under a second. Expected result: part 1 shows one `ILLEGAL [gate_closed]` line and
-ends at turn 6 with attack 3. Part 2 opens with `Welcome back. The game resumes.` and the same
-turn, sword and attack, then ends with `Every monster has fallen. You have won.`
+| [docs/guide.md](docs/guide.md) | Every feature: playing both worlds, the screen, save files, scripts, evaluations, tests, configuration, extending a world |
+| [docs/system-design.md](docs/system-design.md) | How the engine is built and why |
+| [docs/agent-design.md](docs/agent-design.md) | How the model agents work and why |
+| [docs/decisions.md](docs/decisions.md) | The full reasoning behind each decision, D1 to D52 |
+| [TODOS.md](TODOS.md) | Open work and open questions |
 
 ## Project layout
 
 ```text
-data/world.json        static content: map, items, NPC, gate, monster
-gm/models/             Pydantic schemas and enums: the single definition of every file
-gm/grid.py             walkable tiles, shortest paths, adjacency
-gm/tools/              one module per action: validate, check (read-only), apply
-gm/effects.py          what each item type does (trade, equip)
-gm/behaviors.py        how each monster type decides (chase)
-gm/engine.py           run_tool dispatcher, observe(), Game session, replay_step()
-gm/scene.py            opening scene text built from saved state (no model call)
-gm/storage.py          atomic save, load with version checks, event log
-gm/perception.py       what the character can see and remembers
-gm/modes.py            exploration / combat / ended, and the tool budget for each
-gm/notices.py          player-facing system lines built from state changes
-gm/conditions.py       `when` conditions for NPC facts and atmosphere hints
-gm/transcript.py       the readable per-turn transcript
-gm/witness.py          world events, the journal and NPC memories
-gm/views.py            what each role sees: planner view, result diffs, narrator scene, story beats
-gm/checks.py           narration consistency checks
-gm/config.py           settings from .env (API key, endpoint, model)
-gm/llm.py              Zhipu client with per-role reasoning, the three role prompts, tool docs from schemas
-gm/agent.py            the agent loop: planner (run_turn, _plan), NPC voice, narrator; epilogue
-gm/live.py             the live system log (live.jsonl and the terminal view)
-gm/evals.py            the planner evaluation cases
-cli.py                 terminal game showing model decisions and engine results
-gm/migrations.py       upgrades for older schema versions
-schemas/               exported JSON Schema files (regenerate with scripts/export_schemas.py)
-scripts/               scripted playthrough, schema export, Zhipu smoke test, transcript viewer,
-                       consistency checker, reasoning benchmark, planner eval, live log follower
-tests/                 pytest suite
-docs/                  project document (PDF) and a recorded sample run
-presentation/          slides (PPTX) and the script that builds them
+cli.py            the terminal game
+data/             the two worlds: world.json (goblin), blood_moon.json (the inn)
+gm/core/          shared by both engines: model client, harness, judge, terminal, dice, grid, storage
+gm/models/        Pydantic schemas for every file and model reply
+gm/social/        the Blood Moon Inn engine and its agents' prompts
+gm/tool_engine/   the goblin engine
+schemas/          JSON Schema exported from gm/models
+scripts/          replay, evals, session review, map drawing, scripted demo and other tools
+tests/            the pytest suite
+docs/             all documentation
+presentation/     final slides (PDF), recorded presentation, demo video; v4 goblin slides
 ```
 
-## Extending the game
+## Final presentation
 
-| To add | Change |
-| --- | --- |
-| Another merchant, item or monster of an existing kind | `data/world.json` only |
-| A new action (for example a persuasion check) | One module in `gm/tools/`, one `ActionName`, one registry entry |
-| A new item effect (for example healing) | One effect model, one `ItemEffectType`, one handler in `gm/effects.py` |
-| A new monster behavior | One function in `gm/behaviors.py`, one `Behavior` value |
+- Recorded presentation: https://github.com/mi-qing00/game-master-agent/blob/main/presentation/GameMasterAgentPresentation.mov
+- Slides: https://github.com/mi-qing00/game-master-agent/blob/main/presentation/Game%20Master%20Agent%20The%20Blood%20Moon%20Inn.pdf
+- Demo video: https://drive.google.com/file/d/1fg91qsQ77FxzFIgl3ARdLWixwVT8U0u9/view?usp=sharing
 
-After changing anything in `gm/models/`, run `python scripts/export_schemas.py` and commit the
-`schemas/` folder; a test fails until you do.
+Never commit `.env`: it holds the API key and is in `.gitignore`.
