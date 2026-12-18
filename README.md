@@ -62,7 +62,13 @@ schemas/          JSON Schema exported from gm/models
 scripts/          replay, evals, session review, map drawing, scripted demo and other tools
 tests/            the pytest suite
 docs/             all documentation
-presentation/     slides of the goblin game at v4
+presentation/     final slides (PDF), recorded presentation, demo video; v4 goblin slides
 ```
+
+## Final presentation
+
+- Recorded presentation: https://github.com/mi-qing00/game-master-agent/blob/main/presentation/GameMasterAgentPresentation.mov
+- Slides: https://github.com/mi-qing00/game-master-agent/blob/main/presentation/Game%20Master%20Agent%20The%20Blood%20Moon%20Inn.pdf
+- Demo video: https://drive.google.com/file/d/1fg91qsQ77FxzFIgl3ARdLWixwVT8U0u9/view?usp=sharing
 
 Never commit `.env`: it holds the API key and is in `.gitignore`.
