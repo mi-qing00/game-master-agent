@@ -20,9 +20,8 @@ Contents
 12. [Endings and the clock](#12-endings-and-the-clock)
 13. [Persistence, replay and invariants](#13-persistence-replay-and-invariants)
 14. [The terminal](#14-the-terminal)
-15. [The goblin tool engine](#15-the-goblin-tool-engine)
-16. [System design decisions at a glance](#16-system-design-decisions-at-a-glance)
-17. [Known gaps](#17-known-gaps)
+15. [System design decisions at a glance](#15-system-design-decisions-at-a-glance)
+16. [Known gaps](#16-known-gaps)
 
 ---
 
@@ -40,38 +39,46 @@ Contents
 
 ## 2. Packages and layers
 
-`gm/` has four packages. `core` is shared by both engines and imports neither; the two engines never import
-each other. `tests/test_layers.py` fails if either rule breaks (D29).
+One engine, split by concern (D63). Dependencies point inward, and `tests/test_layers.py` fails if any import
+points the wrong way. The engine never knows how its output is shown; a rule never builds a prompt or touches a
+file; `agents` knows models but no game; `core` knows neither.
 
 ```text
-                 cli.py, scripts/
-                /                \
-   gm/tool_engine/              gm/social/
-   (goblin world, v5)           (Blood Moon Inn, v6)
-                \                /
-       gm/core/  +  gm/models/
+   cli.py, scripts/
+        |
+   gm/frontends/   how the player sees and types (cli/ today; web/ later, on the same session and output)
+        |
+   gm/engine/      the one engine          session/, evals/  ->  prompts/  ->  rules/  ->  models/
+        |
+   gm/agents/      the model gateway: provider, per-role profiles, harness, usage
+        |
+   gm/core/        no game, no model: dice, geometry, schema base, live log, storage
 ```
 
 ```text
-data/world.json, data/blood_moon.json   the two worlds: all content, rules and commands
-schemas/               JSON Schema exported from gm/models (scripts/export_schemas.py)
+data/blood_moon.json   the world: all content, rules and commands
+schemas/               JSON Schema exported from gm/engine/models (scripts/export_schemas.py)
 
-gm/models/             Pydantic schemas and enums: the single definition of every file
-  social.py            the inn's world and state (SocialWorld, SocialState, ChronicleEvent)
-  social_protocol.py   the inn's model replies (InterpreterReply, NpcReply, WitnessReply)
+gm/core/
+  config.py            the .env loader
+  dice.py, geometry.py seeded dice; tile neighbours
+  schema.py            StrictModel (unknown fields are errors) and Pos
+  live.py, storage.py  the live log (telemetry); atomic saves, append-only logs, session paths, the WORLDS table
 
-gm/core/               shared by both engines
-  config.py            settings from .env
-  llm.py               the model client: one call in, one timed reply out; no prompts
+gm/agents/
+  client.py            what every client offers: one call in, one timed ModelReply out (it names its model)
+  zhipu.py             the Zhipu provider, serving each role from its profile
+  profiles.py          AgentSettings: per role, the model, reasoning setting, JSON mode and temperature (F11)
   harness.py           a model call with a timeout, one retry with every problem, then a safe default
-  judge.py             the reaction judge (D35)
-  terminal.py          one print style per role, wrapping, names and colours, slash commands
-  dice.py, grid.py     seeded dice; tiles, paths, adjacency
-  live.py, storage.py  the live log; atomic saves, append-only logs, session paths
+  usage.py             calls, tokens and time per role and model
 
-gm/social/             the Blood Moon Inn engine
-  loop.py              the round loop: interpreter, NPC waves, witness calls, narrator, save
-  engine.py            a round's steps: the player's action, NPC turns, ReplyPlan, dry runs, verdicts
+gm/engine/models/
+  world.py             the world file and the state (SocialWorld, SocialState, ChronicleEvent, CHARACTER_COLORS)
+  protocol.py          the model replies (InterpreterReply, NpcReply, WitnessReply)
+  enums.py             Terrain
+
+gm/engine/rules/       pure: data and state in, state changes out; no prompts, files or models
+  steps.py             a round's steps: the player's action, NPC turns, ReplyPlan, dry runs, verdicts
   round.py             one round's state changes: scores and labels, beliefs, claims, persuasion, moods
   commands.py          check and run a command from the world file
   primitives.py        the requirement and effect building blocks commands and rules combine
@@ -83,17 +90,28 @@ gm/social/             the Blood Moon Inn engine
   handover.py          words and gestures that hand an item over
   grid.py              rooms, paths past people, next to with diagonals, whereabouts
   leaks.py             did a reply give away a secret
-  screens.py           the scene, layout, /state, /help, round header, resume recap
-  display.py           what the terminal shows while a round runs (story, demo, debug printers)
-  log.py               the readable engine log and transcript
-  review.py            rebuild each NPC prompt from a logged round and judge it
-  storage.py           load a world, open or create a save
-  evals.py             the evaluation cases
-  prompts/             one module per model role (see agent-design.md); judgment.py is the judgment view
-                       the NPC turn and the witness call share (D54)
 
-gm/tool_engine/        the goblin engine, kept whole so it can retire in one step (section 15)
+gm/engine/prompts/     one module per model role (see agent-design.md); views.py is what each actor sees,
+                       shared by the prompts and the player's screens; judgment.py is the judgment view the NPC
+                       turn and the witness call share (D54)
+
+gm/engine/session/
+  loop.py              the round loop: interpreter, NPC waves, witness calls, narrator, save
+  output.py            RoundView: what a front end gets after a round, as plain data
+  storage.py           load a world, open or create a save
+  log.py               the readable engine log and transcript
+
+gm/engine/evals/       the evaluation cases, the reaction judge (D35) and the session review
+
+gm/frontends/cli/
+  main.py              the terminal game (cli.py calls it)
+  screens.py           the scene, /state, /help, round header, resume recap
+  display.py           what the terminal shows while a round runs (story, demo, debug printers)
+  terminal.py          one print style per role, wrapping, names and colours, slash commands
 ```
+
+**Direction (M2, D63).** The rules become mechanic modules (space, perception, speech, minds, items,
+scheduling), each owning its slice of the state and offering strategies a world selects by name and version.
 
 Patterns used, each where it removed a real duplication or coupling:
 
@@ -170,9 +188,6 @@ names a place (D49), a colour outside the palette (D48), a fixture touching no r
 an unknown character or a `said` with no words (D47). A test lints cards: a line written as a condition
 ("once you believe...") fails, because it hands the NPC knowledge (D40).
 
-**Two schemas, not one.** The goblin world keeps its own `World` model; the inn has `SocialWorld`. A loader
-picks by `format`. Merging them would have grown one union of unrelated validators (D2).
-
 ## 5. Commands, requirements and effects
 
 A command is data:
@@ -204,10 +219,8 @@ A command is data:
 - **`heard_afar`** says what the other rooms hear ("A gunshot cracks from the hall.", D37).
 - **`describe`** is the command's own sentence. The chronicle, the demo display and the narrator's events use
   it with the world's names, never ids (D50).
-- The goblin world's four actions are declared the same way and wrap its Python tools (`v5_tool`), so both
-  worlds resolve actions through data (D1).
 
-A new kind of requirement or effect is one registered function in `gm/social/primitives.py`.
+A new kind of requirement or effect is one registered function in `gm/engine/rules/primitives.py`.
 
 ## 6. State: three stores
 
@@ -345,7 +358,7 @@ sight behind the same function.
 
 ## 11. The map
 
-`gm/social/grid.py` is the inn's own geometry; the goblin engine keeps its own.
+`gm/engine/rules/grid.py` is the world's geometry on top of `gm/core/geometry.py` (tile neighbours).
 
 - Walls and furniture block a path; people are squeezed past but never stood on (D41).
 - Next to means the eight tiles around, except round a wall corner (D41).
@@ -383,22 +396,12 @@ character's colour after wrapping, so escape codes never count toward line width
 and bold, because hues belong to the characters; an agent playing a character prints in that character's
 colour and the interpreter in teal (D50).
 
-## 15. The goblin tool engine
-
-The first world, kept whole in `gm/tool_engine/`. A planner model calls Python tools one at a time; each tool
-validates, checks read-only, then applies. Perception decides what the model learns (the goblin is hidden until
-the gate opens). Legal actions become neutral world events delivered to whoever could perceive them (the
-journal, Odo's memory). Odo's facts are disclosed by dialogue act, not by keywords. Modes (exploration, combat,
-ended) set the tool budget. The planner's first reply is a plan held in code, so it cannot add actions the
-player did not ask for. Its actions are also declared as data commands that wrap these tools (D1); rebuilding
-them from the social engine's primitives, so the tool engine can retire, is in TODOS.md.
-
-## 16. System design decisions at a glance
+## 15. System design decisions at a glance
 
 The decisions that hold today, with their reasons, are in one place: [architecture-decisions.md](architecture-decisions.md),
 organized by part of the system. The history of each is in [decisions.md](decisions.md).
 
-## 17. Known gaps
+## 16. Known gaps
 
 Open work is in [TODOS.md](../TODOS.md); open design questions are at the end of
 [architecture-decisions.md](architecture-decisions.md#open-questions).

@@ -1484,7 +1484,7 @@ rounds replay with the witness default (no verdicts) and report the difference.
 
 ## D55. Product direction; the goblin world is archived (2026-12-18, CEO review; ruling C1 2026-12-19)
 
-**Status:** Accepted (the archive itself lands in roadmap M1).
+**Status:** Accepted. The archive landed in roadmap M1 (2026-12-19): the goblin engine is deleted; its graded code stays on `main`.
 
 **Scenarios.**
 1. Port the goblin world onto the inn's primitives (TODOS, D1's follow-up): a day of work so a world no one

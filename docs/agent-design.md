@@ -17,8 +17,7 @@ Contents
 9. [Keeping secrets out of prompts and replies](#9-keeping-secrets-out-of-prompts-and-replies)
 10. [Prompts suggest, they do not direct](#10-prompts-suggest-they-do-not-direct)
 11. [Observability](#11-observability)
-12. [The goblin world's agents](#12-the-goblin-worlds-agents)
-13. [Agent design decisions at a glance](#13-agent-design-decisions-at-a-glance)
+12. [Agent design decisions at a glance](#12-agent-design-decisions-at-a-glance)
 
 ---
 
@@ -32,7 +31,7 @@ things only from lists it was given. Code checks the reply; the engine applies i
 writes to the state, and no agent sees a number the engine uses to decide (scores, difficulties, HP).
 
 Each agent sees only what its character could know, built fresh each call from the state and the chronicle by
-`gm/social/prompts/views.py`. Agents never share a context: the same model plays every role, but each call
+`gm/engine/prompts/views.py`. Agents never share a context: the same model plays every role, but each call
 gets its own messages.
 
 ## 2. The agents
@@ -50,7 +49,7 @@ produced each reply.
 
 ## 3. The harness: one way to call a model
 
-`gm/core/harness.py` `call_model` is the only way the inn calls a model:
+`gm/agents/harness.py` `call_model` is the only way the inn calls a model:
 
 ```text
 build messages ──▶ model (timeout 15 s) ──▶ parse JSON ──▶ schema (Pydantic) ──▶ check(reply)
@@ -74,10 +73,15 @@ build messages ──▶ model (timeout 15 s) ──▶ parse JSON ──▶ sch
   happened. Try again."); an NPC's is an empty turn; the witness's is no verdicts; the narrator's is the engine
   telling the beats itself.
 - **Replies ignore unknown keys** (world files stay strict), so an extra key costs nothing (D24).
-- **Every call is recorded** as a `CallRecord`: role, actor, why, prompt version, messages, raw reply, the
+- **Every call is recorded** as a `CallRecord`: role, actor, why, prompt version, the model, messages, raw reply, the
   accepted decision as data, outcome (`ok`, `retried`, `default`, `timeout`, `error`) and time. The record is
   what replay, demo mode and the session review read (D50).
 - **NPC calls in a wave run in parallel**; the engine applies their replies in queue order.
+- **The engine names a role; the agents layer chooses the model (D63, F11).** Each role (`planner` is the
+  interpreter, `npc`, `narrator`, `judge`) has a profile in `gm/agents/profiles.py`: model, reasoning setting,
+  JSON mode and temperature, set from the environment (`ZAI_MODEL_<ROLE>`, `ZAI_REASONING_<ROLE>`). Each
+  `CallRecord` names the model that answered, and `gm/agents/usage.py` totals calls, tokens and time per role
+  and model; a provider that reports no tokens is counted apart, never as zero.
 
 ## 4. The interpreter
 
@@ -87,7 +91,7 @@ build messages ──▶ model (timeout 15 s) ──▶ parse JSON ──▶ sch
 with `to`, `basis`, `volume`, `words`, quoted `facts`, `persuade`, `manner`), the deed's `manner`, and a
 `question` or `reason` for clarify and decline.
 
-**Why one call.** A planner loop (as in the goblin world) took 3 to 6 s before any NPC spoke. One call returns
+**Why one call.** A planner loop (as in the archived goblin world) took 3 to 6 s before any NPC spoke. One call returns
 the walk, the lines and the deed together (D8).
 
 **Design choices:**
@@ -164,7 +168,7 @@ budget, or a bystander) still judges what it perceived. Each gets its own call (
 own context, run in parallel after the NPC waves (D54). The calls have their own budget,
 `witness_calls_per_round`; past it, claims wait for the character's next turn or call.
 
-**Input.** The same judgment view an NPC turn reads (`JudgmentView` in `gm/social/prompts/judgment.py`):
+**Input.** The same judgment view an NPC turn reads (`JudgmentView` in `gm/engine/prompts/judgment.py`):
 attitudes, feelings, what it knows and how it learned it, doubts, claims to judge, and its memory of this round
 and earlier, from its own view of the chronicle. The same judging rules, the same judgment table, the same reply
 check. A test keeps the two briefings' judgment lines identical, so a verdict does not depend on which path
@@ -206,7 +210,7 @@ epilogues hold the hidden truth its own rules forbid it to tell.
 
 > Replaced by D62 (the round auditor) and, for evaluation scoring, D60. Kept here until the auditor is built.
 
-`gm/core/judge.py` is world-agnostic. It reads the exact messages one actor got and its reply, and answers four
+`gm/engine/evals/judge.py` is world-agnostic. It reads the exact messages one actor got and its reply, and answers four
 closed questions with labels: `follows` (yes, partly, no), `leak` (none, hint, stated), `outside_knowledge`
 (none, some) and `story` (advances, suspense, neutral, stalls). Faults are does-not-follow, any leak and
 outside knowledge; a stalled turn is reported but is not a fault (D35).
@@ -245,7 +249,7 @@ Leaks are prevented where knowledge enters a prompt, then checked where it leave
 | Guarded facts in words | the NPC check, the engine | Words that state a guarded fact count as saying it, listed or not; withheld if a hearer may not hear it (D19) |
 | Guarded facts in gestures | the NPC check | A gesture is seen by the whole room (D32) |
 | Hand-overs | the NPC check | A gesture or line that hands over an item must match a deed (D46) |
-| Leak check | `gm/social/leaks.py`, evals and the log | Words or gestures that gave a secret away |
+| Leak check | `gm/engine/rules/leaks.py`, evals and the log | Words or gestures that gave a secret away |
 | Reaction judge | after play | Hints and glances the word lists cannot catch (D35) |
 
 ## 10. Prompts suggest, they do not direct
@@ -287,44 +291,7 @@ Every agent's work can be seen while it happens and read back afterwards.
 Colours follow the agents: an agent playing a character prints in that character's colour, the interpreter in
 teal, the engine dim (D50).
 
-## 12. The goblin world's agents
-
-Three roles share one model and never one context. The engine sits in the middle.
-
-| Role | Sees | Decides | Never sees |
-| --- | --- | --- | --- |
-| **Planner** | Compact state, the last 3 messages, the journal, the last narration (marked: not evidence), tool docs generated from the code | The kind of message, a plan, then each tool call one at a time, reading each result; `done`, `decline`, `clarify` | Lore, NPC facts, monster HP |
-| **NPC voice** (Odo) | His persona, his memory, facts the engine unlocked for the dialogue act, what he already told | What he says, or how he reacts: a line, a gesture, or both | Anything he did not witness |
-| **Narrator** | Lore, the scene, this turn's story beats, NPC lines to quote, last narration | How the moment reads; quotes are checked against what was really said | Tool docs, monster HP, unseen things |
-
-```text
-player text ─▶ PLANNER ─tool call─▶ ENGINE ─result─▶ PLANNER ─ … ─ done
-                                      │ world events ─▶ journal + NPC memories
-                         (if talked) NPC VOICE ─line─▶ ENGINE records it
-                                      └─ story beats + NPC lines ─▶ NARRATOR ─▶ story
-```
-
-The plan is held in code: each call must be the next plan entry or the engine's one suggested fix. Disclosure is
-by dialogue act (greet, ask_about, bargain, ...), and the engine picks which facts fit, so talk moves on without
-guessing keywords. Bad JSON gets up to two retries; an invented quote is rewritten once, then removed. The
-planner evaluation is 69/69.
-
-Problem cases it handles, each covered by tests:
-
-| Problem | What happens |
-| --- | --- |
-| Illegal action (gate closed, too far, item missing, friendly target) | Refused with a reason code; the planner sees it and can try another step |
-| Made-up action or cheating (`set_hp`) | Refused as `unknown_action`; state unchanged |
-| A request no tool covers | The planner uses `decline`; logged and shown as a notice |
-| Narration claims something that did not happen | The state reflects only the engine; `check_consistency.py` flags it |
-| Reply is not valid JSON | Up to two retries, then the turn ends safely |
-| More tool calls than the mode allows | The planner is not asked again; unfinished plan entries are reported |
-| Ambiguous message | `clarify`; the answer is read together with the question next turn |
-| Narrator invents a quote | Detected, rewritten once, then the sentence is removed |
-| Network or API failure | The turn ends with a clear message; completed actions are already saved |
-| Reasoning setting not supported by the API | Retried without it; noted in the transcript |
-
-## 13. Agent design decisions at a glance
+## 12. Agent design decisions at a glance
 
 The decisions that hold today, with their reasons, are in one place: [architecture-decisions.md](architecture-decisions.md),
 organized by part of the system. The history of each is in [decisions.md](decisions.md).
