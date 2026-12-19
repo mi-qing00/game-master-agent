@@ -5,11 +5,11 @@ wears that character's color. On the shipped inn, whose characters have colors a
 
 import pytest
 
-from gm.core import terminal as term
-from gm.models.social_protocol import NpcReply
-from gm.social.display import DemoPrinter, printer
-from gm.social.engine import apply_npc_turn
-from gm.social.screens import name_styles
+from gm.engine.models.protocol import NpcReply
+from gm.engine.rules.steps import apply_npc_turn
+from gm.frontends.cli import terminal as term
+from gm.frontends.cli.display import DemoPrinter, printer
+from gm.frontends.cli.screens import name_styles
 from tests.social_support import fresh, make_round
 
 
@@ -111,3 +111,9 @@ def test_an_npc_intent_is_private():
     assert all("doubt the Hunter" not in e.text for e in rnd.chronicle.events())
     assert any("Good evening" in e.text for e in rnd.chronicle.events())
     assert "intent" not in NpcReply().model_dump(mode="json", exclude_defaults=True)
+
+
+def test_the_terminal_can_paint_every_color_a_world_may_choose():
+    from gm.engine.models.world import CHARACTER_COLORS
+
+    assert set(term.PALETTE) == set(CHARACTER_COLORS)

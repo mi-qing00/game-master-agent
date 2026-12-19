@@ -6,9 +6,9 @@ import pytest
 
 from gm.core.dice import Dice
 from gm.core.storage import SessionFiles, WorldMismatchError, append_event, read_json, save_state
-from gm.models.social import SOCIAL_SCHEMA_VERSION, SocialState
-from gm.social.loop import SocialLoop
-from gm.social.storage import open_social, read_social_events
+from gm.engine.models.world import SOCIAL_SCHEMA_VERSION, SocialState
+from gm.engine.session.loop import SocialLoop
+from gm.engine.session.storage import open_social, read_social_events
 from tests.rules_world import fresh_rules, rules_world
 from tests.social_support import Script, act
 

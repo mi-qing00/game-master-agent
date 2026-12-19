@@ -4,16 +4,16 @@ handles and reason codes, memory seeds, aims, and every requirement and effect p
 
 import pytest
 
-from gm.models.social import SocialWorld
-from gm.social import commands
-from gm.social.engine import (
-    new_social_state,
-)
-from gm.social.grid import people_in
-from gm.social.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
-from gm.social.round import (
+from gm.engine.models.world import SocialWorld
+from gm.engine.rules import commands
+from gm.engine.rules.grid import people_in
+from gm.engine.rules.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
+from gm.engine.rules.round import (
     believe,
     believes,
+)
+from gm.engine.rules.steps import (
+    new_social_state,
 )
 from tests.rules_world import (
     BY_WOLF,
@@ -51,7 +51,7 @@ def test_hidden_changes_and_self_describing_effects_need_no_look():
 
 
 def test_every_effect_declares_whether_it_can_be_seen():
-    from gm.social.primitives import EFFECT_SIGHT
+    from gm.engine.rules.primitives import EFFECT_SIGHT
 
     assert set(EFFECT_SIGHT) == set(EFFECTS)
 
@@ -70,8 +70,8 @@ def test_a_belief_rule_shows_its_look_to_the_room():
 
 
 def test_a_seed_is_remembered_only_by_those_who_were_there():
-    from gm.social.chronicle import perceived
-    from gm.social.engine import new_social_state
+    from gm.engine.rules.chronicle import perceived
+    from gm.engine.rules.steps import new_social_state
 
     data = rules_world_data()
     data["seed"] = [{"kind": "said", "actor": "guard", "to": ["player"], "witnesses": ["guard", "player"],
@@ -97,7 +97,7 @@ def test_a_bad_seed_is_refused(seed, message):
 
 
 def test_an_aim_is_let_go_after_its_times_and_waits_its_every():
-    from gm.social.engine import aims_due, took_turn
+    from gm.engine.rules.steps import aims_due, took_turn
 
     data = rules_world_data()
     data["characters"]["keeper"]["aims"] = [{"from_turn": 1, "to_turn": 10, "goal": "Ask for supper money.",

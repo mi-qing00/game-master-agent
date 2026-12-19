@@ -17,11 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from gm.agents.llm import ZhipuClient  # noqa: E402
 from gm.core.config import Settings  # noqa: E402
-from gm.core.llm import ZhipuClient  # noqa: E402
 from gm.core.storage import WORLDS  # noqa: E402
-from gm.social.review import CannotReview, judge_turns, npc_turns, report  # noqa: E402
-from gm.social.storage import load_social_world, read_social_events  # noqa: E402
+from gm.engine.evals.review import CannotReview, judge_turns, npc_turns, report  # noqa: E402
+from gm.engine.session.storage import load_social_world, read_social_events  # noqa: E402
 
 
 def main() -> int:

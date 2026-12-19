@@ -1,6 +1,6 @@
 """Write JSON Schema files for a world file, state.json and one events.jsonl line.
 
-Run after changing any model in gm/models/, then commit the schemas/ folder.
+Run after changing any model in gm/engine/models/, then commit the schemas/ folder.
 A test fails if the committed schemas fall out of step with the models.
 
     python scripts/export_schemas.py
@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.models.social import SocialEvent, SocialState, SocialWorld  # noqa: E402
+from gm.engine.models.world import SocialEvent, SocialState, SocialWorld  # noqa: E402
 
 SCHEMAS = {
     "social_world.schema.json": SocialWorld,

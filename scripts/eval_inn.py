@@ -21,10 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from gm.agents.llm import ZhipuClient  # noqa: E402
 from gm.core.config import Settings  # noqa: E402
-from gm.core.llm import ZhipuClient  # noqa: E402
 from gm.core.storage import WORLDS, SessionFiles  # noqa: E402
-from gm.social.evals import (  # noqa: E402
+from gm.engine.evals.evals import (  # noqa: E402
     FACT_SENTENCES,
     MOMENTS,
     REACTIONS,
@@ -39,7 +39,7 @@ from gm.social.evals import (  # noqa: E402
     run_route,
     run_situation,
 )
-from gm.social.storage import load_social_world  # noqa: E402
+from gm.engine.session.storage import load_social_world  # noqa: E402
 
 PARTS = ("interpreter", "facts", "judgment", "agreement", "reactions", "playthroughs")
 

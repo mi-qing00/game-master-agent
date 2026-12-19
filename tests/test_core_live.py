@@ -6,8 +6,8 @@ import pytest
 from gm.core.dice import Dice
 from gm.core.live import format_record, read_live
 from gm.core.storage import SessionFiles
-from gm.social.loop import SocialLoop
-from gm.social.storage import open_social, read_social_events
+from gm.engine.session.loop import SocialLoop
+from gm.engine.session.storage import open_social, read_social_events
 from tests.rules_world import rules_world
 from tests.social_support import Script, act
 

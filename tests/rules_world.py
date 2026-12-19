@@ -19,10 +19,10 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from gm.models.social import SocialState, SocialWorld
-from gm.social import commands
-from gm.social.engine import new_social_state
-from gm.social.round import Round, change_score
+from gm.engine.models.world import SocialState, SocialWorld
+from gm.engine.rules import commands
+from gm.engine.rules.round import Round, change_score
+from gm.engine.rules.steps import new_social_state
 from tests.social_support import make_round, place
 
 # Places in the test world: beside the keeper, the wolf, the guard and the cook.

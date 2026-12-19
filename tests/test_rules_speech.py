@@ -2,16 +2,16 @@
 words with a deed, words that reach no one, and facts that count only with their quote (D23).
 """
 
-from gm.models.social_protocol import InterpreterReply, NpcReply, SaidFact
-from gm.social.engine import (
+from gm.engine.models.protocol import InterpreterReply, NpcReply, SaidFact
+from gm.engine.prompts.npc import check_npc
+from gm.engine.rules.grid import area_of
+from gm.engine.rules.primitives import Ctx, run_effects
+from gm.engine.rules.steps import (
     apply_npc_turn,
     grounded,
     player_action,
     split_by_quote,
 )
-from gm.social.grid import area_of
-from gm.social.primitives import Ctx, run_effects
-from gm.social.prompts.npc import check_npc
 from tests.rules_world import (
     BY_COOK,
     fresh_rules,
@@ -136,7 +136,7 @@ def test_words_go_to_the_person_the_npc_walked_up_to():
 
 
 def test_no_audience_is_none_not_a_shout():
-    from gm.social.engine import default_audience
+    from gm.engine.rules.steps import default_audience
 
     _, _, rnd = rules_round()
     assert default_audience(rnd, "wolf", None) is None
@@ -249,7 +249,7 @@ def test_the_npc_check_refuses_a_to_naming_no_one_real_or_itself():
 
 
 def test_the_briefing_names_the_default_listener():
-    from gm.social.prompts.npc import npc_user
+    from gm.engine.prompts.npc import npc_user
 
     _, _, rnd = rules_round()
     assert 'YOUR WORDS GO TO (when "to" is null): ["player"]' in npc_user(rnd, "guard", "addressed", "", "player")
@@ -257,14 +257,14 @@ def test_the_briefing_names_the_default_listener():
 
 
 def test_the_npc_menu_does_not_offer_speech_as_a_command():
-    from gm.social.prompts.npc import npc_system
+    from gm.engine.prompts.npc import npc_system
 
     _, _, rnd = rules_round()
     assert "- talk(" not in npc_system(rnd, "guard")
 
 
 def test_the_npc_check_reports_every_problem_at_once():
-    from gm.models.social_protocol import Judgment
+    from gm.engine.models.protocol import Judgment
 
     _, _, rnd = rules_round()
     problem = check_npc(rnd, "wolf", "player")(NpcReply(words="Hi.", facts=[{"id": "f_nope", "quote": "Hi"}],

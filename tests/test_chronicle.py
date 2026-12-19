@@ -10,13 +10,13 @@ import json
 import pytest
 
 from gm.core.storage import SessionFiles, WorldMismatchError
-from gm.models.social import QueuedTurn, Volume
-from gm.social import commands
-from gm.social.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView, ViewConfig, perceived, sentence
-from gm.social.engine import order_queue
-from gm.social.prompts.narrator import RoundPassage
-from gm.social.storage import open_social
-from gm.social.witness import WitnessPolicy
+from gm.engine.models.world import QueuedTurn, Volume
+from gm.engine.prompts.narrator import RoundPassage
+from gm.engine.rules import commands
+from gm.engine.rules.chronicle import NPC_EARLIER, NPC_NOW, ChronicleView, ViewConfig, perceived, sentence
+from gm.engine.rules.steps import order_queue
+from gm.engine.rules.witness import WitnessPolicy
+from gm.engine.session.storage import open_social
 from tests.rules_world import rules_round, rules_world
 from tests.social_support import make_round, place
 

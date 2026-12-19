@@ -7,18 +7,18 @@ room (D45). Who her lines go to, who overhears, and when an exchange ends.
 
 import pytest
 
-from gm.models.social import Earshot, Volume
-from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social import commands
-from gm.social.engine import (
+from gm.engine.models.protocol import InterpreterReply, NpcReply
+from gm.engine.models.world import Earshot, Volume
+from gm.engine.prompts.interpreter import check_interpreter
+from gm.engine.prompts.npc import check_npc
+from gm.engine.prompts.views import in_earshot, voice_docs
+from gm.engine.rules import commands
+from gm.engine.rules.hearing import audience, steps, talking_with, volume_of
+from gm.engine.rules.steps import (
     default_audience,
     heard_after_walk,
     player_action,
 )
-from gm.social.hearing import audience, steps, talking_with, volume_of
-from gm.social.prompts.interpreter import check_interpreter
-from gm.social.prompts.npc import check_npc
-from gm.social.prompts.views import in_earshot, voice_docs
 from tests.rules_world import (
     BY_COOK,
     BY_GUARD,

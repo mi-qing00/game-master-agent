@@ -7,12 +7,12 @@ import json
 
 import pytest
 
-from gm.models.social import Status
-from gm.social import commands
-from gm.social.chronicle import perceived
-from gm.social.engine import invariants
-from gm.social.prompts.views import kept_facts, people
-from gm.social.round import believe, believes, change_score, label
+from gm.engine.models.world import Status
+from gm.engine.prompts.views import kept_facts, people
+from gm.engine.rules import commands
+from gm.engine.rules.chronicle import perceived
+from gm.engine.rules.round import believe, believes, change_score, label
+from gm.engine.rules.steps import invariants
 from tests.social_support import Script, act, believe_all, fresh, inn, make_round, play, seen
 
 NOTHING = act("inspect", params={"target": "fireplace"})
@@ -47,7 +47,7 @@ def test_no_card_names_what_its_character_does_not_know():
 
 
 def test_bribe_leak_words_catch_the_bribe_not_talk_of_quiet_and_coin():
-    from gm.social.leaks import mentions
+    from gm.engine.rules.leaks import mentions
 
     world, _ = fresh()
     assert not mentions(world, "f_innkeeper_paid_off", "Quiet means no repairs coming out of my coin.")
@@ -274,7 +274,7 @@ def test_the_hunter_remembers_the_talk_at_the_door():
 
 
 def test_the_hungry_woodcutter_asks_at_most_twice():
-    from gm.social.engine import aims_due, took_turn
+    from gm.engine.rules.steps import aims_due, took_turn
 
     world, state = fresh()
     asked = []
@@ -296,7 +296,7 @@ def test_the_innkeeper_sees_the_chef_give_stew_away():
     world, state = fresh()
     state.characters["chef"].pos = (10, 3)
     state.characters["player"].pos = (11, 3)
-    from gm.social import commands
+    from gm.engine.rules import commands
 
     rnd = make_round(world, state)
     assert commands.run(rnd, "chef", "give", {"item": "stew", "target": "player"}).ok
@@ -346,8 +346,8 @@ def test_taking_the_knife_walks_her_to_the_dresser_and_a_walk_to_the_room_is_sen
     """Sample run (D49): "go into the kitchen and take the knife" read as move kitchen + take, which left her
     out of reach of the drawer. A refusal for want of reach names the place, so the reach check sends such a
     reading back, and with no walk at all the engine walks her there first."""
-    from gm.models.social_protocol import InterpreterReply
-    from gm.social.prompts.interpreter import check_interpreter
+    from gm.engine.models.protocol import InterpreterReply
+    from gm.engine.prompts.interpreter import check_interpreter
 
     world, state = fresh()
     problem = check_interpreter(make_round(world, state))(
@@ -360,8 +360,8 @@ def test_taking_the_knife_walks_her_to_the_dresser_and_a_walk_to_the_room_is_sen
 def test_the_hunter_dreads_the_moon_from_round_seven():
     """User call (D49): as the peak nears, a beast loose is the greater danger, and shooting without proof
     starts to feel like the smaller harm. A mood the engine starts; what he does with it is his."""
-    from gm.social.engine import end_round
-    from gm.social.round import moods_of
+    from gm.engine.rules.round import moods_of
+    from gm.engine.rules.steps import end_round
 
     world, state = fresh()
     for number in (5, 6):
@@ -377,7 +377,7 @@ def test_one_word_of_a_place_name_does_not_place_a_character():
 
     import pytest
 
-    from gm.models.social import SocialWorld
+    from gm.engine.models.world import SocialWorld
     from tests.social_support import INN_PATH
 
     data = json.loads(INN_PATH.read_text())
@@ -413,15 +413,15 @@ def test_a_visible_item_in_someones_hands_is_named_as_theirs():
 
 
 def test_every_remedy_belongs_to_a_requirement():
-    from gm.social.primitives import REMEDIES, REQUIREMENTS
+    from gm.engine.rules.primitives import REMEDIES, REQUIREMENTS
 
     assert set(REMEDIES) <= set(REQUIREMENTS)
 
 
 def test_an_npc_is_told_its_last_turn_and_what_came_of_it():
-    from gm.models.social_protocol import NpcReply
-    from gm.social.engine import apply_npc_turn
-    from gm.social.prompts.npc import npc_user
+    from gm.engine.models.protocol import NpcReply
+    from gm.engine.prompts.npc import npc_user
+    from gm.engine.rules.steps import apply_npc_turn
 
     world, state = fresh()
     rnd = make_round(world, state)
@@ -436,8 +436,8 @@ def test_an_npc_is_told_its_last_turn_and_what_came_of_it():
 
 def test_the_agreement_eval_compares_the_turn_and_witness_verdicts_by_fact():
     """D54: the eval's plumbing, offline: both paths see the same claim, and verdicts are compared by fact."""
-    from gm.core.llm import ModelReply
-    from gm.social.evals import agreement_cases, run_agreement
+    from gm.agents.llm import ModelReply
+    from gm.engine.evals.evals import agreement_cases, run_agreement
     from tests.social_support import pending_ids
 
     class Doubter:
@@ -454,7 +454,7 @@ def test_the_agreement_eval_compares_the_turn_and_witness_verdicts_by_fact():
 
 def test_every_judgment_case_gets_the_reason_play_would_give_not_its_description():
     """The case's description is for the report: it can carry the expected answer, so the NPC never sees it."""
-    from gm.social.evals import SITUATIONS, _situation_round, play_reason
+    from gm.engine.evals.evals import SITUATIONS, _situation_round, play_reason
 
     world = inn()
     for s in SITUATIONS:

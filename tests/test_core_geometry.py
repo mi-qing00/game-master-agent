@@ -1,6 +1,6 @@
 """Tile geometry shared by every world."""
 
-from gm.core.grid import neighbours
+from gm.core.geometry import neighbours
 
 
 def test_a_tile_has_four_neighbours_and_no_diagonals():

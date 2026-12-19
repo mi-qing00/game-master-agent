@@ -7,18 +7,18 @@ import json
 
 import pytest
 
-from gm.core import terminal as term
 from gm.core.dice import Dice
 from gm.core.storage import SessionFiles, WorldMismatchError
-from gm.models.social import SocialWorld, Status
-from gm.social.loop import SocialLoop
-from gm.social.prompts.narrator import dialogue, dialogue_lines
-from gm.social.round import (
+from gm.engine.models.world import SocialWorld, Status
+from gm.engine.prompts.narrator import dialogue, dialogue_lines
+from gm.engine.rules.round import (
     believe,
 )
-from gm.social.screens import current_objective, how_to_play, player_card, resume_recap, round_title, scene_text
-from gm.social.speech import WITHHELD
-from gm.social.storage import open_social
+from gm.engine.rules.speech import WITHHELD
+from gm.engine.session.loop import SocialLoop
+from gm.engine.session.storage import open_social
+from gm.frontends.cli import terminal as term
+from gm.frontends.cli.screens import current_objective, how_to_play, player_card, resume_recap, round_title, scene_text
 from tests.rules_world import (
     fresh_rules,
     rules_round,
@@ -109,7 +109,7 @@ def test_an_unknown_color_is_refused():
 
 
 def test_the_inn_names_every_character_as_a_proper_name_with_its_own_color():
-    from gm.social.screens import name_styles
+    from gm.frontends.cli.screens import name_styles
     from tests.social_support import inn
 
     world = inn()
@@ -247,8 +247,8 @@ def test_open_social_new_resume_and_mismatch(tmp_path):
 
 
 def test_an_item_handed_to_her_is_on_her_screen():
-    from gm.models.social_protocol import NpcReply
-    from gm.social.engine import apply_npc_turn
+    from gm.engine.models.protocol import NpcReply
+    from gm.engine.rules.steps import apply_npc_turn
 
     world, state = fresh()
     rnd = make_round(world, state)
@@ -260,7 +260,7 @@ def test_an_item_handed_to_her_is_on_her_screen():
 
 
 def test_a_hand_over_she_did_not_see_is_not_on_her_screen():
-    from gm.social import commands
+    from gm.engine.rules import commands
 
     world, state = fresh()
     rnd = make_round(world, state)
@@ -270,7 +270,7 @@ def test_a_hand_over_she_did_not_see_is_not_on_her_screen():
 
 
 def test_her_refusal_reads_not_done_with_the_reason_and_rolls_keep_their_place():
-    from gm.social import commands
+    from gm.engine.rules import commands
 
     _, state, rnd = rules_round(rolls=[20])
     place(state, "player", (9, 2))

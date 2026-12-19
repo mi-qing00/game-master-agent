@@ -259,7 +259,7 @@
             }
           ],
           "default": null,
-          "description": "The terminal color of this name, from gm.core.terminal.PALETTE.",
+          "description": "The color of this name, one of CHARACTER_COLORS.",
           "title": "Color"
         },
         "commands": {

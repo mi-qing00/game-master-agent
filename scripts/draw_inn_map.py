@@ -17,11 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from gm.core.storage import WORLDS  # noqa: E402
-from gm.models.social import SocialWorld  # noqa: E402
-from gm.social.storage import load_social_world  # noqa: E402
+from gm.engine.models.world import SocialWorld  # noqa: E402
+from gm.engine.session.storage import load_social_world  # noqa: E402
 
 TILE, MARGIN, TOP, LEGEND_W = 72, 48, 70, 320
-# Terminal colour names (gm.core.terminal.PALETTE) as print colours.
+# Terminal colour names (gm.frontends.cli.terminal.PALETTE) as print colours.
 HEX = {"red": "#b03a2e", "green": "#3d6b4f", "yellow": "#a8742a", "blue": "#2e5d8a", "magenta": "#7d3c78",
        "cyan": "#2a7f86", "bright_red": "#c0392b", "bright_green": "#4f8a5e", "bright_yellow": "#c9962f",
        "bright_blue": "#3b74b5", "bright_magenta": "#9b4f96", "bright_cyan": "#3a9aa2"}
