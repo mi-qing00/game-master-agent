@@ -30,7 +30,7 @@ Contents
 
 | Principle | What it means in the code |
 | --- | --- |
-| **The model proposes, the engine decides** | A model reply is a proposal in a closed shape. Python checks it against the rules and is the only thing that changes state. A refused proposal changes nothing |
+| **The model proposes, the engine decides** (today's form of F1, see architecture-decisions.md) | A model reply is a proposal in a closed shape. Python checks it against the rules and is the only thing that changes state. A refused proposal changes nothing |
 | **One record of what happened** | Every deed, line, rule look, item passing and ending is a chronicle event with its witnesses stamped when it happens. Every view (NPC prompts, the narrator, the recap, turns, the display) reads it (D44) |
 | **The world is data** | Characters, items, facts, rules, commands, endings, statuses and the clock live in the world file. The engine names no character, item or verb (D1, D28, D42) |
 | **One owner per text** | The scene, layout and /state are built by code; dialogue is printed word for word by code; prose is the narrator's; the epilogue is the ending screen's (D25, D26, D52) |
@@ -395,42 +395,10 @@ them from the social engine's primitives, so the tool engine can retire, is in T
 
 ## 16. System design decisions at a glance
 
-| Decision | Why | D |
-| --- | --- | --- |
-| Goblin actions declared as data commands wrapping the old tools | One way to resolve actions in both worlds, with no change for the player | D1 |
-| A second world schema, chosen by `format` | Clean boundary; the goblin schema tests stay as they are | D2 |
-| `use` beside `give`; silver rules match both | Both natural phrasings of the silver test play | D3 |
-| A fully refused message passes no time | A typo should not cost a tenth of the night | D12 |
-| Walk up first when the only refusal is reach | One interpreter call can still do "give him my purse" from across the room | D18, D49 |
-| Four packages, layers enforced by a test | Shared code apart from either engine; the goblin engine can retire in one step | D29 |
-| Every effect declares its look; the loader refuses a visible change with no words | Nothing happens unseen; found the silent panic at once | D46 |
-| The chronicle as the single record, witnesses stamped at the time | Four channels disagreed; one cannot | D44 |
-| Hearing by distance and volume; talking with read from the record | Who is addressed and who hears are different questions | D45 |
-| Turns only from events and aims; dropped past the budget | No turns answering last round's noise | D43.3, D44 |
-| No engine-made deeds | Every deed is a choice a model made and the player can answer | D46 |
-| A walk that cannot get there is refused; replies are dry-run from where the walk ends | "ok" with nothing done hid four failures in one playtest | D37, D47, D49 |
-| One `ReplyPlan` read by every check and by the engine | The checks and the turn they guard looked at different moments | D49 |
-| Exposure only by silver; the ending ladder in the shoot command's cases | Clues are belief, silver is proof; the rule is data, not prompt text | D42 |
-| Statuses carry their look in the world file | Who sees a status is story, not engine code | D42 |
-| Seed events for memory before play | No second memory channel, no card line that hands out knowledge | D47 |
-| `times` and `every` on aims | A drive with no memory of refusal is a script | D47 |
-| Names are data, respelled and painted by the terminal | Model prose is not reliable about spelling; the screen is | D48 |
-| The room is a key she holds | The deal must be visible in the present state while lasting facts are open | D51 |
-| Leaving is allowed, warned once, and ends the night | Barred doors are not locked; the choice is hers | D51 |
-| Replay refuses another world version | Reporting every round as different hides the reason | D51 |
-| No claim about what the listener knows first-hand; a repeat teaches nothing | The Hunter judged what he knew, and her notes repeated | D53 |
-| Requirements may carry a remedy from world data | A refusal named what failed, not what would work | D53 |
-| NPCs never take things; only the player does | The puzzle is hers; the Chef can tell her where the knife is | D53 |
-| Her screen notices are read from her chronicle view | A hand-over she saw reached the narrator, not her screen | D53.10 |
-| One judgment view; a witness call per character; the one-werewolf choice made while judging | A batched witness shared one context across characters and judged on less than a turn | D54 |
+The decisions that hold today, with their reasons, are in one place: [architecture-decisions.md](architecture-decisions.md),
+organized by part of the system. The history of each is in [decisions.md](decisions.md).
 
 ## 17. Known gaps
 
-Tracked in [TODOS.md](../TODOS.md):
-
-- Lasting facts created in play (deals, debts, promises) have no store (open question, D51).
-- `rnd.lines` still runs beside the chronicle, filled from the same hearing result (`rnd.witnesses` now only
-  says who gets a witness call, D54).
-- Replies in one NPC wave are checked against the state before the wave.
-- Two primitives (`status_ending`, `clear_status`) have no test and no world uses them.
-- The goblin world still wraps its old tools instead of using the social primitives.
+Open work is in [TODOS.md](../TODOS.md); open design questions are at the end of
+[architecture-decisions.md](architecture-decisions.md#open-questions).

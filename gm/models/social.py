@@ -3,7 +3,7 @@
 A social world is a set of characters on a grid who talk, give, inspect and act through commands
 declared in the world file. Nothing about a particular world lives in code: Python only provides
 the primitives (requirements, effects, detectors) that the data combines. See
-docs/history/blood-moon-brief.md (C1 to C4) and docs/decisions.md (D2).
+the Blood Moon brief (C1 to C4, archived) and docs/decisions.md (D2).
 """
 
 import re

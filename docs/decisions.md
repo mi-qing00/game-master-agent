@@ -1,51 +1,22 @@
 # Decision log
 
-Every design decision behind the Blood Moon Inn, D1 to D54, in the order they were made. Each entry gives the
-question, two or three short player scenarios, the choice and why. Entries marked **Ask Qing** changed what
-the player experiences and needed her yes. Summaries by subject are in [system-design.md](system-design.md)
-(section 16) and [agent-design.md](agent-design.md) (section 13); open questions are in
-[TODOS.md](../TODOS.md).
+The history of every design decision, in the order made: the question, the player scenarios weighed, the
+choice and why. **Append-only**: an entry is never rewritten; when a later decision changes it, its **Status**
+line says so (Accepted, Partly replaced by Dxx, Replaced by Dxx, Proposed).
 
-**By subject**
+**For what holds today, read [architecture-decisions.md](architecture-decisions.md)**, the current picture
+organized by part of the system, with the foundations F1 to F12. Entries marked **Ask Qing** changed what the
+player experiences and needed her yes. IDs never change: code cites them. File paths inside old entries may predate the 2026-12-19 docs move
+(`docs/sample_run_inn` is now `docs/samples/inn`; `docs/history/` was archived outside the public repo).
 
-| Subject | Decisions |
-| --- | --- |
-| Worlds, schemas, packages | D1, D2, D29 |
-| Commands and the loader | D3, D18, D46 (loader checks), D49.7 |
-| Rounds, turns and time | D7, D10, D12, D13, D22, D38, D43.3, D44, D46.1, D47.3 |
-| Minds: claims, beliefs, persuasion | D4, D5, D14, D15, D24, D30.1, D33, D47.2, D53.1, D54 |
-| Secrets and leaks | D17, D19, Review fixes (T2), D32, D45 |
-| Speech, hearing and audience | D16, D20, D21, D27, D28, D30, D32, D39, D45, D53.2 |
-| The interpreter | D8, D23, D39, D41, D49.7 |
-| NPC agents | D6, D9, D27, D32, D37, D47.6, D49.2, D50, D53, D54 |
-| The narrator and dialogue | D25, D34, D44, D49.4, D52 |
-| The chronicle | D43, D44, D47.1 |
-| The reaction judge | D35 |
-| The map | D37, D40, D41, D49.3, D49.5 |
-| Story and endings | D36, D40, D42, D47, D49.8, D51 |
-| The player's screen | D11, D26, D31, D48, D50, D52.3 |
-| Failures and reliability | D37, D49, D51.3, D53.7, D53.8 |
-
-**Replaced or narrowed later**
-
-| Decision | By |
-| --- | --- |
-| D13 (every participant replies) | D22 for the player's words; D45 removed stored conversations |
-| D16 (leaving a conversation) | D45: talking with is read from the chronicle, not stored |
-| D17 (guards check every listener) | D19, then D45 (everyone who would hear) |
-| D23 first answer (keyword lists) | D23 decision (quotes) |
-| D28 (calm lines beside a deed) | D30.2 (a manner per line) |
-| D36 (`f_innkeeper_paid_off` at cooperative with the hand) | D47 (layered: hand at trustful, payer at cooperative) |
-| D38's walk home, "home" as a place | D41 |
-| D40 (`room_upstairs` status) | D51 (the room key) |
-| D44 (engine raises the rifle on hostile) | D46.1 |
-| D32 (the talk command for words with no audience) | D53.2 (`to` in every NPC reply, the default stated) |
-| D46 hand-over words in one sentence | D53.6 (a verb acting on the item) |
-| D6 C (one batched witness call) and the one-werewolf choice call | D54 (a witness call per character; the choice made while judging) |
+The 2026-12-19 audit (rulings C1 to C10) set the Status lines below and added D55 to D62. Eval numbers quoted
+in entries before D60 came from lenient scorers and are rough reference only.
 
 ---
 
 ## D1. How deep is the goblin world's re-expression as commands? (C1)
+
+**Status:** Replaced by D55 (the goblin world is archived, not ported).
 
 Scenarios
 - A. Deep port: goblin move/attack/use_item/interact become requirement and effect primitives
@@ -64,6 +35,8 @@ goblin rules into finer primitives is possible later without touching the player
 
 ## D2. One world schema or two? (C1, Part 2)
 
+**Status:** Partly replaced by D55: the inn's own schema stays; the goblin schema retires with the goblin world.
+
 Scenarios
 - A. Extend v5's `World` with characters, facts, rules: the goblin models (MonsterDef, GateDef, the
   merchant's `sells`) and the inn's handles collide in one union; every v5 validator grows branches.
@@ -74,6 +47,8 @@ Choice: **B**. Clean boundary; the v5 schema tests stay as they are, and `schema
 `social_world.schema.json` and `social_state.schema.json`.
 
 ## D3. How does the player run the silver test? (Rules: silver_test)
+
+**Status:** Partly replaced by D47: `use` stays on every menu; silver proof is now a cut from a silver blade.
 
 The brief's rule is `use(silver_cutlery, woodcutter)`, but the player's menu has no `use`.
 
@@ -92,6 +67,8 @@ stays with the giver (`transfer_item` back). Both phrasings play.
 
 ## D4. `exposed_by` with several facts: any one, or all? (C2 contradiction)
 
+**Status:** Accepted.
+
 Scenarios
 - A. Any: the hunter knows `f_shot_left_arm` first-hand; the woodcutter says "I cut my hand on my axe"
   (`l_axe_cut`). With "any", the hunter instantly calls it a lie with no evidence that the
@@ -102,6 +79,8 @@ Scenarios
 Choice: **all** (a conjunction). Single-fact lists behave the same either way.
 
 ## D5. Does an accusation's own speaker count as hearsay support? (C2 evidence strength)
+
+**Status:** Accepted.
 
 Scenarios
 - A. Player to the hunter: "I think the woodcutter is the wolf." No supporting fact shared. If the
@@ -117,6 +96,8 @@ Choice: **the speaker counts** as one hearsay support. The hunter's `wild_accusa
 
 ## D6. Listener judgments: separate batched call or inside each listener's turn? (C3, C4, C5)
 
+**Status:** Partly replaced by D54: verdicts inside the NPC's own turn stay; the batched witness call is gone.
+
 Scenarios
 - A. Brief literally: player talks to the hunter and the woodcutter. One batched believe/doubt call,
   then a reply call each: 3 calls, ~3 sequential seconds more, and the reply can contradict the
@@ -131,6 +112,8 @@ does not get a turn.
 
 ## D7. Do schedules still run when the NPC was addressed that round? (C4)
 
+**Status:** Accepted.
+
 Scenarios
 - A. Turn 7, the player talks to the hunter. If being addressed cancels his schedule, he never limps
   to the kitchen and the woodcutter's best window never opens whenever the player chats with him.
@@ -143,6 +126,8 @@ non-move command takes its one action and is skipped if it already acted.
 
 ## D8. Interpreter: one call per message, or v5's multi-call planner loop? (C1, C5)
 
+**Status:** Partly replaced by D61: one interpreter call stays; the 8 s target is replaced by the latency budget.
+
 Scenarios
 - A. v5 loop: up to 3 calls (plan, call, done) per message: 3 to 6 s before any NPC speaks.
 - B. One call returns `{move, command, facts, persuade, manner}`; "walk to the hunter and tell
@@ -152,12 +137,16 @@ Choice: **B**, one interpreter call. It matches "one move plus one command" and 
 
 ## D9. What does an NPC reply look like? (C4, C7)
 
+**Status:** Partly replaced by D53: no `talk` command for NPCs; every reply carries words, `to` and `volume`.
+
 Choice (no player-visible alternative worth simulating): the same shape as the player's reading,
 `{move?, command?, words?, facts[], persuade, manner, beliefs{claim: believe|doubt}, judgments[]}`,
 every name from closed lists in its briefing. A `talk` without words is refused; words without a
 command become `talk` to whoever addressed it.
 
 ## D10. Who gets a reaction turn when the woodcutter climbs? (C3, rules)
+
+**Status:** Replaced by D40: no stairs to climb since story v3.
 
 Scenarios
 - A. The woodcutter starts climbing on turn 8 while the player and the hunter stand in the hall.
@@ -171,6 +160,8 @@ gets exactly one message to respond.
 
 ## D11. Persuasion roll display
 
+**Status:** Accepted (2026-12-19, ruling C10): the player sees the label word, never the number.
+
 Choice: a notice `Persuasion: d20 14 + 1 vs 15 (suspicious) — fails`. The player sees the label and
 difficulty because it is her own roll (the brief's "show the roll"); NPC scores never appear.
 **Ask Qing**: the difficulty number shows the listener's attitude band. Principle 2 is about models
@@ -178,6 +169,8 @@ seeing numbers, not the player, but it does reveal "suspicious" to the player. A
 only the roll and the word ("hard"). Current build shows the label word only, no number.
 
 ## D12. Does a fully refused message use up a round?
+
+**Status:** Accepted.
 
 Scenarios
 - A. Player: "give the woodcutter the silver" while she does not hold it. Refused. If the round passes,
@@ -189,6 +182,8 @@ Choice: **B**. A message whose every command was refused passes no time (state u
 A declined *violent* attempt does pass time: something happened in the room and witnesses react (C2).
 
 ## D13. Who gets a reply turn when someone speaks in a group conversation? (C3, C4)
+
+**Status:** Replaced by D22 (the player's words) and D45 (no stored conversations).
 
 Scenarios (smoke run, round 1)
 - A. Brief literally: every participant is queued. The woodcutter murmurs in a four-person conversation;
@@ -204,6 +199,8 @@ Choice: **B**. Information still flows to everyone in the conversation; only rep
 
 ## D14. Does the hunter draw a conclusion from the silver test himself?
 
+**Status:** Replaced by D47: certainty comes from fur under a silver cut, not a flinch.
+
 Scenarios
 - A. Rules as written: the player presses silver into the woodcutter's hand in the hall. Everyone sees
   `f_flinches_from_silver`. The hunter holds a strong supporting fact but no accusation, so nothing
@@ -217,6 +214,8 @@ Choice: **B**, a world-file rule only, no code.
 
 ## D15. What happens to an accusation when its only speaker is exposed as a liar?
 
+**Status:** Accepted.
+
 Scenarios
 - A. The woodcutter tells the hunter "the chef stares up the stairs with bloody hands" and "the chef is
   the wolf"; the player brings the chef, who explains the beet juice (`f_chef_cooking_blood`). The lie
@@ -229,6 +228,8 @@ Choice: **B**. Exposing a liar pays off fully, which is the moment the player wo
 
 ## D16. Does turning to someone new keep you in your old conversation?
 
+**Status:** Replaced by D45: talking with someone is read from the chronicle, not stored.
+
 Scenarios (found by the scripted climbing run)
 - A. Round 1 the player pays the innkeeper and they talk. Round 2 she walks across the hall to whisper
   to the hunter about the bleeding hand. If her old conversation absorbs the new one, the innkeeper
@@ -239,6 +240,8 @@ Scenarios (found by the scripted climbing run)
 Choice: **B**. Addressing someone already in your conversation, or a shout, keeps everyone together.
 
 ## D17. May the hunter tell anyone what he knows? (found in the first real-model run)
+
+**Status:** Partly replaced by D19, D36 and D45.
 
 Scenarios (real model, round 1 and 2)
 - A. Unguarded: asked "did you see anything strange?", the hunter tells the whole hall he shot the beast in
@@ -255,6 +258,8 @@ at the centre of the deduction. `f_silver_weakness` stays open: it is common lor
 
 ## D18. "Hand the innkeeper my purse" when she is not next to him (found by the interpreter eval)
 
+**Status:** Partly replaced by D49: the walk-up fix uses the refusal's reach, for people and fixtures.
+
 Scenarios
 - A. The interpreter returns give without a move; the engine refuses `target_not_adjacent`; the round does
   not pass (D12) and the player retypes "walk to him and give it". Feels like the game is being pedantic.
@@ -265,6 +270,8 @@ Scenarios
 Choice: **B**, only for `target_not_adjacent` with a single target.
 
 ## D19. A guarded fact the NPC cannot say yet is kept out of its words, not only out of its facts list
+
+**Status:** Partly replaced by D45: a guard checks everyone who would hear, not only the people named.
 
 **Question.** The engine dropped a guarded fact from the facts list (hunter: wine frenzy, with the suspicious
 innkeeper listening), but the NPC's words still said it, and the narrator passed it on. The leak check caught
@@ -295,6 +302,8 @@ tell anyone else. Status words in the people view say what the status means for 
 "every listener" reading in D17.
 
 ## D20. The message's manner applies to the command, not to walking over to do it (found re-recording the sample run)
+
+**Status:** Accepted.
 
 **Question.** "I go to the woodcutter and tie him down" was read with manner threatening. The engine applied
 that manner to the move as well, so the hunter, cooperative toward the girl, saw a provocation (+30) during
@@ -335,6 +344,8 @@ extra key ("attitudes").
 
 ## D21. One message may say different things to different people
 
+**Status:** Accepted.
+
 **Scenarios.**
 1. Scenario 1: an apology to the woodcutter, then a question to the innkeeper. Before: one talk with
    `to: [innkeeper]` and both sentences as its words. The woodcutter never hears his apology as his.
@@ -347,6 +358,8 @@ still one round. The check refuses any `to` that is not a character or "everyone
 lines are how she speaks at all, with or without a deed.)
 
 ## D22. Only the people addressed get a turn and a persuasion roll (replaces D13 for the player)
+
+**Status:** Accepted.
 
 **Scenarios.**
 1. Scenario 1 again: she asks the innkeeper to let her upstairs. Before: hunter, chef and woodcutter also
@@ -364,6 +377,8 @@ when she names nobody), and persuasion rolls only for them. Everyone in the conv
 line, remembers it, takes its claims and judges them on a later turn.
 
 ## D23. A fact counts only with a quote from the words (revised the same day)
+
+**Status:** Partly replaced by D39: opt-in `said_with` lists; an interpreter quote that misses them goes back once. Every eval number in this entry predates D60 and is rough reference only.
 
 **Scenarios.**
 1. Scenario 1: the hunter said "And you, woodcutter... that cloak hides too much" and listed
@@ -392,6 +407,8 @@ runtime. After the prompt rewrite: interpreter 60/60, facts P 1.00 R 1.00 (2 run
 
 ## D24. Less noise, fewer false alarms
 
+**Status:** Accepted.
+
 **Scenarios.**
 1. The hunter gave verdicts on five accusation ids that were not claims to him. Five "dropped" lines. Now: one
    quiet "ignored" record, nothing changes.
@@ -408,6 +425,8 @@ runtime. After the prompt rewrite: interpreter 60/60, facts P 1.00 R 1.00 (2 run
 
 ## D25. The game prints the dialogue; the narrator does not retell it
 
+**Status:** Partly replaced by D44: dialogue is printed word for word in the narrator's slots, not after the prose.
+
 **Scenarios.**
 1. Scenario 1: the narrator summarised what the four said. The player cannot tell what was actually said,
    and the narrator can drop or soften a clue.
@@ -418,6 +437,8 @@ runtime. After the prompt rewrite: interpreter 60/60, facts P 1.00 R 1.00 (2 run
 actions, gestures and mood, and never quotes, repeats or summarises speech.
 
 ## D26. Opening scene and /state from data
+
+**Status:** Accepted.
 
 **Scenarios.**
 1. A new player reads the intro and does not know who is in the room or where. Now a scene paragraph follows:
@@ -434,6 +455,8 @@ first-hand knowledge or her own deduction); with none, the world goal.
 
 ## D27. An NPC may act and speak in one reply
 
+**Status:** Accepted.
+
 **Scenario.** Re-recording, round 4: she asked the hunter where he shot the beast. He detained the woodcutter
 and answered her in the same reply; the engine ran the detain and dropped the words, so her question went
 unanswered on screen.
@@ -442,6 +465,8 @@ unanswered on screen.
 facts and persuasion, so nothing counts twice. The guard check (`told_by_reply`) follows the same rule.
 
 ## D28. Her words are lines, beside any deed
+
+**Status:** Partly replaced by D30: each line has its own manner.
 
 **Scenarios.**
 1. "I tie him down. 'Hunter, help me hold him!'" Before: one command only, so either the deed or the words
@@ -470,6 +495,8 @@ Asked to check the fixes for scalability and flexibility, not just the situation
 
 ## D29. Four packages: core, models, tool_engine, social (2026-12-16)
 
+**Status:** Partly replaced by D55: `gm/tool_engine` retires with the goblin world.
+
 `gm/` was 37 flat modules, with the goblin engine (v5) and the inn engine (v6) mixed together and shared
 code (dice, grid, model client, file writing) next to engine code. Now:
 - `gm/core/` holds what both engines use and imports neither. The model client (`core/llm.py`) no longer
@@ -489,6 +516,8 @@ code (dice, grid, model client, file writing) next to engine code. Now:
 The engines' behaviour is unchanged: same tests, same goblin demo output, the inn sample still replays.
 
 ## D30. Review fixes: one roll per pair, a tone per line, one way to walk (2026-12-16)
+
+**Status:** Accepted.
 
 From the eng review of 48f0f1f (simulated before deciding; each was reproduced):
 1. **One persuasion roll per speaker and listener per round.** D21 let one message carry several lines, and
@@ -516,6 +545,8 @@ Also: one `people_in` helper replaces five copies of "living people in this room
 
 ## D31. Player-facing text (design review, 2026-12-16)
 
+**Status:** Partly replaced by D44: the default display is demo.
+
 Simulated: a first-time player typing "/stat" (it went to the interpreter and could spend a round), the
 interpreter failing ("Sorry, I didn't catch that" blamed her), and a player coming back to a save (only
 "(resumed at round 4)"). Decisions:
@@ -531,6 +562,8 @@ interpreter failing ("Sorry, I didn't catch that" blamed her), and a player comi
   marker, so nothing depends on color.
 
 ## D32. Words go to someone; a shout is never a default; gestures keep secrets (2026-12-16)
+
+**Status:** Partly replaced by D53: no `talk` command; the default listener is stated in the briefing.
 
 Seen in play (scenario 2, round 1): the woodcutter walked up to the girl and begged for her wine without
 naming anyone. Nobody had addressed him and he was in no conversation, so the engine's fallback made it a
@@ -555,6 +588,8 @@ innkeeper, and the hunter's "alarming" list (a shout) gave him a turn he should 
 
 ## D33. What backs an accusation (2026-12-16)
 
+**Status:** Accepted.
+
 The interpreter can list only facts she holds plus the five accusations (anyone may voice a guess, C3), and
 the engine keeps a fact only when its quote is in her words. But a listener saw every accusation the same
 way, bare or backed. Simulated:
@@ -574,6 +609,8 @@ way, bare or backed. Simulated:
 
 ## D34. Gestures print with their lines (2026-12-16)
 
+**Status:** Accepted.
+
 - A gesture prints after its line in brackets: `The innkeeper (to you): "..." [wipes the mug slowly]`. A
   gesture with no words is its own line. The player's own gesture is not echoed.
 - The NPC prompt asks for gestures in the third person, starting with a verb (models wrote orders to
@@ -582,6 +619,8 @@ way, bare or backed. Simulated:
   In scenario 2 it turned the innkeeper's glance into "his gaze flicks to the woodcutter's corner".
 
 ## D35. The reaction judge, a first judicator (2026-12-16)
+
+**Status:** Replaced by D62 (the round auditor) and, for scoring, D60 (the evaluation design).
 
 The user checks every NPC reaction in play: did it make sense, did it move the story or add suspense, or did
 it leak something for no reason? That check is now a tool.
@@ -598,6 +637,8 @@ it leak something for no reason? That check is now a tool.
   what everyone can see a leak (it flagged the hunter's visibly bloody leg).
 
 ## D36. World changes from scenario 2 (2026-12-16)
+
+**Status:** Partly replaced by D47: the innkeeper's secrets are layered.
 
 - **The innkeeper was paid to keep quiet**, instead of being too frightened. His silence has a motive, and the
   player has a lever: outbid the woodcutter with the coin purse (`pays_or_bribes` was already there). A new
@@ -622,6 +663,8 @@ it leak something for no reason? That check is now a tool.
 - World version 2: saves from version 1 are refused on resume, as before.
 
 ## D37. Failures are reported, never silent (2026-12-16)
+
+**Status:** Accepted.
 
 Scenario 3 (the user's run in `saves/inn`, 7 rounds, ended on a wasted bullet) had four things go wrong with
 no trace a player or the logs could read. Each had one root: the engine did nothing and called it done.
@@ -660,6 +703,8 @@ now heard). It is re-recorded with world v3.
 
 ## D38. Only the cook keeps a fixed routine (2026-12-16)
 
+**Status:** Accepted.
+
 The brief gave the innkeeper (round 5 to the stove, round 6 home), the hunter (round 7 to the chef, round 8
 home) and the chef (round 3 stew to the fireplace, round 4 home) fixed routines. They were there to open
 windows, mainly the stairs left unwatched for the woodcutter. A routine fires on its round whatever is going on:
@@ -671,6 +716,8 @@ his walk home went nowhere. The stairs window is gone with the story rewrite.
   as a trait for the model to act on when it fits (step 4), not as a round number.
 
 ## D39. The interpreter knows what she just heard, and says why each line goes where it goes (2026-12-16)
+
+**Status:** Accepted. Every eval number in this entry predates D60 and is rough reference only.
 
 Scenario 3, rounds 2 and 4: "no sorry sir. it's for my grandma." answered the woodcutter's request for the wine
 but went to the innkeeper; a later unnamed line went to everyone. The root: the interpreter saw her own last
@@ -702,6 +749,8 @@ moments from scenario 3. The sample replay is 4/6 as after D37/D38 (round 5 now 
 innkeeper no longer walks to the stove).
 
 ## D40. Story v3: no Grandmother upstairs, the hunter's warning, money and nerves (2026-12-16)
+
+**Status:** Partly replaced by D51: the room is a key she holds.
 
 Scenario 3 (the user's playtest) asked for a different story: Grandmother is not at the inn and there is no
 second floor; Red is caught by the storm on her way to Grandmother's; the hunter warns her at the door about
@@ -740,6 +789,8 @@ world file is now `world_version` 3, so saves from v2 are refused rather than ha
 
 ## D41. A place is on the map; next to counts diagonals; a reading must not contradict itself (2026-12-16)
 
+**Status:** Accepted. Every eval number in this entry predates D60 and is rough reference only.
+
 The good route kept failing after D40 for three reasons, each a rule rather than a model slip.
 - **No "home".** "home" was a walk target for the routines removed in D38, and stayed listed among the
   rooms. "I go up to my room" was read as walking home, back to where she stood at the start. It is gone
@@ -765,6 +816,8 @@ are someone repeating a claim they just heard; the checker counts facts held, no
 learn the difference.
 
 ## D42. Exposure and the ending ladder (2026-12-16)
+
+**Status:** Partly replaced by D47: only a silver-blade cut exposes the beast; the ending ladder stays. Every eval number in this entry predates D60 and is rough reference only.
 
 Scenario 3 ended with the hunter shooting the woodcutter on a clue and a guess, and the game calling it a
 wasted bullet. The user asked for that to be its own ending: he dies in human form, everyone panics,
@@ -807,7 +860,9 @@ playthroughs: good 3/3 hunters_night; careless 3/3 frenzy; chaos [None, None, No
 
 ## D43. The redesign after the player-view evaluation: settled, not yet built (2026-12-16)
 
-From [blood-moon-evaluation.md](history/blood-moon-evaluation.md), [blood-moon-redesign-proposal.md](history/blood-moon-redesign-proposal.md)
+**Status:** Accepted; built as D44 to D48.
+
+From the player-view evaluation, the redesign proposal (both archived)
 and the user's playtest of `saves/inn`. Agreed with the user; each part gets its own decision when built.
 
 1. **The chronicle.** One append-only, ordered event list per session (JSONL) becomes the single source of
@@ -845,6 +900,8 @@ Build order: chronicle (1-3, 9, 11), then hearing (7), then the loader checks an
 story v4 (10) and names (6).
 
 ## D44. The chronicle: built (D43 parts 1-3, 9, 11) (2026-12-17)
+
+**Status:** Partly replaced by D46 (the hunter raises his own rifle); its refusal of old saves stands until D57. Every eval number in this entry predates D60 and is rough reference only.
 
 **What changed.** Before, what happened in a round reached the agents through four separate channels:
 `CharacterState.memory` (strings), `Round.perceived`, `Round.notices` and `Round.next_round`/`SocialState.carried`.
@@ -924,6 +981,8 @@ now only "You are holding someone at rifle point.", with no preferred command; g
 
 ## D45. Hearing by distance and volume; talking with someone is read from the chronicle (D43.7) (2026-12-17)
 
+**Status:** Accepted.
+
 **The fault.** A `Conversation` was a stored group that merged with any group it touched, and everyone in
 it heard every line. Who was *talked to* and who could *hear* were one thing, so groups snowballed (3.7
 people on average), the hunter heard the woodcutter's line to the girl because she was talking with the
@@ -985,6 +1044,8 @@ partitions would make `audience` follow line of sight, behind the same function.
 
 ## D46. No engine-made deeds; the loader refuses what would happen unseen or not at all; hand-overs match a deed (D43.4, 5, 8) (2026-12-17)
 
+**Status:** Partly replaced by D53: a hand-over needs a verb acting on the item.
+
 **1. The rifle is raised by the hunter, not by the engine (D43.4).** `standoff_on_hostile` and
 `standoff_notice` are gone: the engine used to raise his rifle the moment his score crossed into hostile,
 a deed no model chose and the player could not answer. Now:
@@ -1040,6 +1101,8 @@ Refusals already come back with the engine's own message (D37: "as things stand 
 describes to `give`, so no check is needed on her side.
 
 ## D47. Story v4: memory before play, suspicion before proof, wants that let go, the kitchen's evidence (2026-12-17)
+
+**Status:** Accepted.
 
 The playtest notes behind story v4 were mostly about the story, not the engine. Four of them showed a
 missing piece the data could not express, so those were built first as general pieces (any world can use
@@ -1113,6 +1176,8 @@ interpreter should map it there, or `inspect` should accept a room, is a design 
 
 ## D48. Names are proper nouns and each has its colour (D43.6) (2026-12-17)
 
+**Status:** Accepted.
+
 **Spelling is data; the terminal keeps every text to it.**
 
 - A character's `name` is written as it reads mid-sentence: "the Innkeeper", "Red Riding Hood". Every
@@ -1138,6 +1203,8 @@ Woodcutter yellow. A test keeps every inn character on a colour of their own.
 whose names are common nouns used for other things too would want aliases instead (left for later).
 
 ## D49. What the sample run found: one reply plan, her own deeds, positions from the map, helpers, reach (2026-12-17)
+
+**Status:** Accepted.
 
 Re-recording `docs/sample_run_inn` for story v4 failed four times. Each failure was traced to a cause before
 anything changed; the user agreed the fixes for the first four (helper rule, reply plan, her own deeds,
@@ -1190,6 +1257,8 @@ flags (D35).
 
 ## D50. Demo mode shows each agent's decision; hues belong to the characters (2026-12-17)
 
+**Status:** Accepted.
+
 The point of `--show demo` is to watch the agents' design at work, but it showed only that each call
 happened (✓, seconds). What each agent decided was already in the log and was thrown away.
 
@@ -1217,6 +1286,8 @@ character; the inn does not use magenta, and the Woodcutter's yellow is near the
 
 ## D51 (interim). A room key, doors that say no; lasting facts left open (2026-12-17)
 
+**Status:** Partly replaced by D56 (proposed) for lasting facts; the key and leaving stay.
+
 A playtest saw the Innkeeper forget that Red Riding Hood had paid for her room, and saw her reach the room
 with no key. Resuming was not the cause: the payment was an event of normal importance, so it left his
 window of the past (the last 2 rounds) and nothing in the present state carried it; the room was a hidden
@@ -1241,6 +1312,8 @@ status on her alone, which his prompt never shows, while his card and the counte
 
 ## D52. The narrator tells the way to the ending, the ending screen tells the ending (2026-12-17)
 
+**Status:** Accepted.
+
 The last round's narration retold the ending's epilogue nearly word for word, and the ending screen then
 printed it again. The narrator's input carried the whole epilogue (`THE NIGHT ENDS: <epilogue>`) with no rule
 for it, and some epilogues hold the hidden truth (who the beast was) that rule 4 forbids it to tell.
@@ -1258,6 +1331,8 @@ for it, and some epilogues hold the hidden truth (who the beast was) that rule 4
    and the demo's engine line are unchanged.
 
 ## D53. Knowing versus being told; one way to speak; refusals that say what would work; retries that fix everything at once (2026-12-17)
+
+**Status:** Accepted. Follow-up (2026-12-19, ruling C8): every length cap is stated in the prompt.
 
 A playtest showed five problems with one set of causes. The Hunter was asked to judge "a werewolf hides in this
 inn", which he knew before the night began, and the player's notebook wrote "You know: silver..." a second time
@@ -1325,6 +1400,8 @@ Scenarios:
     sessions recorded before this report "notices differ" where such events happened.
 
 ## D54. One judgment view; a witness call per character; the one-werewolf choice made while judging (2026-12-17)
+
+**Status:** Accepted. Every eval number in this entry predates D60 and is rough reference only.
 
 D6 judged in three places with three different briefings. Inside its turn an NPC saw what it knew with its
 sources, its claims with the speaker's trust, and its whole chronicle view. Everyone who perceived something
@@ -1404,3 +1481,121 @@ gap is mostly sampling on a borderline case, not a difference in what the two pa
 
 Replays of sessions recorded before D54 have `witness:batch` and `choice` keys that no longer exist; those
 rounds replay with the witness default (no verdicts) and report the difference.
+
+## D55. Product direction; the goblin world is archived (2026-12-18, CEO review; ruling C1 2026-12-19)
+
+**Status:** Accepted (the archive itself lands in roadmap M1).
+
+**Scenarios.**
+1. Port the goblin world onto the inn's primitives (TODOS, D1's follow-up): a day of work so a world no one
+   plays keeps running, while the inn's engine keeps changing under it.
+2. Keep both engines: every shared change is checked twice, and "one engine, two worlds" stays half true.
+3. Tag the code as `course-final-v5` and delete `gm/tool_engine/`: graders still find the hand-in, ~3k lines
+   and the cross-engine confusion go, and the claim "one engine, many worlds" is proven later by a second
+   inn-style world written only in data.
+
+**Decision.** 3. The goal is a portfolio-grade system, then a thin playable web slice, and long term one engine
+that hosts many worlds with authoring that is not cumbersome. Until the archive, the two worlds run on two
+engines; core pieces in `gm/core` may still be updated for both. Replaces D1, and the goblin halves of D2 and
+D29. The roadmap is kept with the project's working notes.
+
+## D56. Lasting facts created in play (2026-12-18, roadmap M2 item 5)
+
+**Status:** Proposed.
+
+Closes D51's open question. To be decided in full, with scenarios, before it is built. The analysis so far,
+moved here from TODOS.md:
+
+- **What:** The state has three stores: physical state (positions, holders, fixture states, statuses), each
+  character's mind (beliefs about the world file's fixed facts, claims, attitudes) and history (the chronicle,
+  which an NPC sees only as a window: the last 2 rounds, older events only if "high", at most 12). Nothing
+  holds a lasting fact *between* people that arises in play: a deal, a debt, a promise, a bribe. Such things
+  live only in history and fade from an NPC's prompt after two rounds (seen: the Innkeeper forgetting that
+  Red Riding Hood paid for her room). The world file's facts are fixed sentences, so play cannot create one.
+- **A good design must:** keep lasting things out of a fading log; know who knows each fact from the event's
+  witness stamps; hold each truth once, read by every view; let the world file declare them (no story code);
+  keep prompts bounded; and point each fact back to the event that made it.
+- **Proposed:** facts with slots in the world file (`"{actor} has paid {target} for the first room"`) and an
+  `establish` effect that creates an instance in play, known to the deed's witnesses and shown in their WHAT
+  YOU KNOW every round, reusing the belief machinery (stance, hearsay, guarded facts, leak checks). Statuses
+  and items stay the physical truth the rules check; facts are what people know. Importance in world data
+  then only tunes history. Needs a state format bump (old saves need `--new`); about the size of D45.
+- **Rejected:** a longer window or "high" importance alone (postpones forgetting, grows prompts, no single
+  answer); a model-written memory summary (unverifiable text in other agents' prompts, a leak path).
+- **Meanwhile:** the room is a key she holds (D51 interim), so the deal is visible in the present state.
+
+## D57. Saves and history (2026-12-18 eng review; direction 2026-12-19)
+
+**Status:** Proposed.
+
+**The problem.** A round writes `state.json` first and appends history second, without fsync: a crash in
+between leaves the save ahead of its history, and replay then reports tampering that never happened. Every
+event stores the whole state twice (~60 KB a round). And a save from an older format is refused, so every
+engine change costs players their games.
+
+**Decision so far.** History is written first (with fsync), then state; on open, a state one round behind its
+history is restored from the last event, anything else is refused loudly (eng review 1A). Events store the
+state after plus a hash of the state before (6A). Direction: the durable record becomes what happened (world
+version, seed, inputs, model replies, dice); snapshots are checkpoints rebuilt by replay; old checkpoints are
+upgraded by conversion functions instead of refused. One mechanism for saves, replays, bug reproduction and
+eval replay cases. To be written in full, with scenarios, before it is built. Until then D44's refusal stands.
+
+## D58. Model calls under load (2026-12-18, eng review 2A)
+
+**Status:** Proposed.
+
+Each NPC wave opens its own thread pool on top of the harness's global pool of 8, so two or three concurrent
+web sessions starve it: calls wait past the timeout and NPCs fall silent with no error. Decision: wave jobs
+run in one pool sized from config; the server admits a set number of rounds at once and tells the others
+"busy"; timeouts and defaults are counted in traces and eval reports. An async harness waits in TODOS.md.
+
+## D59. The public slice (2026-12-18, eng review 3A and issue 4; CEO review)
+
+**Status:** Proposed.
+
+One Docker container on Fly.io or Render with a persistent disk; a file lock per session folder; sessions
+expire after 7 days; session ids are made by the server and must match `^[A-Za-z0-9_-]{16,}$`, so no id can
+name a path. Model calls use server-held keys with a free daily allowance counted in rounds (one player
+message costs several model calls), as competing products meter free play. Shared storage (DynamoDB first,
+Postgres as the alternative) waits in TODOS.md.
+
+## D60. The evaluation design (2026-12-19)
+
+**Status:** Proposed. The full design is written up as its own document next.
+
+Five parts kept apart: case (a situation in world words, the input, a rubric, tags), subject (role, prompt or
+context strategy, model, settings), trial (one subject on one case, stored with everything), graders (infra,
+code checks, a model judge, human review) and report (per aspect, with intervals and a run manifest). A
+scenario builder turns world words into a state through the engine's own effects, and the prompt is built by
+the same code play uses, so cases survive redesigns and test what agents are really fed. The judge comes from
+another model family and counts only once calibrated against blind human labels. Replaces D35 for scoring.
+
+## D61. Latency budget (2026-12-18, eng review 7A)
+
+**Status:** Proposed.
+
+Measured on the sample run: 24.9 s per round at the median, 38.5 s at worst. Budget: first visible text within
+3 s, full round under 12 s at the median. Roadmap M1 measures each phase; M2 is judged against the budget.
+Replaces D8's 8 s target.
+
+## D62. The round auditor: the judicator's first job (2026-12-19, ruling C5)
+
+**Status:** Proposed.
+
+D35's reaction judge was a test version of a later rule-enforcing or safety agent. As built it went unused:
+`review_session.py` was never run, and its verdicts were not trusted.
+
+**Scenarios.**
+1. Qing plays in debug mode. After each round, the auditor reads that round's record and writes a short audit
+   beside it; the next round does not wait for it. At the end she reads one summary of how the session went
+   instead of digging through the live log.
+2. An NPC leaks a guarded fact in a gesture in round 4. The audit flags the leak with the line, the round
+   becomes a candidate replay case for the evals, and nothing in the game changed.
+3. The interpreter needed a retry three rounds running. The summary says so, with the problem each time.
+
+**Decision.** In debug or audit mode, one auditor call per round reviews the round from outside: whether each
+agent did its job accurately, its use of commands and JSON (retries, defaults), leaks, and whether the story
+still makes sense; a session summary at the end. Not every criterion is required at first. It never changes
+state or what the player sees, and runs off the game's path. Its criteria are defined once and shared with
+D60's graders; its model comes from D60's judge pool, never the model it audits. Later it may grow into an
+on-path rule enforcer or safety guard: that will be its own decision. Replaces D35.

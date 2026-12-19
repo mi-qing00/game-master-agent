@@ -13,7 +13,7 @@ Two worlds:
   the beast put down before the blood moon peaks. Each character is its own model agent that sees only what it
   could know; every event is recorded once with who perceived it; rules, characters and endings are data.
 - **The goblin world** (v4/v5): a small adventure with a merchant, a gate and a goblin, where a planner model
-  calls Python tools. The course hand-in: [docs/project_document.pdf](docs/project_document.pdf).
+  calls Python tools. The course hand-in: [presentation/project_document_v4.pdf](presentation/project_document_v4.pdf).
 
 ## Quick start
 
@@ -39,7 +39,7 @@ nothing.
 
 ## Documentation
 
-Everything is in [docs/](docs/README.md):
+Everything is in [docs/](docs/):
 
 | Read | For |
 | --- | --- |

@@ -7,3 +7,9 @@ __pycache__/
 saves/
 .DS_Store
 presentation/gmagent_demo.mov
+
+# Working-process material, kept out of the public repo
+.gstack/
+archive/
+CLAUDE.md
+docs/roadmap.md

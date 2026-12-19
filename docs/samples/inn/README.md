@@ -37,5 +37,5 @@ This took six recordings, and each failure was traced before anything changed (D
 | `state.json` | The final state |
 | `review.md` | The reaction judge's verdict on every NPC turn |
 
-Replay it: `python scripts/replay_inn.py docs/sample_run_inn` (expect `7/7 rounds replay identically` on world v4;
+Replay it: `python scripts/replay_inn.py docs/samples/inn` (expect `7/7 rounds replay identically` on world v4;
 since D51 the world is v5 and the replay says the recording is from an older world).

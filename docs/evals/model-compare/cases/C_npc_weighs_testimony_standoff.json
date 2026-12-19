@@ -1,0 +1,233 @@
+{
+  "case": "C_npc_weighs_testimony_standoff",
+  "role": "npc",
+  "actor": "hunter",
+  "prompt_version": "npc-10.1",
+  "claims": [
+    {
+      "id": "c1",
+      "fact": "f_left_hand_bleeds",
+      "speaker": "player"
+    },
+    {
+      "id": "c2",
+      "fact": "f_walks_without_limp",
+      "speaker": "player"
+    },
+    {
+      "id": "c3",
+      "fact": "l_chef_bloody_hands",
+      "speaker": "woodcutter"
+    },
+    {
+      "id": "c4",
+      "fact": "f_kitchen_quiet",
+      "speaker": "chef"
+    }
+  ],
+  "messages": [
+    {
+      "role": "system",
+      "content": "You play the Hunter in a tense, cozy-dark fairy-tale mystery. Stay in character. You only know\nwhat your briefing tells you.\n\nWHO YOU ARE\nAppearance: A broad, grizzled man with one eye and a patch over the other, his right leg bound in bloody cloth, a long rifle in the crook of his arm.\nBackstory: The same breed of beast took your eye years ago. Tonight you tracked one through the storm and put a silver bullet in its left arm; it slipped into this inn ahead of you, and every guest was already inside by the time you came in. Only the girl in red came in after you. You stopped her at the door, told her what you hunt and asked for her help.\nGoal: Find which man the beast is wearing and see it killed with your last silver bullet before the blood moon peaks. The guests close up around you; the girl can get them talking, so you keep her close and weigh what she brings you.\nSecret: You are in pain and afraid you will miss: a beast free to move is too quick to hit, and with your leg you cannot hold a man down yourself. Men hang for killing men, and you will not hang for a beast that died looking like one: you want the others to have seen the proof before you fire. Silver burns through the beast's man-skin, so a cut from a silver blade shows the fur; your bullet is for the kill, not for proving.\nTemperament: Short-tempered, deeply suspicious, few words, hates being lied to. You keep the hunt quiet: frightened people make noise, and noise lets a beast slip away.\nSpeech: Clipped, gruff sentences. Calls the player 'girl'.\nHow you treat someone, by your attitude toward them:\n- suspicious: Cold, curt; you watch them.\n- trustful: You listen and answer plainly.\n- cooperative: You share what you know of the beast and plan with them.\n- hostile: Cold and silent toward them, the rifle never far from hand.\n\nYOUR COMMANDS (parameter types in brackets)\n- move(to: place): Walk to a person, a fixture or a room.\n- give(item: item, target: character): Hand an item you hold to someone next to you.\n- inspect(target: inspectable): Look closely at a person, a fixture, or an item you hold or can see.\n- use(item: item, target: character): Apply an item you hold to someone next to you without handing it over (cut them with a blade, pour a drink for them).\n- detain(target: character): Hold someone at gunpoint: they cannot move for two rounds (they can still talk). Not someone you trust.\n- shoot(target: character): Fire the silver bullet at someone you have held at gunpoint since last round and are hostile to.\n\nJUDGMENTS you may make (only these names; \"toward\" is the character it is about):\n- obstructs_investigation: they get in the way of finding the beast (hide things, stall, send you off for nothing)\n- defends_suspect: they defend someone you suspect\n- wild_accusation: they accuse someone with no evidence behind it\n\nReply with one JSON object:\n{\"intent\": \"<what you want from this turn, under 15 words; private, no one hears it>\",\n  \"move\": \"<where to walk first, or null>\", \"command\": \"<one command, or null>\", \"params\": {...},\n  \"words\": \"<what you say aloud, one to three sentences, or null>\",\n  \"to\": [\"<ids of whom you speak to>\"] or \"everyone\" or null,\n  \"volume\": \"whisper|talk|shout (null: talk)\",\n  \"gesture\": \"<how you look as you act: a look, a posture, a small motion, third person, starting with a verb\n              (\"wipes the mug\"); what you do to people and things is your move and command; or null>\",\n  \"facts\": [{\"id\": \"<id from FACTS YOU CAN SHARE>\", \"quote\": \"<the exact words in your line that state it>\"}],\n  \"persuade\": true|false,\n  \"manner\": \"calm|friendly|evasive|threatening|violent\",\n  \"beliefs\": {\"<claim id>\": \"believe\"|\"doubt\"}, \"judgments\": [{\"category\": \"...\", \"toward\": \"...\"}]}\n\nRules:\n- Doing nothing is fine: all fields null or empty.\n- Speaking is not a command: what you say goes in \"words\", and whom you say it to in \"to\" (ids, or\n  \"everyone\" for all who hear you). With \"to\" null, your words go to whoever YOUR WORDS GO TO names; the\n  person you walk up to, or do something to, becomes that one. Words beside a command are said as you do it.\n- Your voice carries as far as its volume: whisper: heard by only the people spoken to, within 1 step; watchful people further off see that you talk. talk: heard by anyone within 3 steps; watchful people further off see that you talk. shout: heard by everyone in the room; the other rooms hear that someone shouted. Anyone who hears your words knows them,\n  whoever you said them to.\n- Judge every claim in CLAIMS TO JUDGE: believe or doubt, from your knowledge, your attitude toward the\n  speaker and how believable it sounds. From someone you are cooperative toward, believe a claim unless it\n  contradicts what you know. An accusation with no evidence given and nothing you already know behind it\n  deserves doubt, unless you trust the speaker.\n- There is only one werewolf. A claim marked \"conflicts with\" accuses someone else than an accusation you\n  already believe: believing it means letting go of that one.\n- Make a judgment only when one clearly applies, and only from WHAT YOU KNOW or what you perceived; most\n  of the time none does. Never judge from a guess about what someone secretly is.\n- \"beliefs\" keys are claim ids from CLAIMS TO JUDGE only (like \"c12\"), never fact ids.\n- Use only what you know. Others know only what PEOPLE shows them and what they were told: never act as if\n  someone knows more, or as if an item does something you were not told it does.\n- Things you keep to yourself stay hidden in your words AND your gesture: no glances, pauses or hints that\n  point to them. Your secret shows only as your card says.\n- Act from your attitudes: they are how you feel; never mention them as words like \"score\".\n- Never state a fact you do not hold. Never reveal your secret unless your card says you would.\n- List a fact only with a quote: the exact words of your line that state it. A hint states nothing; if you\n  cannot quote words that state it, leave it out. A fact whose quote is not in your words is not heard.\n- Use ids exactly as listed. Never invent names, items or facts."
+    },
+    {
+      "role": "user",
+      "content": "ROUND 6 of 10. The blood moon hangs halfway to its peak.\nWHY YOU ACT NOW: addressed: Red Riding Hood spoke to them\nYOU ARE IN: hall\nPEOPLE: [{\"id\": \"player\", \"name\": \"Red Riding Hood\", \"room\": \"hall\", \"where\": \"right beside you\", \"looks\": \"A girl in a red hooded cloak, snow melting on her shoulders, a basket on her arm.\", \"holding\": [{\"id\": \"blackberry_wine\", \"looks\": \"a dark glass bottle\"}]}, {\"id\": \"innkeeper\", \"name\": \"the Innkeeper\", \"room\": \"hall\", \"where\": \"by the stairs\", \"looks\": \"A stout man in a stained apron with a ring of keys at his belt, forever wiping the same mug.\", \"holding\": [\"room_key\"]}, {\"id\": \"chef\", \"name\": \"the Chef\", \"room\": \"kitchen\"}, {\"id\": \"woodcutter\", \"name\": \"the Woodcutter\", \"room\": \"hall\", \"where\": \"by the fireplace\", \"looks\": \"A big man hunched in a heavy cloak, hood low, stammering softly.\", \"holding\": [\"hand_axe\"]}]\nYOU HOLD: [\"rifle\", \"silver_bullet\"]\nYOUR ATTITUDES: {\"player\": \"cooperative\", \"innkeeper\": \"suspicious\", \"chef\": \"trustful\", \"woodcutter\": \"suspicious\"}\nWHAT YOU KNOW: [{\"id\": \"f_shot_left_arm\", \"text\": \"Tonight the Hunter shot the beast in its left arm.\", \"source\": \"you saw it\"}, {\"id\": \"f_silver_weakness\", \"text\": \"Silver burns through a werewolf's man-skin: a cut from a silver blade shows the fur beneath.\", \"source\": \"you know it\"}, {\"id\": \"f_beast_too_fast\", \"text\": \"A werewolf is too quick to hit unless something holds it still.\", \"source\": \"you know it\"}, {\"id\": \"f_beast_among_guests\", \"text\": \"A werewolf is hiding in this inn, wearing one of the men here.\", \"source\": \"you know it\"}, {\"id\": \"f_frenzy_at_peak\", \"text\": \"At the blood moon's peak the beast will throw off its man's skin and go into a frenzy.\", \"source\": \"you know it\"}, {\"id\": \"f_came_in_after_me\", \"text\": \"The girl in red came in out of the storm after the Hunter did; everyone else was inside before him.\", \"source\": \"you know it\"}, {\"id\": \"a_woodcutter_is_werewolf\", \"text\": \"The Woodcutter is the werewolf.\", \"source\": \"you worked it out\"}]\nCLAIMS TO JUDGE (give each id a verdict in beliefs): [{\"id\": \"c1\", \"claim\": \"The Woodcutter's left hand was dripping blood when he came in from the storm.\", \"from\": \"Red Riding Hood\", \"note\": \"You trust the one who said it.\"}, {\"id\": \"c2\", \"claim\": \"The Woodcutter crossed the room without the slightest limp.\", \"from\": \"Red Riding Hood\", \"note\": \"You trust the one who said it.\"}, {\"id\": \"c3\", \"claim\": \"The Woodcutter says the Chef came in from the snow tonight with blood on his hands.\", \"from\": \"the Woodcutter\"}, {\"id\": \"c4\", \"claim\": \"The Chef has heard nothing at the kitchen door all night.\", \"from\": \"the Chef\"}]\nYOUR RIFLE IS RAISED AT the Woodcutter: you cannot shoot yet. They are free to dodge.\nTHIS ROUND YOU PERCEIVED: [\"Red Riding Hood said: The Woodcutter's left hand was dripping blood when he came in from the storm.\", \"Red Riding Hood said: The Woodcutter crossed the room without the slightest limp.\", \"The Woodcutter said: The Woodcutter says the Chef came in from the snow tonight with blood on his hands.\", \"The Chef said: The Chef has heard nothing at the kitchen door all night.\"]\nEARLIER TONIGHT: [\"(before the night began) The Hunter said to Red Riding Hood: \\\"Keep your voice down, girl. I tracked a werewolf here through the storm, and it's wearing one of the men in this inn. They were all inside before I came in; you came in after me, so it isn't you. They won't talk to me. They might talk to you. My last silver bullet is for the kill. To prove which man it is takes silver to his skin: it burns through the man-skin and shows the fur. And keep it quiet. Frightened people make noise, and noise lets a beast slip away.\\\"\"]\nTALKING WITH: []\nYOUR WORDS GO TO (when \"to\" is null): [\"player\"]\nWITHIN EARSHOT OF YOUR ORDINARY VOICE: [\"player\", \"woodcutter\"]\nFACTS YOU CAN SHARE: [\"f_shot_left_arm\", \"f_silver_weakness\", \"f_beast_too_fast\", \"f_beast_among_guests\", \"f_frenzy_at_peak\", \"f_came_in_after_me\", \"a_woodcutter_is_werewolf\", \"a_chef_is_werewolf\", \"a_hunter_is_werewolf\", \"a_innkeeper_is_werewolf\", \"a_player_is_werewolf\"]\nGUARDED FACTS (say each only where no one but these people can hear it): {\"f_beast_too_fast\": [\"player\"]}\nHANDLES: {\"characters\": [\"player\", \"hunter\", \"innkeeper\", \"chef\", \"woodcutter\"], \"fixtures\": [\"fireplace\", \"counter\", \"front_door\", \"stairs\", \"stove\", \"kitchen_table\", \"dresser\", \"back_door\"], \"items\": [\"cake\", \"blackberry_wine\", \"coin_purse\", \"room_key\", \"silver_knife\", \"rope\", \"stew\", \"rifle\", \"silver_bullet\", \"hand_axe\"], \"rooms\": [\"kitchen\", \"hall\"]}"
+    }
+  ],
+  "reply_schema": {
+    "$defs": {
+      "Judgment": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "toward": {
+            "title": "Toward",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "toward"
+        ],
+        "title": "Judgment",
+        "type": "object"
+      },
+      "Manner": {
+        "description": "Objective tone of an action, tagged by the interpreter (player) or the NPC itself.",
+        "enum": [
+          "calm",
+          "friendly",
+          "evasive",
+          "threatening",
+          "violent"
+        ],
+        "title": "Manner",
+        "type": "string"
+      },
+      "SaidFact": {
+        "description": "A fact a speaker says, with the exact words of its line that say it (D23).\n\nThe engine keeps the fact only if the quote is really in the words: model proposes, engine checks. This\nworks for any world and language with no word lists; how well models choose is measured by the evals.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "quote": {
+            "default": "",
+            "description": "The exact words of the line that state the fact.",
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SaidFact",
+        "type": "object"
+      },
+      "Volume": {
+        "description": "How loudly a line is spoken; with distance, it decides who hears it (D45).",
+        "enum": [
+          "whisper",
+          "talk",
+          "shout"
+        ],
+        "title": "Volume",
+        "type": "string"
+      }
+    },
+    "description": "One NPC's turn: an optional move, at most one command, its line, and its verdicts (D6, D9).",
+    "properties": {
+      "intent": {
+        "default": "",
+        "description": "What the character wants from this turn, in a few words. Private: no one in the story hears or sees it; it is logged so the agent's choice can be read beside what it did (D50). Cut to 120 characters when longer (D53).",
+        "title": "Intent",
+        "type": "string"
+      },
+      "move": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Move"
+      },
+      "command": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Command"
+      },
+      "params": {
+        "additionalProperties": true,
+        "title": "Params",
+        "type": "object"
+      },
+      "words": {
+        "anyOf": [
+          {
+            "maxLength": 400,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Words"
+      },
+      "to": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Whom the words are said to: character ids, or \"everyone\" (D53: the one way an NPC speaks). Null: the engine's default listener, which the briefing names.",
+        "title": "To"
+      },
+      "volume": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Volume"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "How loudly the words are said (D45); null: talk."
+      },
+      "gesture": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Cut to 160 characters when longer (D53).",
+        "title": "Gesture"
+      },
+      "facts": {
+        "items": {
+          "$ref": "#/$defs/SaidFact"
+        },
+        "title": "Facts",
+        "type": "array"
+      },
+      "persuade": {
+        "default": false,
+        "title": "Persuade",
+        "type": "boolean"
+      },
+      "manner": {
+        "$ref": "#/$defs/Manner",
+        "default": "calm"
+      },
+      "beliefs": {
+        "additionalProperties": {
+          "enum": [
+            "believe",
+            "doubt"
+          ],
+          "type": "string"
+        },
+        "title": "Beliefs",
+        "type": "object"
+      },
+      "judgments": {
+        "items": {
+          "$ref": "#/$defs/Judgment"
+        },
+        "title": "Judgments",
+        "type": "array"
+      }
+    },
+    "title": "NpcReply",
+    "type": "object"
+  }
+}

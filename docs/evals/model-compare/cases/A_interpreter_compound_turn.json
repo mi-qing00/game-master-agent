@@ -1,0 +1,260 @@
+{
+  "case": "A_interpreter_compound_turn",
+  "role": "interpreter",
+  "prompt_version": "interpreter-13.2",
+  "player_text": "I keep my eyes on the woodcutter and sidle up to the hunter. \"The innkeeper says that one came in with his left hand dripping blood,\" I whisper, \"and I watched him cross to the fire without any limp. You shot the beast in the arm tonight, didn't you?\" Then, loud enough for the room: \"Lovely fire tonight, sir!\" I call to the innkeeper.",
+  "player_knows": {
+    "f_left_hand_bleeds": "innkeeper",
+    "f_walks_without_limp": "seen"
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You read what the player of a text game typed and turn it into game actions. The player is\nRed Riding Hood. You never write story or decide outcomes: the engine checks every action and\nanother writer narrates.\n\nReply with one JSON object:\n{\"kind\": \"act\" | \"question\" | \"clarify\" | \"decline\",\n  \"intent\": \"<under 15 words>\",\n  \"move\": \"<where to walk first, or null>\",\n  \"command\": \"<one deed from the menu, or null>\",\n  \"params\": {...the deed's parameters...},\n  \"lines\": [{\"to\": [<character ids>] or \"everyone\", \"basis\": \"named\" | \"answer\" | \"continues\" | \"room\",\n             \"volume\": \"whisper\" | \"talk\" | \"shout\",\n             \"words\": \"<her exact words>\",\n             \"facts\": [{\"id\": \"<fact id>\", \"quote\": \"<the exact words in this line that state it>\"}],\n             \"persuade\": true | false,\n             \"manner\": \"calm\" | \"friendly\" | \"evasive\" | \"threatening\" | \"violent\"}],\n  \"manner\": \"<the tone of the deed (or of the move or declined attempt); same choices>\",\n  \"question\": \"<only for clarify>\", \"reason\": \"<only for decline>\"}\n\nThe player's deeds (parameter types in brackets):\n- move(to: place): Walk to a person, a fixture or a room.\n- give(item: item, target: character): Hand an item you hold to someone next to you.\n- take(item: item): Take an item lying at a fixture you are next to (in a drawer, on a shelf).\n- inspect(target: inspectable): Look closely at a person, a fixture, or an item you hold or can see.\n- use(item: item, target: character): Apply an item you hold to someone next to you without handing it over (cut them with a blade, pour a drink for them).\n- detain(target: character): Tie someone down with the rope. Needs the rope, the person next to you, and someone here to help hold them: a friend of yours, or someone who wants them held.\n- rent_room(target: character): Pay the Innkeeper (next to you) for a room for the night, with your coin purse.\n- buy_supper(target: character): Pay the Innkeeper (next to you) for a hot supper, with your coin purse.\n- leave(door: fixture): Unbar a door and go out into the storm, on toward Grandmother's (next to the front or back door).\n\nTypes: character, item, fixture and place take one id from HANDLES (place: a character, fixture or\nroom); audience is a list of character ids or the word \"everyone\" (everyone who hears her).\n\nHow to read a message:\n1. One message is one round: at most one move, what she says, and at most one deed. Walking anywhere\n   always goes in \"move\", never in command. If the deed's target is not next to her and the deed needs\n   that, put the target in move. Speaking only needs the same room.\n2. Everything she says aloud (SPOKEN ALOUD, or words clearly said to a person) goes in \"lines\", copied\n   exactly, one entry per person or group she addresses, in her order. Words to a person are lines even\n   when vague (\"help me stop him!\"). With no deed, command is null.\n   If she does something a deed on the menu covers (\"tie <person> up\", \"give <item> to <person>\"), command\n   is that deed, whether or not she also speaks; her words go in lines beside it, they never replace it.\n3. Each line goes to someone for a reason, its \"basis\":\n   \"named\": she points to them: their name, what they are, or something only they have or do;\n   \"answer\": it responds to what they just said to her (RECENT ROUNDS, \"heard\"; \"spoke to you last\");\n   \"continues\": she goes on talking with whom she last spoke to (\"you last spoke to\", if still here);\n   \"room\": she speaks up to everyone in the room (\"to\": \"everyone\").\n   \"volume\" is how she says it: whisper: heard by only the people spoken to, within 1 step; watchful people further off see that you talk. talk: heard by anyone within 3 steps; watchful people further off see that you talk. shout: heard by everyone in the room; the other rooms hear that someone shouted. Whisper when she whispers, murmurs or leans in\n   close; shout when she shouts, cries out or calls across the room; otherwise talk. A line only reaches\n   the people who hear it, so whom she can reach depends on where she stands (\"in earshot\")\n   A reply to a request or a question is usually an answer to whoever made it. When the words name no\n   one and could as well go to different people (one just asked her something, she was talking with\n   another), the player has not said: kind \"clarify\", question \"To whom: <the names>?\". Never put her own\n   id in \"to\".\n4. facts, per line: each fact from FACTS YOU HOLD or ACCUSATIONS that the line states, with \"quote\": the\n   exact words of that line that state it. Paraphrase, vague wording and reported speech count when they\n   carry the fact (\"somebody came in hurt, I heard\" carries a fact about someone arriving hurt). A\n   question that asserts (\"X, isn't it?\") states X. A guess at who is guilty (\"I think it's <person>\")\n   carries that accusation. An open question (\"where is she?\"), a request (\"may I go and see her?\"), a\n   mere feeling (\"I have a bad feeling about <person>\") or a bluff states nothing, even when it touches\n   the fact's subject: the quote must say the fact itself. Naming the item or person a fact is about\n   (\"it's for my grandma\" about a remedy) does not state what the fact says. Never list a fact she does not hold.\n5. persuade, per line: true when she is trying to convince that person or get them to act.\n6. manner, per line: the objective tone of that line, not a verdict on it; lines in one message may\n   differ (kind to one person, a threat to another). The top-level manner is the tone of the deed alone:\n   a threat she speaks while doing something harmless stays on its line, and the deed stays calm. Urgent is\n   not threatening: a call for help or a plea to an ally (\"Help me hold him!\", \"Shoot, now!\") is calm or\n   friendly even during a violent deed; a line is threatening only when it menaces its listener.\n7. A question for the game master (what can I do? who is here?) is kind \"question\" with no deed or lines.\n   Clarify only when two clearly different actions fit. Decline what no deed can do (magic, leaving, a\n   weapon she does not have); a violent attempt is still declined, with manner \"violent\".\n8. Use ids exactly as in HANDLES. Never invent a name, item or fact."
+    },
+    {
+      "role": "user",
+      "content": "TURN 1\nPLAYER: I keep my eyes on the woodcutter and sidle up to the hunter. \"The innkeeper says that one came in with his left hand dripping blood,\" I whisper, \"and I watched him cross to the fire without any limp. You shot the beast in the arm tonight, didn't you?\" Then, loud enough for the room: \"Lovely fire tonight, sir!\" I call to the innkeeper.\nSPOKEN ALOUD: [\"The innkeeper says that one came in with his left hand dripping blood,\", \"and I watched him cross to the fire without any limp. You shot the beast in the arm tonight, didn't you?\", \"Lovely fire tonight, sir!\"]\nOTHER WORDS: I keep my eyes on the woodcutter and sidle up to the hunter. I whisper, Then, loud enough for the room: I call to the innkeeper.\nSTATE: {\"you are in\": \"hall\", \"people\": [{\"id\": \"hunter\", \"name\": \"the Hunter\", \"room\": \"hall\", \"where\": \"by the front door\", \"looks\": \"A broad, grizzled man with one eye and a patch over the other, his right leg bound in bloody cloth, a long rifle in the crook of his arm.\", \"holding\": [\"rifle\"]}, {\"id\": \"innkeeper\", \"name\": \"the Innkeeper\", \"room\": \"hall\", \"where\": \"by the stairs\", \"looks\": \"A stout man in a stained apron with a ring of keys at his belt, forever wiping the same mug.\", \"holding\": [\"room_key\"]}, {\"id\": \"chef\", \"name\": \"the Chef\", \"room\": \"kitchen\"}, {\"id\": \"woodcutter\", \"name\": \"the Woodcutter\", \"room\": \"hall\", \"where\": \"by the fireplace\", \"looks\": \"A big man hunched in a heavy cloak, hood low, stammering softly.\", \"holding\": [\"hand_axe\"]}], \"fixtures here\": {\"fireplace\": \"A wide stone hearth, the only warm spot in the hall.\", \"counter\": \"The Innkeeper's scarred oak counter.\", \"front_door\": \"The inn's front door, barred.\", \"stairs\": \"Narrow stairs up to the guest rooms.\"}, \"your situation\": [], \"layout\": [\"ahead, the fireplace, a few steps away\", \"to your right, the counter, right beside you\", \"behind you to the left, the front door, a few steps away\", \"to your right, the stairs, across the room\", \"to your left, through a doorway, the kitchen\"], \"you hold\": [\"cake\", \"blackberry_wine\", \"coin_purse\"], \"talking with\": [\"hunter\"], \"in earshot (talk)\": [\"hunter\", \"innkeeper\", \"woodcutter\"], \"you last spoke to\": [], \"spoke to you last\": []}\nFACTS YOU HOLD: [{\"id\": \"f_wine_heals\", \"text\": \"The blackberry wine is Grandmother's healing draught: it closes wounds.\", \"source\": \"you know it\"}, {\"id\": \"f_beast_among_guests\", \"text\": \"A werewolf is hiding in this inn, wearing one of the men here.\", \"source\": \"you know it\"}, {\"id\": \"f_frenzy_at_peak\", \"text\": \"At the blood moon's peak the beast will throw off its man's skin and go into a frenzy.\", \"source\": \"you know it\"}, {\"id\": \"f_silver_weakness\", \"text\": \"Silver burns through a werewolf's man-skin: a cut from a silver blade shows the fur beneath.\", \"source\": \"you know it\"}, {\"id\": \"f_left_hand_bleeds\", \"text\": \"The Woodcutter's left hand was dripping blood when he came in from the storm.\", \"source\": \"told by the Innkeeper\"}, {\"id\": \"f_walks_without_limp\", \"text\": \"The Woodcutter crossed the room without the slightest limp.\", \"source\": \"you saw it\"}]\nACCUSATIONS (always shareable): [{\"id\": \"a_woodcutter_is_werewolf\", \"text\": \"The Woodcutter is the werewolf.\"}, {\"id\": \"a_chef_is_werewolf\", \"text\": \"The Chef is the werewolf.\"}, {\"id\": \"a_hunter_is_werewolf\", \"text\": \"The Hunter is the werewolf.\"}, {\"id\": \"a_innkeeper_is_werewolf\", \"text\": \"The Innkeeper is the werewolf.\"}, {\"id\": \"a_player_is_werewolf\", \"text\": \"Red Riding Hood is the werewolf.\"}]\nHANDLES: {\"characters\": [\"player\", \"hunter\", \"innkeeper\", \"chef\", \"woodcutter\"], \"fixtures\": [\"fireplace\", \"counter\", \"front_door\", \"stairs\", \"stove\", \"kitchen_table\", \"dresser\", \"back_door\"], \"items\": [\"cake\", \"blackberry_wine\", \"coin_purse\", \"room_key\", \"silver_knife\", \"rope\", \"stew\", \"rifle\", \"silver_bullet\", \"hand_axe\"], \"rooms\": [\"kitchen\", \"hall\"]}\nRECENT ROUNDS (her messages, and what she heard and saw): []"
+    }
+  ],
+  "reply_schema": {
+    "$defs": {
+      "Manner": {
+        "description": "Objective tone of an action, tagged by the interpreter (player) or the NPC itself.",
+        "enum": [
+          "calm",
+          "friendly",
+          "evasive",
+          "threatening",
+          "violent"
+        ],
+        "title": "Manner",
+        "type": "string"
+      },
+      "SaidFact": {
+        "description": "A fact a speaker says, with the exact words of its line that say it (D23).\n\nThe engine keeps the fact only if the quote is really in the words: model proposes, engine checks. This\nworks for any world and language with no word lists; how well models choose is measured by the evals.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "quote": {
+            "default": "",
+            "description": "The exact words of the line that state the fact.",
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SaidFact",
+        "type": "object"
+      },
+      "SpokenLine": {
+        "description": "Something the player says aloud to someone (D21, D28). A message may hold several, to different people,\nalongside any deed. Each line has its own tone (D30): a threat beside a harmless deed is still a threat.",
+        "properties": {
+          "to": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Character ids, or \"everyone\" (everyone who hears it). Empty: whoever she is talking with.",
+            "title": "To"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Volume"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "whisper, talk or shout (D45); null: talk, or shout when it goes to everyone."
+          },
+          "words": {
+            "title": "Words",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/$defs/SaidFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "persuade": {
+            "default": false,
+            "title": "Persuade",
+            "type": "boolean"
+          },
+          "manner": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Manner"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The tone of this line; null: the message's manner."
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "named",
+                  "answer",
+                  "continues",
+                  "room"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why the line goes to `to` (D39): she names them; it answers what they just said to her; she goes on talking with whom she last spoke to; or she speaks up to the whole room. Checked against what she heard and said; null: not checked.",
+            "title": "Basis"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "SpokenLine",
+        "type": "object"
+      },
+      "Volume": {
+        "description": "How loudly a line is spoken; with distance, it decides who hears it (D45).",
+        "enum": [
+          "whisper",
+          "talk",
+          "shout"
+        ],
+        "title": "Volume",
+        "type": "string"
+      }
+    },
+    "description": "The player's message, read as at most one move plus one command (D8).",
+    "properties": {
+      "kind": {
+        "description": "act: the character does something. question: asks the game master. clarify: unclear, ask back. decline: nothing in the game can do it (attacks too: Red Riding Hood is unarmed).",
+        "enum": [
+          "act",
+          "question",
+          "clarify",
+          "decline"
+        ],
+        "title": "Kind",
+        "type": "string"
+      },
+      "intent": {
+        "default": "",
+        "description": "A few words; cut to 120 characters when longer (D53).",
+        "title": "Intent",
+        "type": "string"
+      },
+      "move": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Where to walk first: a person, fixture or room.",
+        "title": "Move"
+      },
+      "command": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A command from the menu, or null.",
+        "title": "Command"
+      },
+      "params": {
+        "additionalProperties": true,
+        "title": "Params",
+        "type": "object"
+      },
+      "facts": {
+        "description": "Facts the words convey, from FACTS YOU HOLD.",
+        "items": {
+          "$ref": "#/$defs/SaidFact"
+        },
+        "title": "Facts",
+        "type": "array"
+      },
+      "persuade": {
+        "default": false,
+        "title": "Persuade",
+        "type": "boolean"
+      },
+      "lines": {
+        "description": "Everything she says aloud, one entry per person or group addressed, in order; with or without a deed.",
+        "items": {
+          "$ref": "#/$defs/SpokenLine"
+        },
+        "title": "Lines",
+        "type": "array"
+      },
+      "manner": {
+        "$ref": "#/$defs/Manner",
+        "default": "calm",
+        "description": "The tone of the deed, or of the move or declined attempt when there is no deed (D30)."
+      },
+      "question": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "For clarify: one short question.",
+        "title": "Question"
+      },
+      "reason": {
+        "anyOf": [
+          {
+            "maxLength": 160,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "For decline: what cannot happen.",
+        "title": "Reason"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "title": "InterpreterReply",
+    "type": "object"
+  }
+}

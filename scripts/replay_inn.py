@@ -4,7 +4,7 @@ Why: the brief's "Done when" asks that a recorded session replays identically. E
 logged state_before, so a difference points at the round that changed.
 
     python scripts/replay_inn.py saves/sample_inn
-    python scripts/replay_inn.py docs/sample_run_inn
+    python scripts/replay_inn.py docs/samples/inn
 """
 
 from __future__ import annotations

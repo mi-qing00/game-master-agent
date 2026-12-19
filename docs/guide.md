@@ -96,7 +96,7 @@ deed was refused.
 ### The map
 
 Two rooms on one grid: the hall (fireplace, counter, front door, stairs) and the kitchen (stove, kitchen table,
-dresser, back door). [blood_moon_map.png](blood_moon_map.png) shows everyone at their start. It is drawn from
+dresser, back door). [the map](assets/blood_moon_map.png) shows everyone at their start. It is drawn from
 the world file by `python scripts/draw_inn_map.py`; run it again after changing the map.
 
 ### The people
@@ -274,20 +274,20 @@ Everything is written as it happens under `saves/<session>/`, so a crash loses n
 
 | Command | Model? | What it does |
 | --- | --- | --- |
-| `python scripts/replay_inn.py docs/sample_run_inn` | no | Replays a recorded inn session from its logged replies and dice and reports which rounds come out the same. Refuses a recording from another world version (exit 2) |
+| `python scripts/replay_inn.py docs/samples/inn` | no | Replays a recorded inn session from its logged replies and dice and reports which rounds come out the same. Refuses a recording from another world version (exit 2) |
 | `python scripts/review_session.py saves/inn` | yes | Asks the reaction judge about every NPC turn (does it follow from what that NPC knows, did its words or gesture give away something it keeps, did it use knowledge it lacks, did it move the story) and writes `review.md`. `--rounds 3 4` for some rounds only |
 | `python scripts/eval_inn.py` | yes | The inn evaluations (section 9) |
 | `python scripts/eval_planner.py --settings low` | yes | The goblin planner evaluation (section 9) |
 | `python scripts/check_consistency.py --session demo` | no | Compares every goblin narration with the engine's record (a weapon used while bare-handed, a monster named before it was seen, HP as a number, NPC lines not quoted exactly) and writes `consistency.md` |
 | `python scripts/benchmark_reasoning.py` | yes | Times each reasoning setting (`default`, `low`, `high`, `off`) per role and shows which the API accepts |
 | `python scripts/play_scripted.py --reset` then `python scripts/play_scripted.py` | no | The goblin game scripted, in two processes: part 1 plays the village and exits, part 2 loads the save from disk and finishes the fight. Part 1 shows one `ILLEGAL [gate_closed]` and ends at turn 6 with attack 3; part 2 opens with `Welcome back.` and ends with `Every monster has fallen. You have won.` |
-| `python scripts/draw_inn_map.py` | no | Draws the inn map from the world file into `docs/blood_moon_map.svg`, and the PNG when `rsvg-convert` is installed |
+| `python scripts/draw_inn_map.py` | no | Draws the inn map from the world file into `docs/assets/blood_moon_map.svg`, and the PNG when `rsvg-convert` is installed |
 | `python scripts/export_schemas.py` | no | Regenerates `schemas/` from the Pydantic models. A test fails until you run it after changing `gm/models/` |
 | `python scripts/tail_live.py --session demo` | no | Follows a session's live log from another terminal; `--all` prints earlier records first |
 
-**Recorded sample runs.** [sample_run_inn/](sample_run_inn/) is a Blood Moon Inn game that reaches The
+**Recorded sample runs.** [samples/inn/](samples/inn/) is a Blood Moon Inn game that reaches The
 Hunter's Night in 7 messages, recorded on world v4. The world is now v5, so the replay script refuses it until
-it is recorded again. [sample_run/](sample_run/) is a 20-message goblin playtest at v4.
+it is recorded again. A 20-message goblin playtest at v4 is archived outside the public repo.
 
 ## 9. Evaluations
 
@@ -337,7 +337,7 @@ Earlier results, one line per milestone (all `glm-5.3-flash`):
 
 **The goblin planner.** `python scripts/eval_planner.py --settings low` (about 5 minutes) runs 23 fixed game
 moments (ambiguous speech, commands, illegal actions, whole turns) 3 times each. Expected: `low 69/69 correct`.
-The last recorded report is [sample_run/planner_eval.md](sample_run/planner_eval.md).
+The last recorded report is archived with the goblin sample run.
 
 ## 10. Tests
 

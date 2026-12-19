@@ -1,7 +1,7 @@
 # Live demo script: Blood Moon Inn, to The Hunter's Night
 
 About 5 minutes, 7 typed lines. Rounds take 10-40 s each, so talk over the agent lines while they print.
-The route is the recorded win in `docs/sample_run_inn` (story v4), checked against world v5: since D51 the
+The route is the recorded win in `docs/samples/inn` (story v4), checked against world v5: since D51 the
 room is a key the Innkeeper hands over, and the stairs check for it.
 
 ## Before you go on
@@ -12,7 +12,7 @@ python cli.py --world blood_moon --session live_demo --new --show demo
 
 - `--show demo` prints one line per agent call: the interpreter in teal, each NPC in its own colour with
   its private intent and deed, and engine refusals in bold (D50).
-- Have `docs/sample_run_inn/transcript.md` open in a second window as the fallback. The replay script
+- Have `docs/samples/inn/transcript.md` open in a second window as the fallback. The replay script
   refuses a v4 recording on world v5, so show that file rather than replaying it.
 - Do one dry run the same day. The model runs at temperature 0.6, so no two games are the same.
 

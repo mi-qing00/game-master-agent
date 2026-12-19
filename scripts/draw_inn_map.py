@@ -3,8 +3,8 @@
 Everything comes from the world data: tiles, rooms, fixtures (by name), characters (by name and colour) at
 their start positions, and the world version, so the picture cannot fall behind the story.
 
-    python scripts/draw_inn_map.py                      # docs/blood_moon_map.svg and .png
-    python scripts/draw_inn_map.py --world blood_moon --out docs/blood_moon_map.svg
+    python scripts/draw_inn_map.py                      # docs/assets/blood_moon_map.svg and .png
+    python scripts/draw_inn_map.py --world blood_moon --out docs/assets/blood_moon_map.svg
 """
 
 import argparse
@@ -120,7 +120,7 @@ def draw(world: SocialWorld) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--world", default="blood_moon", choices=sorted(WORLDS))
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "blood_moon_map.svg")
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "assets" / "blood_moon_map.svg")
     args = parser.parse_args()
     args.out.write_text(draw(load_social_world(WORLDS[args.world])))
     print(f"wrote {args.out}")

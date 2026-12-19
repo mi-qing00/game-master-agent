@@ -1,6 +1,44 @@
 # TODOS
 
-## Rebuild the goblin world from the social engine's primitives
+## Authoring kit: worlds written by other people (P2, from the 2026-12-18 CEO review)
+
+- **What:** A world-file linter with readable errors, an authoring guide, a template world, and later
+  LLM-assisted world drafting.
+- **Why:** The long-term goal is an authorable engine where a new world is pure data.
+- **Pros:** Turns the engine into a platform; the linter also catches mistakes in the two existing worlds.
+- **Cons:** Large (human L, about M with Claude Code); a world format that keeps changing makes the guide go
+  stale.
+- **Context:** Start from the engine changes the second world forces (roadmap item 10:
+  a second world written only as data): each one is a place where an author would get stuck. The
+  loader checks in `gm/social/storage.py` and the Pydantic models in `gm/models/social.py` are the linter's
+  starting point.
+- **Depends on / blocked by:** item 10 of the CEO plan.
+
+## Async model calls (P3, from the 2026-12-18 eng review)
+
+- **What:** Move `gm/core/harness.py` (`call_model`, `parallel`) from threads to asyncio with an async client.
+- **Why:** Threads cap how many rounds one server runs at once, and a timed-out thread keeps running.
+- **Pros:** Many more players per machine; timeouts really cancel calls.
+- **Cons:** Touches every model call path (about a human week, about 3 hours with Claude Code).
+- **Context:** Decided against for now (eng review issue 2). Do it only when the admission limit from that
+  decision is regularly full; the traces will show it.
+- **Depends on / blocked by:** M3 web slice and its traffic numbers.
+
+## Shared storage backend: DynamoDB first, Postgres as the alternative (P3, from the 2026-12-18 eng review)
+
+- **What:** A second implementation of the storage seam (`gm/core/storage.py`, `gm/social/storage.py`) so more
+  than one server can share sessions.
+- **Why:** One container with one disk means one server; a second server or zero-downtime deploys need
+  shared storage.
+- **DynamoDB fit:** every access is "by session id" (read state, append event), which is DynamoDB's natural
+  shape: partition key `session_id`, sort key `event#<index>` and `state`. A conditional write on a
+  `version` attribute replaces the file lock. Item limit is 400 KB: state is ~68 KB, so gzip it or keep it
+  under the limit with 6A's smaller events. Cost is negligible next to model calls.
+- **Postgres fit:** better if analytics over many sessions matters, or to stay off AWS.
+- **Cons:** A new service to run and test against (DynamoDB Local or a test container).
+- **Depends on / blocked by:** M3 deploy, and evidence that one container is not enough.
+
+## Rebuild the goblin world from the social engine's primitives (superseded 2026-12-18: archive it with a tag instead, see the CEO plan)
 
 - **What:** Replace the goblin world's data commands, which today wrap the v5 Python tools through the
   `v5_tool` effect (decision D1 in `docs/decisions.md`), with real requirement/effect
@@ -44,6 +82,15 @@
 - **Context:** Trace both runs from their logs (`run_route(..., files=SessionFiles(name))` keeps them) before
   changing anything: is it the fixed messages, an NPC choice, or an engine refusal?
 
+## Every length cap stated in the prompt (ruling C8, 2026-12-19)
+
+- **What:** Each reply field with a cap (`intent` 120 and `gesture` 160 characters, trimmed; `question` 200,
+  `reason` 160 and `words` 400, refused) is stated in the prompt that asks for it, with the text generated from
+  the field's own limit in `gm/models/social_protocol.py`, so the number lives in one place.
+- **Why:** Today the prompts say "under 15 words" for the intent only; the model is held to limits it is never
+  told.
+- **Context:** Decision F4 in `docs/architecture-decisions.md`; D53.7.
+
 ## Two primitives no world uses (code review, 2026-12-17)
 
 - **What:** `status_ending` and `clear_status` in `gm/social/primitives.py` have no test and no world uses
@@ -62,22 +109,6 @@
   (logged, not silent). Count `no_audience` and refusals in evals first, then decide whether a re-check is
   worth its cost. Design first, with the owner.
 
-## Open question: lasting facts created during play (D51, not decided)
+## Lasting facts created during play
 
-- **What:** The state has three stores: physical state (positions, holders, fixture states, statuses), each
-  character's mind (beliefs about the world file's fixed facts, claims, attitudes) and history (the chronicle,
-  which an NPC sees only as a window: the last 2 rounds, older events only if "high", at most 12). Nothing
-  holds a lasting fact *between* people that arises in play: a deal, a debt, a promise, a bribe. Such things
-  live only in history and fade from an NPC's prompt after two rounds (seen: the Innkeeper forgetting that
-  Red Riding Hood paid for her room). The world file's facts are fixed sentences, so play cannot create one.
-- **A good design must:** keep lasting things out of a fading log; know who knows each fact from the event's
-  witness stamps; hold each truth once, read by every view; let the world file declare them (no story code);
-  keep prompts bounded; and point each fact back to the event that made it.
-- **Proposed:** facts with slots in the world file (`"{actor} has paid {target} for the first room"`) and an
-  `establish` effect that creates an instance in play, known to the deed's witnesses and shown in their WHAT
-  YOU KNOW every round, reusing the belief machinery (stance, hearsay, guarded facts, leak checks). Statuses
-  and items stay the physical truth the rules check; facts are what people know. Importance in world data
-  then only tunes history. Needs a state format bump (old saves need `--new`); about the size of D45.
-- **Rejected:** a longer window or "high" importance alone (postpones forgetting, grows prompts, no single
-  answer); a model-written memory summary (unverifiable text in other agents' prompts, a leak path).
-- **Meanwhile:** the room is a key she holds (D51 interim), so the deal is visible in the present state.
+- Moved to decision D56 in `docs/decisions.md` (Proposed), with the full analysis.

@@ -24,6 +24,9 @@ Contents
 
 ## 1. The rule every agent follows
 
+> Today's form of foundation F1; its direction (open-ended actions ruled on within the rules) is in
+> [architecture-decisions.md](architecture-decisions.md).
+
 **The model proposes, the engine decides.** Every agent replies with one JSON object in a closed shape, naming
 things only from lists it was given. Code checks the reply; the engine applies it or refuses it. No agent
 writes to the state, and no agent sees a number the engine uses to decide (scores, difficulties, HP).
@@ -201,6 +204,8 @@ epilogues hold the hidden truth its own rules forbid it to tell.
 
 ## 8. The reaction judge
 
+> Replaced by D62 (the round auditor) and, for evaluation scoring, D60. Kept here until the auditor is built.
+
 `gm/core/judge.py` is world-agnostic. It reads the exact messages one actor got and its reply, and answers four
 closed questions with labels: `follows` (yes, partly, no), `leak` (none, hint, stated), `outside_knowledge`
 (none, some) and `story` (advances, suspense, neutral, stalls). Faults are does-not-follow, any leak and
@@ -321,31 +326,5 @@ Problem cases it handles, each covered by tests:
 
 ## 13. Agent design decisions at a glance
 
-| Decision | Why | D |
-| --- | --- | --- |
-| One interpreter call per message | Speed: the planner loop cost 3 to 6 s before any NPC spoke | D8 |
-| NPC replies share the player's shape | One way to apply both | D9 |
-| Listener verdicts inside each NPC's own reply; a witness call of its own, from the same judgment view, for the rest | Words match the verdict; one context per character keeps secrets apart; the same claim is judged on the same knowledge | D6, D54 |
-| The one-werewolf choice made while judging, not in a call after | The choice is made with everything the character knows, before the contradiction exists | D54 |
-| Guarded facts kept out of words, and checked against everyone who would hear | Dropping a fact id while the words said it leaked anyway | D19, D45 |
-| Lines, each to its own audience, beside at most one deed | One message, several people, a deed and a request for help | D21, D28 |
-| Only the addressed get a turn and a roll | Everyone answering burned the budget and drowned the player | D22 |
-| A fact counts only with a quote from the words | Keyword lists failed on each new paraphrase and only worked in English | D23 |
-| Dialogue printed by code, prose by the narrator | The narrator dropped and softened clues when it retold speech | D25 |
-| No default shout; unaddressed words go to a chosen listener or no one | A shout by default gave turns and claims to everyone | D32 |
-| An accusation shows the evidence behind it | A bluff should work only on someone who trusts her | D33 |
-| Gestures print with their lines; the narrator never gets them | It turned glances into retold clues | D34 |
-| A reaction judge that gives feedback only | Checking every NPC reaction in play, as a tool | D35 |
-| Replies are dry-run and sent back with the engine's reason | A deed refused after a reply was accepted lost the turn silently | D37 |
-| A recap built from the record; each line says why it goes where it goes | The interpreter could not know what was said to her | D39 |
-| Cards hold traits and drives, never conditions | A conditional line hands the model knowledge to leak | D40 |
-| Prompts are situations; the engine holds the rules | A preferred `shoot` in an aim made the Hunter fire early | D42, D44 |
-| The narrator weaves the player's view with lines as slots | One ordered passage instead of prose plus a separate dialogue dump | D44 |
-| Models choose the volume | Whispering is a strategy the player and the NPCs both need | D45 |
-| One reply plan read by every check | The check and the turn it guarded looked at different moments | D49 |
-| Her own deeds marked as hers to the narrator | It wrote her as someone beside "you" | D49 |
-| A private intent on NPC replies, shown in demo mode | Watching the agents' design at work is the point of the demo | D50 |
-| The narrator is told the night ends, never the epilogue | It copied the epilogue, sometimes with the hidden truth | D52 |
-| NPC words always carry `to`; the briefing states the default listener | Working out the default from a rule cost attempts | D53 |
-| Refusals carry what would work; an NPC is told its last turn | The Chef tried twice to give a knife he could never fetch | D53 |
-| Every problem in one retry; cosmetic fields trimmed; each attempt logged | One problem per attempt and a length limit lost turns, unseen | D53 |
+The decisions that hold today, with their reasons, are in one place: [architecture-decisions.md](architecture-decisions.md),
+organized by part of the system. The history of each is in [decisions.md](decisions.md).
