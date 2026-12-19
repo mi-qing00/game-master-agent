@@ -8,7 +8,8 @@ from gm.engine.models.world import FactKind, SocialState, SocialWorld, Volume
 from gm.engine.rules.commands import menu
 from gm.engine.rules.grid import area_of, fixture_name, people_in, whereabouts
 from gm.engine.rules.hearing import audience
-from gm.engine.rules.round import Round, believes, label
+from gm.engine.rules.minds import believes, label
+from gm.engine.rules.round import Round
 from gm.engine.rules.speech import may_tell
 
 MANNERS = ("calm: plain, neutral. friendly: warm, kind, polite, offering. evasive: dodging, vague, hiding something. "

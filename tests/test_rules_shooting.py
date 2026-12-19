@@ -5,11 +5,8 @@ helper, the silver test, each shoot case's ending (D42), and world rules that fi
 import pytest
 
 from gm.engine.rules import commands
+from gm.engine.rules.minds import change_score, label
 from gm.engine.rules.primitives import Ctx, first_failure, run_effects
-from gm.engine.rules.round import (
-    change_score,
-    label,
-)
 from gm.engine.rules.steps import (
     end_round,
 )

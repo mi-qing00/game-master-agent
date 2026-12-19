@@ -31,7 +31,8 @@ from gm.engine.prompts.npc import (
     witness_user,
 )
 from gm.engine.rules.leaks import check_round
-from gm.engine.rules.round import Round, add_claim, change_score
+from gm.engine.rules.minds import add_claim, change_score
+from gm.engine.rules.round import Round
 from gm.engine.rules.steps import aims_due, apply_npc_turn, new_social_state, split_by_quote, spoken_lines
 from gm.engine.session.loop import SocialLoop
 

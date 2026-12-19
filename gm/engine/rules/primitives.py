@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, Any
 
 from gm.engine.models.world import FactKind, Node, Status
 from gm.engine.rules.grid import area_of, goals_for, next_to, path_to, people_in, position
-from gm.engine.rules.round import Round, believe, believes, label, persuasion_roll
+from gm.engine.rules.minds import believe, believes, label, persuasion_roll
+from gm.engine.rules.round import Round
 
 if TYPE_CHECKING:
     from gm.engine.models.world import SocialWorld

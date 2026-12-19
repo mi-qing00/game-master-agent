@@ -2,6 +2,7 @@
 
     frontends  ->  engine  ->  agents  ->  core
     inside the engine:  session, evals  ->  prompts  ->  rules  ->  models
+    inside the rules:   minds  ->  round  (minds never import speech, hearing, witness, handover or scheduling)
 
 core knows no game and no model; agents know models (the language kind) but no game; the engine never knows how
 its output is shown; a rule never builds a prompt or touches a file. One documented late import is allowed: the
@@ -23,6 +24,12 @@ FORBIDDEN = {
     "gm.engine.models": ("gm.agents", "gm.engine.rules", "gm.engine.prompts", "gm.engine.session", "gm.engine.evals",
                          "gm.frontends"),
     "gm.engine.rules": ("gm.agents", "gm.engine.prompts", "gm.engine.session", "gm.engine.evals", "gm.frontends"),
+    # The first edge of the mechanics split (M2): minds react to what happened, never to how it was said or heard.
+    "gm.engine.rules.minds": ("gm.agents", "gm.engine.prompts", "gm.engine.session", "gm.engine.evals", "gm.frontends",
+                              "gm.engine.rules.speech", "gm.engine.rules.hearing", "gm.engine.rules.witness",
+                              "gm.engine.rules.handover", "gm.engine.rules.scheduler", "gm.engine.rules.steps"),
+    "gm.engine.rules.round": ("gm.agents", "gm.engine.prompts", "gm.engine.session", "gm.engine.evals", "gm.frontends",
+                              "gm.engine.rules.minds"),
     "gm.engine.prompts": ("gm.engine.session", "gm.engine.evals", "gm.frontends"),
     "gm.engine.session": ("gm.engine.evals", "gm.frontends"),
 }

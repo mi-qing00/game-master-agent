@@ -17,7 +17,8 @@ source of turns, and the engine adds them per round (`aims_due`).
 from typing import TYPE_CHECKING
 
 from gm.engine.models.world import ChronicleEvent, FactKind, Manner
-from gm.engine.rules.round import Action, matches
+from gm.engine.rules.minds import matches
+from gm.engine.rules.round import Action
 
 if TYPE_CHECKING:
     from gm.engine.rules.round import Round

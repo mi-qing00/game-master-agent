@@ -79,7 +79,8 @@ gm/engine/models/
 
 gm/engine/rules/       pure: data and state in, state changes out; no prompts, files or models
   steps.py             a round's steps: the player's action, NPC turns, ReplyPlan, dry runs, verdicts
-  round.py             one round's state changes: scores and labels, beliefs, claims, persuasion, moods
+  round.py             Round: one round's working context (trace, chronicle, queue, lines, rolls)
+  minds.py             scores and labels, detectors, beliefs, accusations, claims, persuasion, moods
   commands.py          check and run a command from the world file
   primitives.py        the requirement and effect building blocks commands and rules combine
   chronicle.py         the record, its views (ChronicleView, ViewConfig) and the narrator's passage

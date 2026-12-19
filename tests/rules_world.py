@@ -21,7 +21,8 @@ from typing import Any
 
 from gm.engine.models.world import SocialState, SocialWorld
 from gm.engine.rules import commands
-from gm.engine.rules.round import Round, change_score
+from gm.engine.rules.minds import change_score
+from gm.engine.rules.round import Round
 from gm.engine.rules.steps import new_social_state
 from tests.social_support import make_round, place
 

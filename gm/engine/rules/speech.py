@@ -12,7 +12,8 @@ from gm.engine.models.world import FactKind
 from gm.engine.rules.grid import area_of
 from gm.engine.rules.hearing import EVERYONE, is_everyone, partial_text, volume_of
 from gm.engine.rules.leaks import mentions
-from gm.engine.rules.round import Round, add_claim, believes, calm, in_mood, label, persuasion_roll
+from gm.engine.rules.minds import add_claim, believes, calm, in_mood, label, persuasion_roll
+from gm.engine.rules.round import Round
 
 if TYPE_CHECKING:
     from gm.engine.rules.primitives import Ctx

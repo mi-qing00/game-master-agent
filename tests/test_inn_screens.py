@@ -11,9 +11,7 @@ from gm.core.dice import Dice
 from gm.core.storage import SessionFiles, WorldMismatchError
 from gm.engine.models.world import SocialWorld, Status
 from gm.engine.prompts.narrator import dialogue, dialogue_lines
-from gm.engine.rules.round import (
-    believe,
-)
+from gm.engine.rules.minds import believe
 from gm.engine.rules.speech import WITHHELD
 from gm.engine.session.loop import SocialLoop
 from gm.engine.session.storage import open_social

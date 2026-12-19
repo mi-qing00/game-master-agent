@@ -10,7 +10,7 @@ from gm.engine.prompts.interpreter import check_interpreter
 from gm.engine.prompts.narrator import RoundPassage, narrator_user
 from gm.engine.prompts.npc import check_npc, npc_user
 from gm.engine.prompts.views import claim_row, kept_facts, people
-from gm.engine.rules.round import add_claim, believe, believes
+from gm.engine.rules.minds import add_claim, believe, believes
 from tests.rules_world import BY_GUARD, BY_KEEPER, fresh_rules, guard_with_keeper, rules_round
 from tests.social_support import fresh, inn, make_round, place
 

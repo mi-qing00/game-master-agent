@@ -12,17 +12,8 @@ from gm.engine.prompts.npc import npc_user
 from gm.engine.prompts.views import kept_facts
 from gm.engine.rules import commands
 from gm.engine.rules.leaks import check_round, mentions
+from gm.engine.rules.minds import add_claim, believe, believes, change_score, doubt, judge_claim, label, persuasion_roll
 from gm.engine.rules.primitives import Ctx
-from gm.engine.rules.round import (
-    add_claim,
-    believe,
-    believes,
-    change_score,
-    doubt,
-    judge_claim,
-    label,
-    persuasion_roll,
-)
 from gm.engine.rules.speech import WITHHELD, guarded, speak
 from gm.engine.rules.steps import (
     end_round,
@@ -53,7 +44,7 @@ def _guard_says(words, facts=(), trusted=False, volume="talk"):
 
 
 def test_a_conclusion_from_clues_is_suspicion_until_proof():
-    from gm.engine.rules.round import believe
+    from gm.engine.rules.minds import believe
 
     data = rules_world_data()
     rule_named(data, "clue_chain")["then"][0]["strong"] = False

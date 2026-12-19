@@ -11,7 +11,7 @@ from gm.engine.models.world import Status
 from gm.engine.prompts.views import kept_facts, people
 from gm.engine.rules import commands
 from gm.engine.rules.chronicle import perceived
-from gm.engine.rules.round import believe, believes, change_score, label
+from gm.engine.rules.minds import believe, believes, change_score, label
 from gm.engine.rules.steps import invariants
 from tests.social_support import Script, act, believe_all, fresh, inn, make_round, play, seen
 
@@ -360,7 +360,7 @@ def test_taking_the_knife_walks_her_to_the_dresser_and_a_walk_to_the_room_is_sen
 def test_the_hunter_dreads_the_moon_from_round_seven():
     """User call (D49): as the peak nears, a beast loose is the greater danger, and shooting without proof
     starts to feel like the smaller harm. A mood the engine starts; what he does with it is his."""
-    from gm.engine.rules.round import moods_of
+    from gm.engine.rules.minds import moods_of
     from gm.engine.rules.steps import end_round
 
     world, state = fresh()

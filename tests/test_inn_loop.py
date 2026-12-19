@@ -13,7 +13,7 @@ from gm.core.dice import Dice
 from gm.core.storage import SessionFiles
 from gm.engine.models.protocol import InterpreterReply, NpcReply
 from gm.engine.rules.chronicle import perceived
-from gm.engine.rules.round import believes, label
+from gm.engine.rules.minds import believes, label
 from gm.engine.session.loop import CLARIFY_DEFAULT, SocialLoop, recap, replay_round
 from gm.engine.session.storage import read_social_events
 from tests.rules_world import fresh_rules, guard_with_keeper, rules_world
@@ -155,7 +155,7 @@ def test_the_turn_and_the_witness_call_judge_from_the_same_view():
 
     world, state = guard_with_keeper()
     rnd = make_round(world, state)
-    from gm.engine.rules.round import add_claim
+    from gm.engine.rules.minds import add_claim
 
     add_claim(rnd, "keeper", "a_wolf", "player")
     view = JudgmentView(rnd, "keeper")
@@ -180,7 +180,7 @@ def test_witness_calls_have_their_own_budget():
 def test_a_witness_reply_missing_a_verdict_or_naming_a_foreign_judgment_is_sent_back():
     from gm.engine.models.protocol import WitnessReply
     from gm.engine.prompts.npc import check_witness
-    from gm.engine.rules.round import add_claim
+    from gm.engine.rules.minds import add_claim
 
     world, state = guard_with_keeper()
     rnd = make_round(world, state)

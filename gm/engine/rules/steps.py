@@ -27,8 +27,9 @@ from gm.engine.rules import commands
 from gm.engine.rules.chronicle import sentence
 from gm.engine.rules.grid import area_of
 from gm.engine.rules.hearing import Heard, audience, is_everyone, talking_with, volume_of
+from gm.engine.rules.minds import appraise, judge_claim, pending_claims
 from gm.engine.rules.primitives import Ctx, requirements_hold, run_effects
-from gm.engine.rules.round import Action, Round, appraise, judge_claim, pending_claims
+from gm.engine.rules.round import Action, Round
 from gm.engine.rules.speech import speak
 
 WHY_PRIORITY = {"addressed": 0, "reaction": 1, "schedule": 2, "aim": 3}

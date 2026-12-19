@@ -7,11 +7,8 @@ import pytest
 from gm.engine.models.world import SocialWorld
 from gm.engine.rules import commands
 from gm.engine.rules.grid import people_in
+from gm.engine.rules.minds import believe, believes
 from gm.engine.rules.primitives import EFFECTS, REQUIREMENTS, Ctx, first_failure, run_effects
-from gm.engine.rules.round import (
-    believe,
-    believes,
-)
 from gm.engine.rules.steps import (
     new_social_state,
 )

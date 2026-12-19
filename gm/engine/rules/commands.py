@@ -13,8 +13,9 @@ from typing import Any
 
 from gm.engine.models.world import CommandDef, Detector, HandleType, Manner, Rule, SocialWorld, Volume
 from gm.engine.rules.grid import area_of
+from gm.engine.rules.minds import appraise, matches
 from gm.engine.rules.primitives import Ctx, first_failure, requirements_hold, run_effects
-from gm.engine.rules.round import Action, Round, appraise, matches
+from gm.engine.rules.round import Action, Round
 from gm.engine.rules.speech import EVERYONE
 
 PLACE_TYPES = {HandleType.CHARACTER, HandleType.FIXTURE, HandleType.AREA}
