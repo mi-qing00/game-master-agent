@@ -5,18 +5,14 @@ import pytest
 
 from gm.agents.client import ModelReply
 from gm.agents.harness import call_model
-from gm.agents.profiles import ROLE_DEFAULTS, AgentProfile, AgentSettings
+from gm.agents.profiles import AgentProfile, AgentSettings
 from gm.agents.usage import Usage
 from gm.agents.zhipu import ZhipuClient
-
-ROLE_ENV = [f"ZAI_{kind}_{role.upper()}" for role in ROLE_DEFAULTS for kind in ("MODEL", "REASONING")]
 
 
 @pytest.fixture
 def env(monkeypatch):
-    monkeypatch.setattr("gm.agents.profiles.load_dotenv", lambda: None)
-    for name in ["ZAI_MODEL", "ZAI_BASE_URL", "ZAI_TEMPERATURE", "ZAI_TIMEOUT_S", *ROLE_ENV]:
-        monkeypatch.delenv(name, raising=False)
+    """conftest.py has already cleared every ZAI_ variable and the .env file; this adds a fake key."""
     monkeypatch.setenv("ZAI_API_KEY", "test-key")
     return monkeypatch
 
