@@ -1524,9 +1524,16 @@ moved here from TODOS.md:
   answer); a model-written memory summary (unverifiable text in other agents' prompts, a leak path).
 - **Meanwhile:** the room is a key she holds (D51 interim), so the deal is visible in the present state.
 
+
+**Update (2026-12-19, Qing's direction).** Designed together with D57 in roadmap M2. Memory of events is
+rebuilt from the chronicle, whose events already carry who witnessed them; knowledge of facts lives in each
+character's data. The Innkeeper forgot the payment because of his view (the last 2 rounds plus "high" events),
+not because storage lacked it, so no new store is needed. Proposed with it: lasting event kinds declared in
+world data stay in every witness's view for the session; each belief points to the chronicle event that
+taught it.
 ## D57. Saves and history (2026-12-18 eng review; direction 2026-12-19)
 
-**Status:** Proposed.
+**Status:** Proposed. Roadmap M2, the foundation for the evals (see the update at the end).
 
 **The problem.** A round writes `state.json` first and appends history second, without fsync: a crash in
 between leaves the save ahead of its history, and replay then reports tampering that never happened. Every
@@ -1539,6 +1546,13 @@ state after plus a hash of the state before (6A). Direction: the durable record 
 version, seed, inputs, model replies, dice); snapshots are checkpoints rebuilt by replay; old checkpoints are
 upgraded by conversion functions instead of refused. One mechanism for saves, replays, bug reproduction and
 eval replay cases. To be written in full, with scenarios, before it is built. Until then D44's refusal stands.
+
+**Update (2026-12-19, replan).** This is now the foundation the eval system is built on, so it comes first
+(roadmap M2, before the evals in M3). A moment is this world, this record, up to round N, rebuilt by today's
+engine. Exact replay feeds the recorded replies back; a re-run rebuilds the moment and asks the model fresh; a
+recorded reply today's engine refuses marks the moment stale. Every moment enters through one door: real play,
+a scenario compiled into setup events (like D47's seed events), or a round cut from a session. How state is
+stored is its own design discussion at the start of M2.
 
 ## D58. Model calls under load (2026-12-18, eng review 2A)
 
@@ -1561,7 +1575,7 @@ Postgres as the alternative) waits in TODOS.md.
 
 ## D60. The evaluation design (2026-12-19)
 
-**Status:** Proposed. The full design is written up as its own document next.
+**Status:** Proposed. Built in roadmap M3, on D57's moments (see the update at the end).
 
 Five parts kept apart: case (a situation in world words, the input, a rubric, tags), subject (role, prompt or
 context strategy, model, settings), trial (one subject on one case, stored with everything), graders (infra,
@@ -1569,6 +1583,11 @@ code checks, a model judge, human review) and report (per aspect, with intervals
 scenario builder turns world words into a state through the engine's own effects, and the prompt is built by
 the same code play uses, so cases survive redesigns and test what agents are really fed. The judge comes from
 another model family and counts only once calibrated against blind human labels. Replaces D35 for scoring.
+
+**Update (2026-12-19, replan).** The storage half moves to D57: a case is a moment plus an input and a rubric,
+and a trial is a re-run of the moment. The scenario builder above no longer edits state: a scenario in world
+words compiles into setup events in the record, so scenarios, saves and replays share one mechanism. The n=5
+baseline is taken in M3, on the new foundation; numbers from today's eval would be thrown away.
 
 ## D61. Latency budget (2026-12-18, eng review 7A)
 

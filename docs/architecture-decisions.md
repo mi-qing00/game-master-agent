@@ -11,6 +11,7 @@ reasoning, with the player scenarios weighed, is in [decisions.md](decisions.md)
   accepted or proposed decision is missing from this page.
 
 Last reorganized: 2026-12-19 (audit of D1 to D54, the roadmap and the brief; rulings C1 to C10 by Qing).
+Updated 2026-12-19: world state storage and reproduction (D57) is the foundation; evals (D60) are built on it.
 
 ## 1. Foundations
 
@@ -62,12 +63,21 @@ Last reorganized: 2026-12-19 (audit of D1 to D54, the roadmap and the brief; rul
   per reader; it closes at the ending (D43, D44).
 - Who is talking with whom is read from the chronicle, never stored (D45).
 - A fully refused message passes no time (D12).
-- **Proposed:** history is written before state, with repair on open; events store the state after plus a
-  hash of the state before; the durable record becomes what happened, with snapshots as checkpoints rebuilt
-  by replay and old saves upgraded instead of refused (D57). Until then, a save from an older format or world
-  version is refused by name (D44).
-- **Proposed:** facts created in play (a deal, a debt, a promise) get a lasting store, known to the deed's
-  witnesses (D56; replaces D51's open question).
+- **Proposed, the foundation for everything after it (D57):** the record (world id and version, seed, inputs,
+  model replies, dice, format version) is the source of truth. A **moment** (this world, this record, up to
+  round N) is rebuilt from it by today's engine; snapshots are only caches; old records are upgraded, never
+  refused. A save, a replay, a bug report and an eval case are the same object.
+  - *Exact replay* feeds the recorded replies back (bugs, regressions); a *re-run* rebuilds the moment and asks
+    the model fresh (eval trials). A recorded reply today's engine refuses marks the moment **stale**.
+  - Every moment enters through one door: real play is recorded; a scenario written in world words compiles
+    into **setup events**, like the seed events of D47; a round of a real session can be cut out as a case.
+  - Writes are crash-safe: history first, then state, with repair on open.
+  - How state is stored is designed in its own discussion at the start of roadmap M2. Until D57 is built, a
+    save from an older format or world version is refused by name (D44).
+- **Proposed (D56), designed with D57:** memory of events is the chronicle with its witness tags; knowledge of
+  facts lives in each character's data. Something a character must keep in mind (a payment, a promise) is
+  kept by what its view selects, with lasting event kinds declared in world data, not by a new store; each
+  belief points to the event that taught it.
 
 ## 5. Rounds, turns and time
 
@@ -132,9 +142,10 @@ Last reorganized: 2026-12-19 (audit of D1 to D54, the roadmap and the brief; rul
 
 ## 11. Evaluation and auditing
 
-- **Proposed:** the evaluation design: case, subject, trial, graders, report; cases written in world words
-  and built by a scenario builder; a judge from another model family, calibrated against blind human labels
-  (D60).
+- **Proposed:** the evaluation design, built on D57's moments: a case is a moment plus an input and a rubric;
+  a trial is a re-run of it; graders, then a report per aspect. Scenarios are written in world words and
+  compile into setup events. A judge from another model family counts only once calibrated against blind
+  human labels (D60).
 - **Proposed:** the round auditor, the judicator's first job: in debug or audit mode it reviews every round
   from outside and summarizes the session, never touching the game. It grows later into a rule-enforcing or
   safety agent (D62).
@@ -159,8 +170,8 @@ Last reorganized: 2026-12-19 (audit of D1 to D54, the roadmap and the brief; rul
 | Question | Where it is being settled |
 | --- | --- |
 | Open-ended actions ruled on by a game-master agent (F1's direction) | A future decision; the v6 tabletop design explored it |
-| Event-sourced saves and upgrading old checkpoints | D57 |
-| Lasting facts created in play | D56 |
+| How world state is stored, rebuilt from the record and upgraded | D57, the roadmap M2 design discussion |
+| Lasting facts created in play: rebuilt from the chronicle's witness tags, with knowledge kept in each character's data | D56, designed in M2 |
 | Language packs for word lists | the authoring kit (TODOS.md) |
 | The auditor as an on-path rule enforcer or safety guard | after D62 is built |
 | A second world as pure data, to prove one engine | roadmap M3 |
