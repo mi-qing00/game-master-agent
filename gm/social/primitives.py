@@ -668,12 +668,5 @@ def _speak(ctx: Ctx, node: Node) -> None:
     speak(ctx)
 
 
-@effect("v5_tool", "tool", seen=Seen.UNSEEN)
-def _v5_tool(ctx: Ctx, node: Node) -> None:
-    """Compatibility: the goblin world's commands hand the call to a v5 tool (D1). It never runs in a
-    social world; gm.tool_engine.engine.run_tool reads the node and calls the tool itself."""
-    raise RuntimeError("v5_tool runs in the v5 engine only")
-
-
 __all__ = ["Ctx", "EFFECTS", "EFFECT_SIGHT", "REQUIREMENTS", "Seen", "check_node", "first_failure",
            "persuasion_roll", "requirements_hold", "run_effects", "shown_without_words", "FactKind"]

@@ -1,5 +1,5 @@
-"""The language-model client both engines share: one call in, one ModelReply out, timed. Prompts live
-with the engine that uses them (tool_engine/prompts.py, social/prompts/)."""
+"""The language-model client: one call in, one ModelReply out, timed. Prompts live with the engine
+(social/prompts/)."""
 
 import re
 import time

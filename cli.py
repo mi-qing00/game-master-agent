@@ -1,18 +1,14 @@
-"""Play the game in the terminal, with the agent's decisions shown under each line of story.
+"""Play a world in the terminal.
 
-    python cli.py              # resume session "demo", or start it if it does not exist
-    python cli.py --new        # delete session "demo" and start over
-    python cli.py --quiet      # hide the live system log (notices and story only)
-    python cli.py --world blood_moon --show demo   # story | demo (one line per agent call) | debug (everything)
-    python cli.py --world blood_moon --session inn   # the Blood Moon Inn (social deduction world)
+    python cli.py                          # the Blood Moon Inn, session "demo" (resumed if it exists)
+    python cli.py --session inn --new      # delete that session and start over
+    python cli.py --show debug             # story | demo (one line per agent call) | debug (everything)
+    python cli.py --quiet                  # the story only (same as --show story)
 
-Inside the game: type what you want to do in plain words.
-    /state   show the current scene again      /quit   leave (progress is already saved)
+Inside the game: type what you do or say. /look the room, /state you, /help how to play, /quit leave.
 
-While a turn runs, each model call, engine verdict and save is printed as it happens and
-appended to saves/<session>/live.jsonl (follow it from another terminal with
-python scripts/tail_live.py). When the turn ends it is written to saves/<session>/transcript.md:
-what each model was given, its reasoning and replies, and how the engine responded.
+While a round runs, each model call, engine verdict and save is appended to saves/<session>/live.jsonl (follow it
+from another terminal with python scripts/tail_live.py); the finished round goes to saves/<session>/transcript.md.
 """
 
 import argparse
@@ -21,117 +17,24 @@ import sys
 
 from gm.core import terminal as term
 from gm.core.config import Settings
-from gm.core.live import ENGINE, ERROR, MONSTER, NOTICE, PLANNER, TURN, format_record
 from gm.core.llm import ZhipuClient
-from gm.core.storage import WORLDS, SessionFiles, WorldMismatchError
+from gm.core.storage import DEFAULT_WORLD, WORLDS, SessionFiles, WorldMismatchError
 from gm.social.display import LEVELS, printer
 from gm.social.loop import RoundOutcome, SocialLoop
 from gm.social.screens import how_to_play, name_styles, player_card, resume_recap, round_title, scene_text
 from gm.social.storage import load_social_world, open_social, read_social_events
-from gm.tool_engine.agent import Agent, TurnOutcome
-from gm.tool_engine.scene import HOW_TO_PLAY, state_card
-from gm.tool_engine.storage import load_world
-from gm.tool_engine.transcript import transcript_path
-
-LIVE_ROLES = {TURN: "header", PLANNER: "agent", "npc": "agent", "narrator": "agent", "epilogue": "agent",
-              MONSTER: "monster", ERROR: "error"}
-
-
-def live_printer(record: dict) -> None:
-    """Print one live-log record the moment the agent writes it (the system's view of the turn)."""
-    source = record["source"]
-    if source == NOTICE:
-        return  # shown to the player as » lines after the turn; still in live.jsonl
-    role = LIVE_ROLES.get(source, "log")
-    if source == ENGINE:
-        role = "ok" if record.get("data", {}).get("ok") else "error"
-    first, *changes = format_record(record).split("\n")
-    print(term.log("  " + first, role), flush=True)
-    for line in changes:  # one state change per line, under its verdict
-        print(term.log("  " + line), flush=True)
-
-
-def print_notices(outcome: TurnOutcome) -> None:
-    for item in outcome.notices:
-        print(term.notice(item.text))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Game Master Agent")
     parser.add_argument("--session", default="demo")
     parser.add_argument("--new", action="store_true", help="delete this session and start over")
-    parser.add_argument("--quiet", action="store_true", help="hide the live system log (notices and story only)")
-    parser.add_argument("--world", default="goblin", choices=["goblin", "blood_moon"])
-    parser.add_argument("--show", choices=LEVELS, default="demo", help=(
-        "Blood Moon Inn: how much of the agents' work to show while a round runs (default demo)"))
+    parser.add_argument("--quiet", action="store_true", help="the story only (same as --show story)")
+    parser.add_argument("--world", default=DEFAULT_WORLD, choices=sorted(WORLDS))
+    parser.add_argument("--show", choices=LEVELS, default="demo",
+                        help="how much of the agents' work to show while a round runs (default demo)")
     args = parser.parse_args()
-
-    settings = Settings.from_env()
-    if args.world != "goblin":
-        play_social(args, settings)
-        return
-    world = load_world()
-    files = SessionFiles(args.session)
-    if args.new and files.folder.exists():
-        shutil.rmtree(files.folder)
-
-    try:
-        listeners = [] if args.quiet else [live_printer]
-        agent = Agent(world, files, ZhipuClient(settings), max_tool_calls=settings.max_tool_calls,
-                      listeners=listeners)
-    except WorldMismatchError as exc:
-        sys.exit(f"{exc}\nThis save belongs to an older version of the world. Start over with: python cli.py --new")
-
-    print(term.log(f"Model: {settings.model}   Session: {args.session}   Transcript: {transcript_path(files)}"))
-    print()
-    print(term.header("Intro"))
-    print(term.story(agent.opening_scene()))
-    print()
-    print(term.log(term.wrap(HOW_TO_PLAY)))
-
-    if agent.ended:
-        print()
-        print(term.header("This adventure has already ended"))
-        print(term.story(agent.stored_epilogue() or ""))
-        print(term.log("\nStart a new one with: python cli.py --new"))
-        return
-
-    while True:
-        mode = agent.state.mode.value
-        try:
-            player_input = input(term.paint(f"\n[{mode}] > ", "header")).strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
-        if not player_input:
-            continue
-        is_command, command = term.slash_command(player_input)
-        if is_command:
-            if command == "quit":
-                break
-            if command in ("state", "look"):
-                print(state_card(agent.game.observe()))
-            elif command == "help":
-                print(term.wrap(HOW_TO_PLAY))
-            else:
-                print(term.gm(term.UNKNOWN_COMMAND))
-            continue
-
-        outcome = agent.run_turn(player_input)
-        print_notices(outcome)
-        print()
-        if outcome.narration_source == "clarify":
-            print(term.gm(outcome.narration))
-        else:
-            print(term.story(outcome.narration))
-
-        if agent.ended:
-            ending = agent.epilogue()
-            print()
-            print(term.header("Epilogue"))
-            print(term.story(ending.narration))
-            break
-    print(term.log(f"\nProgress saved. Transcript: {transcript_path(files)}"))
+    play(args, Settings.from_env())
 
 
 def print_round(world, outcome: RoundOutcome, show: str) -> None:
@@ -161,8 +64,8 @@ def print_round(world, outcome: RoundOutcome, show: str) -> None:
             print(term.notice(item["text"]))
 
 
-def play_social(args: argparse.Namespace, settings: Settings) -> None:
-    """The Blood Moon Inn: one message is one round; NPCs act on their own."""
+def play(args: argparse.Namespace, settings: Settings) -> None:
+    """One message is one round; NPCs act on their own."""
     world = load_social_world(WORLDS[args.world])
     term.set_names(name_styles(world))  # D48: every name spelled and colored the same, model prose included
     files = SessionFiles(args.session)

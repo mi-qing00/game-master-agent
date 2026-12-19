@@ -1,4 +1,4 @@
-"""Write JSON Schema files for world.json, state.json and one events.jsonl line.
+"""Write JSON Schema files for a world file, state.json and one events.jsonl line.
 
 Run after changing any model in gm/models/, then commit the schemas/ folder.
 A test fails if the committed schemas fall out of step with the models.
@@ -13,13 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.models import Event, GameState, World  # noqa: E402
 from gm.models.social import SocialEvent, SocialState, SocialWorld  # noqa: E402
 
 SCHEMAS = {
-    "world.schema.json": World,
-    "state.schema.json": GameState,
-    "event.schema.json": Event,
     "social_world.schema.json": SocialWorld,
     "social_state.schema.json": SocialState,
     "social_event.schema.json": SocialEvent,

@@ -11,10 +11,8 @@ GM = Path(__file__).resolve().parents[1] / "gm"
 
 # package -> packages it must never import
 FORBIDDEN = {
-    "gm.core": ("gm.social", "gm.tool_engine"),
-    "gm.social": ("gm.tool_engine",),
-    "gm.tool_engine": ("gm.social",),
-    "gm.models": ("gm.social", "gm.tool_engine"),
+    "gm.core": ("gm.social",),
+    "gm.models": ("gm.social",),
 }
 ALLOWED = {("gm.models.social", "gm.social.primitives")}
 
@@ -48,5 +46,5 @@ def test_module_respects_package_boundaries(path):
 
 
 def test_no_module_left_at_the_top_of_gm():
-    """Every module lives in core, models, social or tool_engine."""
+    """Every module lives in core, models or social."""
     assert sorted(p.name for p in GM.glob("*.py")) == ["__init__.py"]
