@@ -16,13 +16,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from gm.engine.models.world import ChronicleEvent, SocialWorld
-from gm.engine.prompts.views import people
+from gm.engine.prompts.views import layout, people
 from gm.engine.rules.chronicle import NARRATOR_VIEW, ChronicleView, render
 from gm.engine.rules.grid import area_of
 from gm.engine.rules.round import Round
 from gm.engine.rules.speech import WITHHELD
 from gm.engine.rules.witness import Sense
-from gm.frontends.cli.screens import layout
 
 NARRATOR_VERSION = "narrator-9.2"
 SLOT = re.compile(r"\{L(\d+)\}")

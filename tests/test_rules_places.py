@@ -5,10 +5,11 @@ corner), reach, items lying at fixtures, rooms, and the layout told from where s
 import pytest
 
 from gm.engine.models.world import SocialWorld
+from gm.engine.prompts.views import layout
 from gm.engine.rules import commands
 from gm.engine.rules.grid import area_of, next_to
 from gm.engine.rules.primitives import Ctx, run_effects
-from gm.frontends.cli.screens import layout, scene_text
+from gm.frontends.cli.screens import scene_text
 from tests.rules_world import (
     BY_COOK,
     BY_GUARD,

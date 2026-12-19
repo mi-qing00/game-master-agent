@@ -33,10 +33,14 @@ Updated 2026-12-19: world state storage and reproduction (D57) is the foundation
 ## 2. Product direction and code layout
 
 - Portfolio-grade system first, then a thin playable web slice; long term, **one engine that hosts many
-  worlds, with authoring that is not cumbersome**. The goblin world is archived with a tag; until then the two
-  worlds run on two engines, sharing `gm/core` and `gm/models` (D55, D29).
+  worlds, with authoring that is not cumbersome**. The goblin engine is deleted; its graded code stays on `main`
+  (D55).
 - A world file declares its format; the inn has its own schema (D2).
-- Layers are enforced by a test: `gm/core` imports no engine, engines never import each other (D29).
+- **Four packages, dependencies pointing inward:** `frontends -> engine -> agents -> core`; inside the engine
+  `session, evals -> prompts -> rules -> models`. The engine never knows how its output is shown; a rule never
+  builds a prompt; `agents` knows no game; `core` knows no game and no model. A modular monolith, not services.
+  Enforced by `tests/test_layers.py` (D63).
+- **Direction:** one engine composed of mechanic modules with strategies a world selects; designed in M2 (D63).
 
 ## 3. The world as data, and the loader
 

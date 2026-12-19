@@ -11,6 +11,7 @@ from gm.engine.prompts.views import (
     held,
     in_earshot,
     joined,
+    layout,
     menu_docs,
     people,
     voice_docs,
@@ -22,7 +23,6 @@ from gm.engine.rules.hearing import talking_with
 from gm.engine.rules.round import Round
 from gm.engine.rules.speech import EVERYONE, is_everyone
 from gm.engine.rules.steps import dry_run, heard_after_walk, says_it, walk_target
-from gm.frontends.cli.screens import layout
 
 INTERPRETER_VERSION = "interpreter-13.2"
 

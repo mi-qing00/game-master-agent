@@ -1,6 +1,12 @@
-"""The package boundaries hold: core is shared by both engines and imports neither; the engines never import
-each other; models import no engine code except the one documented late import (the world-file check needs
-the primitives' argument specs)."""
+"""The package boundaries hold (D63). Dependencies point inward:
+
+    frontends  ->  engine  ->  agents  ->  core
+    inside the engine:  session, evals  ->  prompts  ->  rules  ->  models
+
+core knows no game and no model; agents know models (the language kind) but no game; the engine never knows how
+its output is shown; a rule never builds a prompt or touches a file. One documented late import is allowed: the
+world-file check needs the primitives' argument specs.
+"""
 
 import ast
 from pathlib import Path
@@ -13,6 +19,12 @@ GM = Path(__file__).resolve().parents[1] / "gm"
 FORBIDDEN = {
     "gm.core": ("gm.agents", "gm.engine", "gm.frontends"),
     "gm.agents": ("gm.engine", "gm.frontends"),
+    "gm.engine": ("gm.frontends",),
+    "gm.engine.models": ("gm.agents", "gm.engine.rules", "gm.engine.prompts", "gm.engine.session", "gm.engine.evals",
+                         "gm.frontends"),
+    "gm.engine.rules": ("gm.agents", "gm.engine.prompts", "gm.engine.session", "gm.engine.evals", "gm.frontends"),
+    "gm.engine.prompts": ("gm.engine.session", "gm.engine.evals", "gm.frontends"),
+    "gm.engine.session": ("gm.engine.evals", "gm.frontends"),
 }
 ALLOWED = {("gm.engine.models.world", "gm.engine.rules.primitives")}
 
@@ -36,7 +48,8 @@ def _imports(path: Path) -> set[str]:
 @pytest.mark.parametrize("path", sorted(GM.rglob("*.py")), ids=lambda p: str(p.relative_to(GM)))
 def test_module_respects_package_boundaries(path):
     module = _module(path)
-    banned = next((b for pkg, b in FORBIDDEN.items() if module == pkg or module.startswith(pkg + ".")), ())
+    owners = sorted((pkg for pkg in FORBIDDEN if module == pkg or module.startswith(pkg + ".")), key=len, reverse=True)
+    banned = FORBIDDEN[owners[0]] if owners else ()
     bad = sorted(
         imp for imp in _imports(path)
         if any(imp == b or imp.startswith(b + ".") for b in banned)

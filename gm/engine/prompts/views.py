@@ -1,10 +1,12 @@
-"""What each actor knows and sees: the building blocks every briefing shares (principle 5)."""
+"""What each actor knows and sees: the building blocks every briefing and the player's screens share
+(principle 5)."""
 
+import math
 from typing import Any
 
 from gm.engine.models.world import FactKind, SocialState, SocialWorld, Volume
 from gm.engine.rules.commands import menu
-from gm.engine.rules.grid import area_of, people_in, whereabouts
+from gm.engine.rules.grid import area_of, fixture_name, people_in, whereabouts
 from gm.engine.rules.hearing import audience
 from gm.engine.rules.round import Round, believes, label
 from gm.engine.rules.speech import may_tell
@@ -166,3 +168,45 @@ def joined(problems: list[str]) -> str | None:
     if len(problems) == 1:
         return problems[0]
     return f"{len(problems)} problems, fix them all: " + " ".join(f"({i}) {p}" for i, p in enumerate(problems, 1))
+
+
+# Facing -> (forward, right) as map steps; y grows southward.
+_FACING = {"north": ((0, -1), (1, 0)), "east": ((1, 0), (0, 1)), "south": ((0, 1), (-1, 0)),
+           "west": ((-1, 0), (0, -1))}
+_SIDES = ["ahead", "ahead and to your right", "to your right", "behind you to the right", "behind you",
+          "behind you to the left", "to your left", "ahead and to your left"]
+
+
+def direction(world: SocialWorld, origin: tuple[int, int], pos: tuple[int, int]) -> str:
+    """Where `pos` lies from `origin`, in words relative to the world's facing (D40)."""
+    (fx, fy), (rx, ry) = _FACING[world.rules.facing]
+    dx, dy = pos[0] - origin[0], pos[1] - origin[1]
+    ahead, right = dx * fx + dy * fy, dx * rx + dy * ry
+    sector = round(math.degrees(math.atan2(right, ahead)) / 45) % 8
+    return _SIDES[sector]
+
+
+def _distance_words(origin: tuple[int, int], pos: tuple[int, int]) -> str:
+    steps = max(abs(pos[0] - origin[0]), abs(pos[1] - origin[1]))
+    return "right beside you" if steps <= 1 else "a few steps away" if steps <= 3 else "across the room"
+
+
+def layout(world: SocialWorld, state: SocialState, viewer: str) -> list[str]:
+    """The room's layout from where the viewer stands, one entry per fixture or doorway, in left/right words.
+    Built from the map, so it is always true and needs no model (D40). A list, not a paragraph: the player
+    scans it like the people in sight, and the prompts read it as data (D47)."""
+    here = state.characters[viewer].pos
+    room = area_of(world, state, viewer)
+    parts = [f"{direction(world, here, f.pos)}, {fixture_name(world, name)}, {_distance_words(here, f.pos)}"
+             for name, f in world.fixtures.items() if world.room_of_fixture(name) == room and f.pos != here]
+    for other, area in world.areas.items():
+        if other == room:
+            continue
+        tiles = [(x, y) for x in range(area.x[0], area.x[1] + 1) for y in range(area.y[0], area.y[1] + 1)
+                 if world.is_floor((x, y))]
+        door = [t for t in tiles if any(world.area_of(n) == room for n in
+                                        ((t[0] + 1, t[1]), (t[0] - 1, t[1]), (t[0], t[1] + 1), (t[0], t[1] - 1)))]
+        if door or tiles:
+            nearest = min(door or tiles, key=lambda t: abs(t[0] - here[0]) + abs(t[1] - here[1]))
+            parts.append(f"{direction(world, here, nearest)}, through a doorway, the {other}")
+    return parts
