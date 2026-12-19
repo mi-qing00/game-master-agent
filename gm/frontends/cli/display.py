@@ -17,7 +17,7 @@ a hue no character may have; the engine, the narrator and the round lines stay d
 
 from typing import Any
 
-from gm.core.live import ENGINE, NOTICE, format_record
+from gm.core.live import ENGINE, SAVE, TURN, format_record
 from gm.engine.models.world import SocialWorld
 from gm.engine.rules.commands import describe
 from gm.frontends.cli import terminal as term
@@ -40,19 +40,18 @@ class StoryPrinter:
 
 
 class DebugPrinter:
-    """Every record but notices and saves (the player sees those after the round); an agent's calls in its
-    character's color."""
+    """Every record but saves; an agent's calls in its character's color."""
 
     def __init__(self, world: SocialWorld | None = None) -> None:
         self.world = world
 
     def __call__(self, record: dict[str, Any]) -> None:
         source = record["source"]
-        if source in (NOTICE, "save"):
+        if source == SAVE:
             return
         actor = (record.get("data") or {}).get("actor")
         color = _color_of(self.world, actor) if source in ROLES else None
-        role = "header" if source == "turn" else "error" if source == ENGINE and "REFUSED" in record["text"] else "log"
+        role = "header" if source == TURN else "error" if source == ENGINE and "REFUSED" in record["text"] else "log"
         for line in format_record(record).split("\n"):
             print(term.log_block(INDENT + line, color) if color else term.log(INDENT + line, role), flush=True)
 

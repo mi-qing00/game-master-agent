@@ -18,7 +18,8 @@ import sys
 from gm.agents.profiles import AgentSettings
 from gm.agents.zhipu import ZhipuClient
 from gm.core.storage import DEFAULT_WORLD, WORLDS, SessionFiles, WorldMismatchError
-from gm.engine.session.loop import RoundOutcome, SocialLoop
+from gm.engine.session.loop import SocialLoop
+from gm.engine.session.output import Prose, RoundView
 from gm.engine.session.storage import load_social_world, open_social, read_social_events
 from gm.frontends.cli import terminal as term
 from gm.frontends.cli.display import LEVELS, printer
@@ -37,31 +38,31 @@ def main() -> None:
     play(args, AgentSettings.from_env())
 
 
-def print_round(world, outcome: RoundOutcome, show: str) -> None:
+def print_round(world, view: RoundView, show: str) -> None:
     """One round for the player, after the agents' lines: a header with the moon, then the passage in order,
     prose and dialogue as they happened (D44), names in bold. Mechanical notices (rolls, refusals) are shown
     at the demo and debug levels; the ending is named only on its screen. Clarify and decline are the game
     master talking, not story, and pass no time, so they get no round header."""
     print()
-    if outcome.source in ("clarify", "decline"):
-        print(term.gm(outcome.narration))
+    if view.kind != "story":
+        print(term.gm(" ".join(part.text for part in view.passage if isinstance(part, Prose))))
         return
-    print(term.header(round_title(world, outcome.event.round)))
+    print(term.header(round_title(world, view.round)))
     previous = None
-    for kind, value in outcome.passage:
-        if kind == "prose":
+    for part in view.passage:
+        if isinstance(part, Prose):
             if previous == "line":
                 print()
-            print(term.story(value))
+            print(term.story(part.text))
         else:
             if previous == "prose":
                 print()
-            print(term.speech(*value))
-        previous = kind
-    if outcome.notices and show != "story":
+            print(term.speech(part.speaker, part.words))
+        previous = part.kind
+    if view.notices and show != "story":
         print()
-        for item in outcome.notices:
-            print(term.notice(item["text"]))
+        for notice in view.notices:
+            print(term.notice(notice.text))
 
 
 def play(args: argparse.Namespace, settings: AgentSettings) -> None:
@@ -114,7 +115,7 @@ def play(args: argparse.Namespace, settings: AgentSettings) -> None:
             else:
                 print(term.gm(term.UNKNOWN_COMMAND))
             continue
-        print_round(world, loop.run_round(text), "story" if args.quiet else args.show)
+        print_round(world, loop.run_round(text).view, "story" if args.quiet else args.show)
     if loop.ended:
         ending = world.endings[loop.state.ending]
         print()

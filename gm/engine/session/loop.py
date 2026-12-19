@@ -57,6 +57,7 @@ from gm.engine.rules.steps import (
     witnesses_due,
 )
 from gm.engine.session.log import append_social_transcript, format_engine_record
+from gm.engine.session.output import RoundView, round_view
 
 RECENT_KEEP = 5
 # Design review 3A: when the interpreter call fails, say so honestly; the player did nothing wrong, and a
@@ -87,6 +88,11 @@ class RoundOutcome:
     @property
     def time_passed(self) -> bool:
         return self.event.time_passed
+
+    @property
+    def view(self) -> RoundView:
+        """What a front end shows the player (D63)."""
+        return round_view(self.event.round, self.source, self.passage, self.notices, self.event.state_after.ending)
 
 
 class SocialLoop:

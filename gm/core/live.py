@@ -1,12 +1,11 @@
-"""The live system log: one record the moment each thing happens during a turn.
+"""The live system log: telemetry for whoever runs or debugs the game, one record the moment each thing happens.
 
-events.jsonl and transcript.md are written once, when a turn is finished. This log is written
-while the turn runs: a model call starting and returning, the engine's verdict on each tool call,
-monster moves, notices and every save. Each record is one JSON line in saves/<session>/live.jsonl,
-flushed straight away, so `tail -f` shows the agent working and a crash mid-turn still leaves
-a record of how far the turn got (state.json is saved after every step; this explains why it moved).
-
-Listeners (the CLI, later a GUI) receive the same records as they are written.
+It is not the player's output: what the player is shown comes back from the round as plain data
+(gm.engine.session.output, D63). This log records the system at work while a round runs: each model call and
+refused attempt, each engine verdict, each save. Each record is one JSON line in saves/<session>/live.jsonl,
+flushed straight away, so `tail -f` shows the agents working and a crash mid-round still leaves a record of how
+far the round got. Listeners (the terminal's demo and debug views, later a web trace) get the same records as they
+are written.
 """
 
 import datetime
@@ -20,10 +19,8 @@ from typing import Any
 Record = dict[str, Any]
 Listener = Callable[[Record], None]
 
-# Record sources, used by the CLI to pick a colour.
-TURN, PLANNER, NPC, NARRATOR, EPILOGUE, ENGINE, MONSTER, NOTICE, SAVE, AGENT, ERROR = (
-    "turn", "planner", "npc", "narrator", "epilogue", "engine", "monster", "notice", "save", "agent", "error",
-)
+# Record sources besides the agent roles (a model call's record carries its role: planner, npc, narrator, judge).
+TURN, ENGINE, ATTEMPT, SAVE = "turn", "engine", "attempt", "save"
 
 
 class LiveLog:
@@ -59,10 +56,10 @@ class LiveLog:
         self._turn_started = time.monotonic()
         self.emit(TURN, f'input "{player_input}"', input=player_input)
 
-    def end_turn(self, model_calls: int, steps: int, source: str) -> None:
+    def end_turn(self, model_calls: int, lines: int, source: str) -> None:
         seconds = time.monotonic() - (self._turn_started or time.monotonic())
-        self.emit(TURN, f"done: {model_calls} model calls, {steps} tool calls, {seconds:.1f} s, logged",
-                  model_calls=model_calls, steps=steps, seconds=round(seconds, 2), narration_source=source)
+        self.emit(TURN, f"done: {model_calls} model calls, {lines} spoken lines, {seconds:.1f} s, logged",
+                  model_calls=model_calls, lines=lines, seconds=round(seconds, 2), narration_source=source)
         self._turn_started = None
 
 

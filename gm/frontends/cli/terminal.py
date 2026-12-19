@@ -30,8 +30,7 @@ COMMANDS = ("look", "state", "help", "quit")
 
 # The log keeps to dim and bold: hues belong to the characters (D48), so an agent's line can wear its
 # character's color and nothing else in the log is mistaken for a person (D50).
-_CODES = {"header": "1", "name": "1", "gm": "33", "notice": "35", "log": "2", "error": "1", "agent": "2",
-          "monster": "33", "ok": "2"}
+_CODES = {"header": "1", "name": "1", "gm": "33", "notice": "35", "log": "2", "error": "1"}
 
 # Agents that play no character have their own hues, outside PALETTE so no world can give one to a person.
 AGENT_CODES = {"interpreter": "38;5;30"}  # teal (256-color)
