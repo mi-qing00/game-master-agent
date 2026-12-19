@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from gm.agents.llm import ModelReply
+from gm.agents.client import ModelReply
 from gm.core.dice import Dice
 from gm.core.storage import WORLDS
 from gm.engine.models.world import SocialState, SocialWorld

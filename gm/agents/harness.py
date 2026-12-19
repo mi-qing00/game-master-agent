@@ -23,7 +23,7 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from gm.agents.llm import ModelReply
+from gm.agents.client import ModelReply
 
 T = TypeVar("T", bound=BaseModel)
 CALL_TIMEOUT_S = 15.0
@@ -38,6 +38,7 @@ class CallRecord:
     actor: str
     why: str
     prompt_version: str
+    model: str | None = None  # the model that answered the last attempt
     latency_ms: int = 0
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
@@ -100,6 +101,7 @@ def call_model(llm: Any, *, key: str, role: str, actor: str, why: str, version: 
             record.outcome, record.error = "error", f"{type(exc).__name__}: {str(exc)[:200]}"
             break
         record.raw.append(reply.text)
+        record.model = reply.model
         record.prompt_tokens = (record.prompt_tokens or 0) + (reply.prompt_tokens or 0) or None
         record.completion_tokens = (record.completion_tokens or 0) + (reply.completion_tokens or 0) or None
         problem, value = _validate(reply.text, schema, check)

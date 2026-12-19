@@ -436,7 +436,7 @@ def test_an_npc_is_told_its_last_turn_and_what_came_of_it():
 
 def test_the_agreement_eval_compares_the_turn_and_witness_verdicts_by_fact():
     """D54: the eval's plumbing, offline: both paths see the same claim, and verdicts are compared by fact."""
-    from gm.agents.llm import ModelReply
+    from gm.agents.client import ModelReply
     from gm.engine.evals.evals import agreement_cases, run_agreement
     from tests.social_support import pending_ids
 

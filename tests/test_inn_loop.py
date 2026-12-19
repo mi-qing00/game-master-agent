@@ -7,8 +7,8 @@ import json
 import random
 import time
 
+from gm.agents.client import ModelReply
 from gm.agents.harness import call_model
-from gm.agents.llm import ModelReply
 from gm.core.dice import Dice
 from gm.core.storage import SessionFiles
 from gm.engine.models.protocol import InterpreterReply, NpcReply

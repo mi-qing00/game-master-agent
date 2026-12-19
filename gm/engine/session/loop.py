@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from gm.agents.harness import CALL_TIMEOUT_S, CallRecord, RecordedClient, call_model, parallel
+from gm.agents.usage import Usage
 from gm.core.dice import Dice
 from gm.core.live import Listener, LiveLog
 from gm.core.storage import save_state
@@ -101,6 +102,7 @@ class SocialLoop:
         self.files = files
         self.timeout_s = timeout_s
         self.live = LiveLog(files.live_path if files is not None else None, listeners)
+        self.usage = Usage()
 
     # ------------------------------------------------------------------ public
 
@@ -163,6 +165,7 @@ class SocialLoop:
             narration=narration, narration_source=source, timings=timings,
             state_before=before, state_after=self.state.model_copy(deep=True))
         self._save(event, new_events)
+        self.usage.add_all(calls)
         self.live.end_turn(len(calls), len(rnd.lines), source)
         return RoundOutcome(event=event, narration=narration, notices=rnd.notices, ended=self.ended, calls=calls,
                             source=source, passage=passage)

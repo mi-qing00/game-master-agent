@@ -1,8 +1,8 @@
 """The interpreter: reads the player's message into spoken lines and at most one deed (D28)."""
 
 import json
+import re
 
-from gm.agents.llm import split_quotes
 from gm.engine.models.world import HandleType
 from gm.engine.prompts.views import (
     accusations,
@@ -26,7 +26,15 @@ from gm.engine.rules.steps import dry_run, heard_after_walk, says_it, walk_targe
 
 INTERPRETER_VERSION = "interpreter-13.2"
 
+QUOTED = re.compile(r'"([^"]+)"|\u201c([^\u201d]+)\u201d')
 
+
+def split_quotes(text: str) -> tuple[list[str], str]:
+    """'show him the gold. "is this enough"' -> (["is this enough"], "show him the gold."). Done in code so
+    the interpreter never has to decide whether words in quotes were spoken: they always were."""
+    spoken = [(a or b).strip() for a, b in QUOTED.findall(text) if (a or b).strip()]
+    rest = " ".join(QUOTED.sub(" ", text).split())
+    return spoken, rest
 
 
 def interpreter_system(rnd: Round) -> str:

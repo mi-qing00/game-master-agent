@@ -21,8 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm.agents.llm import ZhipuClient  # noqa: E402
-from gm.core.config import Settings  # noqa: E402
+from gm.agents.profiles import AgentSettings  # noqa: E402
+from gm.agents.zhipu import ZhipuClient  # noqa: E402
 from gm.core.storage import WORLDS, SessionFiles  # noqa: E402
 from gm.engine.evals.evals import (  # noqa: E402
     FACT_SENTENCES,
@@ -57,11 +57,11 @@ def main() -> None:
     parser.add_argument("--keep-sessions", action="store_true", help="save each playthrough under saves/evals/")
     args = parser.parse_args()
 
-    settings = Settings.from_env()
+    settings = AgentSettings.from_env()
     llm = ZhipuClient(settings)
     world = load_social_world(WORLDS["blood_moon"])
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M")
-    report: dict = {"model": settings.model, "time": stamp, "runs": args.runs}
+    report: dict = {"model": llm.model, "time": stamp, "runs": args.runs}
     summary: list[str] = []
 
     if "interpreter" in args.only:
@@ -150,7 +150,7 @@ def main() -> None:
     out = ROOT / "saves" / "evals"
     out.mkdir(parents=True, exist_ok=True)
     (out / f"inn_{stamp}.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
-    (out / f"inn_{stamp}.md").write_text(f"# Blood Moon Inn evaluation\n\nModel `{settings.model}`, {stamp}\n\n"
+    (out / f"inn_{stamp}.md").write_text(f"# Blood Moon Inn evaluation\n\nModel `{llm.model}`, {stamp}\n\n"
                                          f"**{line}**\n\n```json\n{json.dumps(report, indent=1, default=str)[:60000]}"
                                          "\n```\n", encoding="utf-8")
     print(f"\nreport: saves/evals/inn_{stamp}.md")

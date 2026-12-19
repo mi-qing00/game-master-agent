@@ -15,8 +15,8 @@ import argparse
 import shutil
 import sys
 
-from gm.agents.llm import ZhipuClient
-from gm.core.config import Settings
+from gm.agents.profiles import AgentSettings
+from gm.agents.zhipu import ZhipuClient
 from gm.core.storage import DEFAULT_WORLD, WORLDS, SessionFiles, WorldMismatchError
 from gm.engine.session.loop import RoundOutcome, SocialLoop
 from gm.engine.session.storage import load_social_world, open_social, read_social_events
@@ -34,7 +34,7 @@ def main() -> None:
     parser.add_argument("--show", choices=LEVELS, default="demo",
                         help="how much of the agents' work to show while a round runs (default demo)")
     args = parser.parse_args()
-    play(args, Settings.from_env())
+    play(args, AgentSettings.from_env())
 
 
 def print_round(world, outcome: RoundOutcome, show: str) -> None:
@@ -64,7 +64,7 @@ def print_round(world, outcome: RoundOutcome, show: str) -> None:
             print(term.notice(item["text"]))
 
 
-def play(args: argparse.Namespace, settings: Settings) -> None:
+def play(args: argparse.Namespace, settings: AgentSettings) -> None:
     """One message is one round; NPCs act on their own."""
     world = load_social_world(WORLDS[args.world])
     term.set_names(name_styles(world))  # D48: every name spelled and colored the same, model prose included
@@ -75,9 +75,10 @@ def play(args: argparse.Namespace, settings: Settings) -> None:
         state, resumed = open_social(files, world)
     except WorldMismatchError as exc:
         sys.exit(f"{exc}\nStart over with: python cli.py --world {args.world} --session {args.session} --new")
-    loop = SocialLoop(world, state, ZhipuClient(settings), files=files,
+    llm = ZhipuClient(settings)
+    loop = SocialLoop(world, state, llm, files=files,
                       listeners=[printer("story" if args.quiet else args.show, world)])
-    print(term.log(f"Model: {settings.model}   Session: {args.session}   Log: {files.folder}"))
+    print(term.log(f"Model: {llm.model}   Session: {args.session}   Log: {files.folder}"))
     print()
     print(term.header(world.title))
     if resumed:
@@ -120,6 +121,8 @@ def play(args: argparse.Namespace, settings: Settings) -> None:
         print(term.header(f"{ending.title} ({ending.type.value})"))  # the one place the ending is named (D52)
         print(term.story(ending.epilogue))
     print(term.log(f"\nProgress saved in {files.folder}"))
+    if loop.usage.by_role_model:
+        print(term.log("Model use this sitting:\n" + loop.usage.summary()))
 
 
 if __name__ == "__main__":
