@@ -495,7 +495,7 @@ Asked to check the fixes for scalability and flexibility, not just the situation
 
 ## D29. Four packages: core, models, tool_engine, social (2026-12-16)
 
-**Status:** Partly replaced by D55: `gm/tool_engine` retires with the goblin world.
+**Status:** Replaced by D63 (the package layout after the goblin engine was deleted; D55 retired `gm/tool_engine`).
 
 `gm/` was 37 flat modules, with the goblin engine (v5) and the inn engine (v6) mixed together and shared
 code (dice, grid, model client, file writing) next to engine code. Now:
@@ -1484,7 +1484,7 @@ rounds replay with the witness default (no verdicts) and report the difference.
 
 ## D55. Product direction; the goblin world is archived (2026-12-18, CEO review; ruling C1 2026-12-19)
 
-**Status:** Accepted (the archive itself lands in roadmap M1).
+**Status:** Accepted. The archive landed in roadmap M1 (2026-12-19): the goblin engine is deleted; its graded code stays on `main`.
 
 **Scenarios.**
 1. Port the goblin world onto the inn's primitives (TODOS, D1's follow-up): a day of work so a world no one
@@ -1618,3 +1618,40 @@ still makes sense; a session summary at the end. Not every criterion is required
 state or what the player sees, and runs off the game's path. Its criteria are defined once and shared with
 D60's graders; its model comes from D60's judge pool, never the model it audits. Later it may grow into an
 on-path rule enforcer or safety guard: that will be its own decision. Replaces D35.
+
+## D63. One engine, split by concern: core, agents, engine, front ends (2026-12-19, roadmap M1)
+
+**Status:** Accepted.
+
+With the goblin engine gone (D55), `gm/social` held five concerns in one flat folder (rules, prompts, the session
+loop, terminal output, eval tooling), the world schema imported the terminal's palette, and two prompts imported
+the terminal's screens. The long-term aim is one engine that hosts many games, played in a terminal today and a
+browser later.
+
+**Scenarios.**
+1. A web front end arrives (M6). With output code inside the engine, the browser would get text formatted for a
+   terminal, or the engine would grow a second display path. With a front-end layer, the web is a second front
+   end on the same session and events, and the engine never knows which one is listening.
+2. A second model, or a per-role model, is tried (F11, M3). With model choice spread over config, the client and
+   role names, each experiment edits three places; with an agents layer, a role's model is one setting, and
+   token use is counted in one place.
+3. A second game arrives (M7). One engine per game (`engines/social`, `engines/x`) would duplicate every
+   mechanic; one engine composed from mechanic modules, each with strategies a world chooses, makes the game
+   data.
+
+**Decision.** Four packages, dependencies pointing inward, enforced by `tests/test_layers.py`:
+
+    gm/frontends  how the player sees and types (cli/ today, web/ later); imports anything
+    gm/engine     the one engine: models/ (world file, state, replies), rules/ (pure), prompts/, session/, evals/
+    gm/agents     the model gateway: client and harness; knows no game
+    gm/core       dice, geometry, schema base, config, live log, storage; knows no game and no model
+
+Inside the engine, session and evals may import prompts, prompts may import rules, and rules import only models.
+A modular monolith, not services: a round's order is a rule (exact replay depends on it), model time dominates
+latency, and sessions, not rounds, are what scale out. The boundaries above are where a service could split later
+(the model gateway first). Replaces D29.
+
+**Direction (designed in M2 with the state, D57).** The engine becomes a composition of mechanic modules (space,
+perception, speech, minds, items, scheduling), each owning its slice of the state and offering strategies a
+world selects by name and version; the record stores the composition, so an old session replays with the
+strategies it was played with.

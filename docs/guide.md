@@ -1,9 +1,10 @@
 # Guide: everything the project does
 
-This guide explains every feature: how to play both worlds, what the screen shows, what each session writes
+This guide explains every feature: how to play, what the screen shows, what each session writes
 to disk, and every tool, script, eval and test. Why things work the way they do is in
 [system-design.md](system-design.md) and [agent-design.md](agent-design.md). Each decision is in
-[decisions.md](decisions.md), numbered D1 to D52.
+[decisions.md](decisions.md); the ones in force are in [architecture-decisions.md](architecture-decisions.md).
+The first world, a goblin adventure, was archived in milestone M1 (D55); its code and its guide stay on `main`.
 
 Contents
 
@@ -11,14 +12,13 @@ Contents
 2. [Starting a game](#2-starting-a-game)
 3. [Blood Moon Inn: the story and how to play it](#3-blood-moon-inn-the-story-and-how-to-play-it)
 4. [Blood Moon Inn: the rules the player meets](#4-blood-moon-inn-the-rules-the-player-meets)
-5. [The goblin world](#5-the-goblin-world)
-6. [Reading the screen](#6-reading-the-screen)
-7. [What a session writes to disk](#7-what-a-session-writes-to-disk)
-8. [Tools and scripts](#8-tools-and-scripts)
-9. [Evaluations](#9-evaluations)
-10. [Tests](#10-tests)
-11. [Configuration](#11-configuration)
-12. [Extending a world](#12-extending-a-world)
+5. [Reading the screen](#5-reading-the-screen)
+6. [What a session writes to disk](#6-what-a-session-writes-to-disk)
+7. [Tools and scripts](#7-tools-and-scripts)
+8. [Evaluations](#8-evaluations)
+9. [Tests](#9-tests)
+10. [Configuration](#10-configuration)
+11. [Extending a world](#11-extending-a-world)
 
 ---
 
@@ -30,7 +30,7 @@ Requires Python 3.11 or newer.
 cd game_master_agent
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # requirements.txt plus ruff, the linter
 ```
 
 This takes about 30 seconds. Then copy `.env.example` to `.env` and put your Zhipu key in it. `.env` is in
@@ -40,24 +40,24 @@ This takes about 30 seconds. Then copy `.env.example` to `.env` and put your Zhi
 ZAI_API_KEY=your-key-here
 ```
 
-The tests, the replay and the scripted demo need no key. Everything that talks to the model does.
+The check (`ruff check . && python -m pytest -q`) and the replay need no key. Everything that talks to the model
+does. The same check runs in CI on Python 3.11 and 3.12 for every push to `dev`.
 
 ## 2. Starting a game
 
 ```bash
-python cli.py --world blood_moon --session inn --new   # start the Blood Moon Inn
-python cli.py --world blood_moon --session inn         # resume it
-python cli.py                                          # the goblin world, session "demo" (resume or start)
-python cli.py --new                                    # the goblin world, started over
+python cli.py --session inn --new   # start the Blood Moon Inn
+python cli.py --session inn         # resume it
+python cli.py                       # session "demo" (resume or start)
 ```
 
 | Flag | Default | What it does |
 | --- | --- | --- |
-| `--world` | `goblin` | Which world: `goblin` or `blood_moon` |
+| `--world` | `blood_moon` | Which world (the shipped worlds are listed in `gm/core/storage.py`) |
 | `--session` | `demo` | The save folder's name, under `saves/` |
 | `--new` | off | Delete this session and start over |
-| `--show` | `demo` | How much of the agents' work you see while a round runs: `story`, `demo` or `debug` (Blood Moon Inn) |
-| `--quiet` | off | The same as `--show story`; in the goblin world, hides the live system log |
+| `--show` | `demo` | How much of the agents' work you see while a round runs: `story`, `demo` or `debug` |
+| `--quiet` | off | The same as `--show story` |
 
 **Slash commands.** Any line that starts with `/` is a command. It never reaches the model and never costs a
 round, so a typo like `/stat` costs nothing.
@@ -70,7 +70,8 @@ round, so a typo like `/stat` costs nothing.
 | `/quit` | Quit. Every round is already saved; Ctrl+C works too |
 
 **Resuming** shows the moon, the last round's story and your objective. A save from an older world version is
-refused by name; start it again with `--new`.
+refused by name; start it again with `--new`. **Leaving** prints the model calls and tokens used, per role and
+model; calls whose tokens the provider did not report are counted apart, never as zero.
 
 ## 3. Blood Moon Inn: the story and how to play it
 
@@ -193,36 +194,10 @@ and shows what going on would mean. A second try is your choice, and it ends the
 **Refusals.** A deed the world does not allow is refused with the reason ("Not done: Red Riding Hood is not
 holding the silver knife."). A message whose every deed was refused passes no time.
 
-## 5. The goblin world
+## 5. Reading the screen
 
-The first world (v4/v5), kept whole. An 11 by 5 tile map with two zones joined by a gate that starts closed.
-
-```text
-###########
-#..M.#....#      M  Odo the merchant: sells a sword for your bag of gold
-#....G..g.#      G  gate: closed until you open it; you cannot see past it
-#P...#....#      g  goblin: hidden at first; chases you in the cave, fights on contact
-###########      P  you, starting with 10 HP, attack 1 and a bag of gold
-  village  cave
-```
-
-| Action | Example argument | What it does |
-| --- | --- | --- |
-| `move` | `{"to": "merchant"}` or `{"direction": "east", "steps": 2}` | Finds the path and walks up to 4 tiles, stopping next to the target |
-| `interact` | `{"target": "gate"}`, `{"target": "merchant", "say": "what's next?"}` | Opens the gate, or talks to the merchant |
-| `use_item` | `{"item": "gold", "target": "merchant"}`, `{"item": "sword"}` | Trades gold for the sword, or equips it (attack 1 to 3) |
-| `attack` | `{"target": "goblin"}` | d20 roll, 8 or more hits, damage equals your attack |
-
-The planner can also stop without a tool: `done` (finished, or only a question), `decline` (no tool can do it:
-magic, cheats, an item that does not exist) or `clarify` (the message could mean different things, so the game
-master asks back). Combat starts when you and the goblin become adjacent. Both roll initiative (d20, ties to
-you); then each side gets one action per round. Exploration allows up to 3 tools per message. Every illegal
-proposal is refused with a reason code (`gate_closed`, `target_not_adjacent`, `item_not_in_inventory`) and leaves
-the state unchanged. Monster HP is never shown, only how hurt it looks.
-
-## 6. Reading the screen
-
-Both games print through `gm/core/terminal.py`, one style per role:
+The engine hands each round to the front end as plain data (`gm/engine/session/output.py`); the terminal prints
+it through `gm/frontends/cli/terminal.py`, one style per role:
 
 | Role | Looks like | Used for |
 | --- | --- | --- |
@@ -253,43 +228,38 @@ understood them), prose again. At `demo` and `debug`, notices (») follow.
 | `demo` | Each agent's decision as it is made: who acted and why it got a turn, its intent, and the deed it chose in plain words, marked ✓ ok or ✗ fell back to a safe default, with each refused attempt shown as ↺ the moment it is refused, beside its problem. Then the engine's refusals, the deeds it allowed, the world rules that fired, and the ending. An agent that plays a character prints in that character's colour; the interpreter in teal; the engine dim |
 | `debug` | Every engine record |
 
-In the goblin world the live system log prints each model call, each engine verdict with the state it changed,
-and each save, as it happens. `python scripts/tail_live.py --session <name>` follows it from a second terminal.
+The live system log records each model call, each engine verdict and each save as it happens;
+`python scripts/tail_live.py --session <name>` follows it from a second terminal.
 
-## 7. What a session writes to disk
+## 6. What a session writes to disk
 
 Everything is written as it happens under `saves/<session>/`, so a crash loses nothing that was finished.
 
-| File | World | What it holds |
-| --- | --- | --- |
-| `state.json` | both | The saved state, written atomically after each round or turn |
-| `events.jsonl` | both | Append-only debug trace: every model call (prompt, raw reply, accepted decision, outcome, time), every engine verdict, the dice. Replay reads this |
-| `chronicle.jsonl` | inn | What happened and who perceived it, one event per line, with each event's witnesses |
-| `transcript.md` | both | A readable account of each round: inputs, each model call, engine results, narration. Open it in a Markdown preview |
-| `live.jsonl` | both | The live system log |
-| `review.md` | inn | Written by the session review (section 8) |
-| `consistency.md` | goblin | Written by the consistency checker (section 8) |
+| File | What it holds |
+| --- | --- |
+| `state.json` | The saved state, written atomically after each round |
+| `events.jsonl` | Append-only debug trace: every model call (prompt, raw reply, accepted decision, the model that answered, outcome, time), every engine verdict, the dice. Replay reads this |
+| `chronicle.jsonl` | What happened and who perceived it, one event per line, with each event's witnesses |
+| `transcript.md` | A readable account of each round: inputs, each model call, engine results, narration. Open it in a Markdown preview |
+| `live.jsonl` | The live system log (telemetry, not the player's screen) |
+| `review.md` | Written by the session review (section 7) |
 
-## 8. Tools and scripts
+## 7. Tools and scripts
 
 | Command | Model? | What it does |
 | --- | --- | --- |
 | `python scripts/replay_inn.py docs/samples/inn` | no | Replays a recorded inn session from its logged replies and dice and reports which rounds come out the same. Refuses a recording from another world version (exit 2) |
 | `python scripts/review_session.py saves/inn` | yes | Asks the reaction judge about every NPC turn (does it follow from what that NPC knows, did its words or gesture give away something it keeps, did it use knowledge it lacks, did it move the story) and writes `review.md`. `--rounds 3 4` for some rounds only |
-| `python scripts/eval_inn.py` | yes | The inn evaluations (section 9) |
-| `python scripts/eval_planner.py --settings low` | yes | The goblin planner evaluation (section 9) |
-| `python scripts/check_consistency.py --session demo` | no | Compares every goblin narration with the engine's record (a weapon used while bare-handed, a monster named before it was seen, HP as a number, NPC lines not quoted exactly) and writes `consistency.md` |
-| `python scripts/benchmark_reasoning.py` | yes | Times each reasoning setting (`default`, `low`, `high`, `off`) per role and shows which the API accepts |
-| `python scripts/play_scripted.py --reset` then `python scripts/play_scripted.py` | no | The goblin game scripted, in two processes: part 1 plays the village and exits, part 2 loads the save from disk and finishes the fight. Part 1 shows one `ILLEGAL [gate_closed]` and ends at turn 6 with attack 3; part 2 opens with `Welcome back.` and ends with `Every monster has fallen. You have won.` |
+| `python scripts/eval_inn.py` | yes | The inn evaluations (section 8) |
 | `python scripts/draw_inn_map.py` | no | Draws the inn map from the world file into `docs/assets/blood_moon_map.svg`, and the PNG when `rsvg-convert` is installed |
-| `python scripts/export_schemas.py` | no | Regenerates `schemas/` from the Pydantic models. A test fails until you run it after changing `gm/models/` |
+| `python scripts/export_schemas.py` | no | Regenerates `schemas/` from the Pydantic models. A test fails until you run it after changing `gm/engine/models/` |
 | `python scripts/tail_live.py --session demo` | no | Follows a session's live log from another terminal; `--all` prints earlier records first |
 
 **Recorded sample runs.** [samples/inn/](samples/inn/) is a Blood Moon Inn game that reaches The
 Hunter's Night in 7 messages, recorded on world v4. The world is now v5, so the replay script refuses it until
-it is recorded again. A 20-message goblin playtest at v4 is archived outside the public repo.
+it is recorded again.
 
-## 9. Evaluations
+## 8. Evaluations
 
 Evaluations call the real model, measure, and write a report to `saves/evals/`. They measure; they guarantee
 nothing. The test sentences never appear in any prompt (a test checks this).
@@ -335,17 +305,14 @@ Earlier results, one line per milestone (all `glm-5.3-flash`):
 | D47 to D49 (story v4) | full | the latest run above |
 | D54 (witness call per character; the judgment eval gives play's reasons) | judgment, agreement | 13/13 (1 run, `inn_20261217_1921`), 23/27 (3 of the 4 differences are one borderline case that flips on both paths) |
 
-**The goblin planner.** `python scripts/eval_planner.py --settings low` (about 5 minutes) runs 23 fixed game
-moments (ambiguous speech, commands, illegal actions, whole turns) 3 times each. Expected: `low 69/69 correct`.
-The last recorded report is archived with the goblin sample run.
-
-## 10. Tests
+## 9. Tests
 
 ```bash
-python -m pytest -q
+ruff check . && python -m pytest -q
 ```
 
-About 2 seconds, no API key. Expected: `628 passed`. The inn's engine tests run on a small world built in code
+About 2 seconds, offline: `tests/conftest.py` clears every `ZAI_` variable, ignores `.env` and blocks network
+connections for every test, so nothing can reach a real model. Expected: `472 passed`. The inn's engine tests run on a small world built in code
 (`tests/rules_world.py`: a guard, a keeper, a cook and a wolf in two rooms), so rewriting the story cannot
 break them. Only `test_inn_world.py` reads the shipped story.
 
@@ -365,24 +332,14 @@ break them. Only `test_inn_world.py` reads the shipped story.
 | `test_inn_display.py` | Demo mode: each agent's intent and deed in plain words, character colours, refusals, witness summaries, NPC intent kept private |
 | `test_judge.py` | The reaction judge and the session review that rebuilds each NPC prompt from the log |
 | `test_inn_world.py` | The shipped story: it loads, cards keep their secrets and hold no if-then lines, the room key, leaving, the kitchen's evidence, the Innkeeper's layered secrets, each ending by its route, the narrator told the night ends and never given an epilogue |
-| `test_goblin_commands.py` | The goblin world through its data-declared commands |
-| `test_layers.py` | Package boundaries: `core` imports neither engine, and the engines never import each other |
-| `test_schemas.py` | `world.json` and saves match their schemas; bad files fail with the field named |
-| `test_grid.py` | Paths, walls, the closed gate, movement limits; a 400-step random fuzz never breaks map rules |
-| `test_tools.py` | Every goblin reason code fires on its illegal case and changes nothing |
-| `test_monster.py` | The goblin waits, chases, attacks, and never leaves the cave |
-| `test_persistence.py` | Save and resume is exact; a crash during saving cannot corrupt the file |
-| `test_replay.py` | A logged goblin turn re-runs to the same result; a tampered log is detected |
-| `test_agent.py` | The goblin three-role loop with a scripted model: tool chaining, recovery, cheating, bad JSON, limits, API failure, each role sees only its own context |
-| `test_perception.py` | The model never learns about things the character has not seen |
-| `test_modes.py` | Combat starts on contact, initiative order, one action each per round; victory ends with an epilogue |
-| `test_npc_and_notices.py` | NPC facts follow the state; notices report rolls, items and refusals; monster HP stays hidden |
-| `test_transcript.py`, `test_live.py` | The readable transcript and the live log, in order, surviving a crash mid-turn |
-| `test_checks.py` | The consistency checker flags contradictions and passes clean narration |
-| `test_evals.py` | The planner eval builds its moments correctly and its sentences never leak into the prompt |
-| `test_goblin_planner.py`, `test_goblin_dialogue.py`, `test_goblin_knowledge.py` | The planner's memory, clarify and plan held in code; gestures, quotes and dialogue acts; the scene, prices learned by asking, rumours |
+| `test_engine_output.py` | The round view a front end gets: JSON with no terminal codes, prose and lines in order, the game master's questions apart from story, and the terminal printing a round from the view alone |
+| `test_agents.py` | Per-role profiles (defaults, one role's model changed alone, bad settings named), JSON mode from the profile, the model named on each call, usage totals that count unreported tokens apart |
+| `test_core_storage.py`, `test_core_live.py`, `test_core_geometry.py`, `test_core_schemas.py` | Shared core on the rules world: atomic saves, events round-trip, resume, refused saves; the live log in order and surviving a crash mid-round; tile neighbours; committed schemas match the models |
+| `test_offline.py` | The offline guard itself: no key is visible, a network connection fails loudly |
+| `test_layers.py` | Package boundaries (D63): `frontends -> engine -> agents -> core`, and inside the engine `session, evals -> prompts -> rules -> models` |
+| `test_decision_refs.py` | Code cites only decisions that exist and are in force; every accepted decision is in the current picture |
 
-## 11. Configuration
+## 10. Configuration
 
 All settings come from `.env` (or the shell). Only the key is required.
 
@@ -391,18 +348,18 @@ All settings come from `.env` (or the shell). Only the key is required.
 | `ZAI_API_KEY` | none | The Zhipu API key |
 | `ZAI_BASE_URL` | `https://api.z.ai/api/paas/v4` | The endpoint |
 | `ZAI_MODEL` | `glm-5.3-flash` | The model every role uses |
+| `ZAI_MODEL_PLANNER`, `_NPC`, `_NARRATOR`, `_JUDGE` | `ZAI_MODEL` | One role's model (`PLANNER` is the interpreter) |
 | `ZAI_TEMPERATURE` | `0.6` | Sampling temperature |
 | `ZAI_TIMEOUT_S` | `60` | The client's own timeout (the harness waits 15 s per inn call) |
-| `ZAI_REASONING_PLANNER`, `_NPC`, `_NARRATOR`, `_EPILOGUE` | `low` | Reasoning setting per role (`default`, `low`, `high`, `max`, `off`) |
+| `ZAI_REASONING_PLANNER`, `_NPC`, `_NARRATOR` | `low` | Reasoning setting per role (`default`, `low`, `high`, `max`, `off`) |
 | `ZAI_REASONING_JUDGE` | `high` | The reaction judge's reasoning |
-| `GM_MAX_TOOL_CALLS` | `3` | Goblin world: tools per message in exploration |
 | `NO_COLOR` | unset | Any value turns colour off |
 
-## 12. Extending a world
+## 11. Extending a world
 
-**Blood Moon Inn (the social engine).** A new character, item, fixture, fact, rule, command, ending, objective
+**A world (the engine reads it as data).** A new character, item, fixture, fact, rule, command, ending, objective
 or seed event is a change to `data/blood_moon.json` only, checked against `schemas/social_world.schema.json`
-and by the loader. A new kind of requirement or effect is one function in `gm/social/primitives.py`,
+and by the loader. A new kind of requirement or effect is one function in `gm/engine/rules/primitives.py`,
 registered with its arguments; an effect also declares how it looks (`seen=`), and the loader then refuses
 any rule that shows it with no words. Raise `world_version` when a change makes old saves wrong.
 
@@ -410,13 +367,4 @@ The loader refuses, by name: unknown handles, a command that succeeds with no ef
 no words, an appearance that says where someone stands, a colour outside the palette, a fixture touching no
 room, a seed naming an unknown character.
 
-**The goblin world (the tool engine).**
-
-| To add | Change |
-| --- | --- |
-| Another merchant, item or monster of an existing kind | `data/world.json` only |
-| A new action | One module in `gm/tool_engine/tools/`, one `ActionName`, one registry entry |
-| A new item effect | One effect model, one `ItemEffectType`, one handler in `gm/tool_engine/effects.py` |
-| A new monster behaviour | One function in `gm/tool_engine/behaviors.py`, one `Behavior` value |
-
-After changing anything in `gm/models/`, run `python scripts/export_schemas.py` and commit `schemas/`.
+After changing anything in `gm/engine/models/`, run `python scripts/export_schemas.py` and commit `schemas/`.

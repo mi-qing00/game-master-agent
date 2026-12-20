@@ -17,11 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from gm.core.config import Settings  # noqa: E402
-from gm.core.llm import ZhipuClient  # noqa: E402
+from gm.agents.profiles import AgentSettings  # noqa: E402
+from gm.agents.zhipu import ZhipuClient  # noqa: E402
 from gm.core.storage import WORLDS  # noqa: E402
-from gm.social.review import CannotReview, judge_turns, npc_turns, report  # noqa: E402
-from gm.social.storage import load_social_world, read_social_events  # noqa: E402
+from gm.engine.evals.review import CannotReview, judge_turns, npc_turns, report  # noqa: E402
+from gm.engine.session.storage import load_social_world, read_social_events  # noqa: E402
 
 
 def main() -> int:
@@ -42,7 +42,7 @@ def main() -> int:
     if not turns:
         print("nothing to review")
         return 1
-    judge_turns(ZhipuClient(Settings.from_env()), turns)
+    judge_turns(ZhipuClient(AgentSettings.from_env()), turns)
     text = report(turns)
     (args.folder / "review.md").write_text(text, encoding="utf-8")
     for t in turns:

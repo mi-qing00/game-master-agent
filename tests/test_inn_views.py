@@ -5,12 +5,12 @@ Runs on the small world built in code (tests/rules_world.py).
 
 import json
 
-from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social.prompts.interpreter import check_interpreter
-from gm.social.prompts.narrator import RoundPassage, narrator_user
-from gm.social.prompts.npc import check_npc, npc_user
-from gm.social.prompts.views import claim_row, kept_facts, people
-from gm.social.round import add_claim, believe, believes
+from gm.engine.models.protocol import InterpreterReply, NpcReply
+from gm.engine.prompts.interpreter import check_interpreter
+from gm.engine.prompts.narrator import RoundPassage, narrator_user
+from gm.engine.prompts.npc import check_npc, npc_user
+from gm.engine.prompts.views import claim_row, kept_facts, people
+from gm.engine.rules.minds import add_claim, believe, believes
 from tests.rules_world import BY_GUARD, BY_KEEPER, fresh_rules, guard_with_keeper, rules_round
 from tests.social_support import fresh, inn, make_round, place
 
@@ -61,7 +61,7 @@ def test_guarded_fact_is_kept_when_someone_in_the_conversation_is_not_trusted():
 
 
 def test_persuaded_listener_is_told_the_words_land():
-    from gm.social import commands
+    from gm.engine.rules import commands
 
     _, state, rnd = rules_round(rolls=[20])
     place(state, "player", (9, 2))
@@ -286,7 +286,7 @@ def test_reading_refused_for_a_reason_true_of_the_world_is_not_sent_back():
 
 
 def test_handed_finds_an_item_given_in_one_sentence():
-    from gm.social.handover import handed
+    from gm.engine.rules.handover import handed
 
     world, _ = fresh_rules()
     assert handed(world, "He hands her the rope.", speech=False) == ["rope"]
@@ -324,7 +324,7 @@ def test_words_offering_what_he_does_not_hold_are_sent_back():
 
 
 def test_item_words_come_from_the_data():
-    from gm.social.handover import item_words
+    from gm.engine.rules.handover import item_words
 
     world, _ = fresh_rules()
     world.items["rope"].called = ["cord"]
@@ -343,8 +343,8 @@ def test_the_prompts_say_where_each_person_in_the_room_stands():
 
 def test_the_interpreter_check_sends_back_params_that_do_not_fit_the_command():
     """Sample run (D49): take read with an extra "fixture" param was refused as if the world said no."""
-    from gm.models.social_protocol import InterpreterReply
-    from gm.social.prompts.interpreter import check_interpreter
+    from gm.engine.models.protocol import InterpreterReply
+    from gm.engine.prompts.interpreter import check_interpreter
 
     _, _, rnd = rules_round()
     problem = check_interpreter(rnd)(InterpreterReply(kind="act", command="give",
@@ -354,7 +354,7 @@ def test_the_interpreter_check_sends_back_params_that_do_not_fit_the_command():
 
 def test_a_hand_over_word_used_as_a_noun_is_no_hand_over():
     """D53: "eyes on his hands" beside a rifle was read as handing the rifle over, and the turn was lost."""
-    from gm.social.handover import handed
+    from gm.engine.rules.handover import handed
 
     world = inn()
     gesture = "keeps the rifle in the crook of his arm and looks the Woodcutter over slowly, eyes on his hands"
@@ -364,7 +364,7 @@ def test_a_hand_over_word_used_as_a_noun_is_no_hand_over():
 
 
 def test_the_item_must_come_soon_after_the_hand_over_word():
-    from gm.social.handover import handovers
+    from gm.engine.rules.handover import handovers
 
     world = inn()
     assert handovers(world, "She passes slowly along the counter and the long wall toward the stew", speech=False) == []
@@ -372,7 +372,7 @@ def test_the_item_must_come_soon_after_the_hand_over_word():
 
 
 def test_the_problem_quotes_the_matched_words_and_says_what_would_work():
-    from gm.social.handover import handover_problem
+    from gm.engine.rules.handover import handover_problem
 
     world, state = fresh()
     rnd = make_round(world, state)

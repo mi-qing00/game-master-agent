@@ -2,8 +2,8 @@
 changed outside the log.
 """
 
-from gm.models.social import Belief, Status
-from gm.social.engine import (
+from gm.engine.models.world import Belief, Status
+from gm.engine.rules.steps import (
     invariants,
 )
 from tests.rules_world import (
@@ -39,7 +39,7 @@ def test_invariant_catches_two_shots_and_double_turns():
 
 
 def test_status_view_tells_detained_from_held_still():
-    from gm.social.prompts.views import people
+    from gm.engine.prompts.views import people
 
     world, state = fresh_rules()
     state.characters["wolf"].statuses.append(Status(name="detained", since=1, until=2))

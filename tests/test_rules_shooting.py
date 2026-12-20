@@ -4,14 +4,11 @@ helper, the silver test, each shoot case's ending (D42), and world rules that fi
 
 import pytest
 
-from gm.social import commands
-from gm.social.engine import (
+from gm.engine.rules import commands
+from gm.engine.rules.minds import change_score, label
+from gm.engine.rules.primitives import Ctx, first_failure, run_effects
+from gm.engine.rules.steps import (
     end_round,
-)
-from gm.social.primitives import Ctx, first_failure, run_effects
-from gm.social.round import (
-    change_score,
-    label,
 )
 from tests.rules_world import (
     BY_KEEPER,
@@ -77,7 +74,7 @@ def test_each_shoot_case_ends_the_night_its_way(target, exposed, held, ending):
 
 
 def test_the_silver_test_exposes_the_wolf_without_showing_it():
-    from gm.social.prompts.views import people
+    from gm.engine.prompts.views import people
 
     world, state = fresh_rules()
     state.holders["silver"] = "player"

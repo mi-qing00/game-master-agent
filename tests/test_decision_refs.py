@@ -18,7 +18,6 @@ CITATION = re.compile(r"\bD(\d{1,3})(?:\.\d+)?\b")
 
 # Replaced decisions still cited in code, each with the change that removes the citation. Shrink, never grow.
 REPLACED_BUT_CITED = {
-    1: "the goblin engine, deleted in roadmap M1 (D55)",
     35: "the reaction judge, replaced by the round auditor (D62)",
 }
 

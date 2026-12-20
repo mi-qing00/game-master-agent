@@ -7,15 +7,15 @@ import json
 import random
 import time
 
+from gm.agents.client import ModelReply
+from gm.agents.harness import call_model
 from gm.core.dice import Dice
-from gm.core.harness import call_model
-from gm.core.llm import ModelReply
 from gm.core.storage import SessionFiles
-from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social.chronicle import perceived
-from gm.social.loop import CLARIFY_DEFAULT, SocialLoop, recap, replay_round
-from gm.social.round import believes, label
-from gm.social.storage import read_social_events
+from gm.engine.models.protocol import InterpreterReply, NpcReply
+from gm.engine.rules.chronicle import perceived
+from gm.engine.rules.minds import believes, label
+from gm.engine.session.loop import CLARIFY_DEFAULT, SocialLoop, recap, replay_round
+from gm.engine.session.storage import read_social_events
 from tests.rules_world import fresh_rules, guard_with_keeper, rules_world
 from tests.social_support import Script, act, believe_all, make_round, pending_ids, place, play
 
@@ -150,12 +150,12 @@ def test_a_witness_call_shows_only_that_characters_own_mind():
 
 def test_the_turn_and_the_witness_call_judge_from_the_same_view():
     """D54: the briefing's mind and memory lines are one builder's output, wherever the character judges."""
-    from gm.social.prompts.judgment import JudgmentView
-    from gm.social.prompts.npc import npc_user, witness_user
+    from gm.engine.prompts.judgment import JudgmentView
+    from gm.engine.prompts.npc import npc_user, witness_user
 
     world, state = guard_with_keeper()
     rnd = make_round(world, state)
-    from gm.social.round import add_claim
+    from gm.engine.rules.minds import add_claim
 
     add_claim(rnd, "keeper", "a_wolf", "player")
     view = JudgmentView(rnd, "keeper")
@@ -178,9 +178,9 @@ def test_witness_calls_have_their_own_budget():
 
 
 def test_a_witness_reply_missing_a_verdict_or_naming_a_foreign_judgment_is_sent_back():
-    from gm.models.social_protocol import WitnessReply
-    from gm.social.prompts.npc import check_witness
-    from gm.social.round import add_claim
+    from gm.engine.models.protocol import WitnessReply
+    from gm.engine.prompts.npc import check_witness
+    from gm.engine.rules.minds import add_claim
 
     world, state = guard_with_keeper()
     rnd = make_round(world, state)
@@ -362,7 +362,7 @@ def test_verdicts_on_non_claims_are_one_quiet_record():
 
 
 def test_unnamed_you_goes_to_whom_she_last_spoke_to():
-    from gm.social.prompts.interpreter import interpreter_user
+    from gm.engine.prompts.interpreter import interpreter_user
 
     loop = _loop(Script([act("talk", params={"to": ["keeper"], "words": "For my room."})]))
     loop.run_round("(scripted)")

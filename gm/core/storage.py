@@ -1,10 +1,10 @@
-"""Files on disk, shared by both engines. Every read and write goes through a Pydantic model.
+"""Files on disk, shared by every world. Every read and write goes through a Pydantic model.
 
 saves/<session_id>/state.json    current truth, rewritten atomically after every step
 saves/<session_id>/events.jsonl  append-only history, one line per player input
 saves/<session_id>/live.jsonl    the live system log
 
-Loading a world or a save is each engine's own (tool_engine/storage.py, social/storage.py).
+Loading a world or a save belongs to the engine (social/storage.py).
 """
 
 import json
@@ -16,8 +16,8 @@ from typing import Any
 from pydantic import BaseModel
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_WORLD = PROJECT_ROOT / "data" / "world.json"
-WORLDS = {"goblin": DEFAULT_WORLD, "blood_moon": PROJECT_ROOT / "data" / "blood_moon.json"}
+WORLDS = {"blood_moon": PROJECT_ROOT / "data" / "blood_moon.json"}
+DEFAULT_WORLD = "blood_moon"
 DEFAULT_SAVES = PROJECT_ROOT / "saves"
 
 
@@ -59,8 +59,7 @@ def append_event(event: BaseModel, path: Path) -> None:
 
 
 class SessionFiles:
-    """Paths for one session. Each engine opens it its own way (tool_engine/storage.open_session,
-    social/storage.open_social)."""
+    """Paths for one session; the engine opens it (social/storage.open_social)."""
 
     def __init__(self, session_id: str, saves_dir: Path = DEFAULT_SAVES) -> None:
         self.session_id = session_id

@@ -4,11 +4,11 @@ import json
 
 import pytest
 
+from gm.agents.harness import RecordedClient
 from gm.core.dice import Dice
-from gm.core.harness import RecordedClient
-from gm.core.judge import ReactionVerdict, flags, judge_turn, judge_user
-from gm.social.loop import SocialLoop
-from gm.social.review import CannotReview, engine_note, npc_turns, report
+from gm.engine.evals.judge import ReactionVerdict, flags, judge_turn, judge_user
+from gm.engine.evals.review import CannotReview, engine_note, npc_turns, report
+from gm.engine.session.loop import SocialLoop
 from tests.rules_world import fresh_rules
 from tests.social_support import Script, act
 

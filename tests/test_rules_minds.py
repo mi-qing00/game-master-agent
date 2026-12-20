@@ -6,29 +6,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from gm.models.social import Manner, SocialWorld
-from gm.models.social_protocol import InterpreterReply
-from gm.social import commands
-from gm.social.engine import (
+from gm.engine.models.protocol import InterpreterReply
+from gm.engine.models.world import Manner, SocialWorld
+from gm.engine.prompts.npc import npc_user
+from gm.engine.prompts.views import kept_facts
+from gm.engine.rules import commands
+from gm.engine.rules.leaks import check_round, mentions
+from gm.engine.rules.minds import add_claim, believe, believes, change_score, doubt, judge_claim, label, persuasion_roll
+from gm.engine.rules.primitives import Ctx
+from gm.engine.rules.speech import WITHHELD, guarded, speak
+from gm.engine.rules.steps import (
     end_round,
     invariants,
     player_action,
 )
-from gm.social.leaks import check_round, mentions
-from gm.social.primitives import Ctx
-from gm.social.prompts.npc import npc_user
-from gm.social.prompts.views import kept_facts
-from gm.social.round import (
-    add_claim,
-    believe,
-    believes,
-    change_score,
-    doubt,
-    judge_claim,
-    label,
-    persuasion_roll,
-)
-from gm.social.speech import WITHHELD, guarded, speak
 from tests.rules_world import (
     BY_COOK,
     BY_GUARD,
@@ -53,7 +44,7 @@ def _guard_says(words, facts=(), trusted=False, volume="talk"):
 
 
 def test_a_conclusion_from_clues_is_suspicion_until_proof():
-    from gm.social.round import believe
+    from gm.engine.rules.minds import believe
 
     data = rules_world_data()
     rule_named(data, "clue_chain")["then"][0]["strong"] = False
@@ -188,7 +179,7 @@ def test_one_werewolf_own_evidence_is_not_replaced_by_hearsay():
 
 
 def test_a_claim_that_would_replace_an_accusation_says_so():
-    from gm.social.prompts.judgment import JudgmentView
+    from gm.engine.prompts.judgment import JudgmentView
 
     _, state, rnd = rules_round()
     judge_claim(rnd, "guard", add_claim(rnd, "guard", "a_cook", "wolf").id, "believe")
@@ -294,7 +285,7 @@ def test_guarded_fact_is_held_back_until_cooperative():
 
 
 def test_persuasion_opens_a_guarded_fact_only_to_the_persuader():
-    from gm.social.prompts.views import guarded_view
+    from gm.engine.prompts.views import guarded_view
 
     _, _, rnd = rules_round()
     rnd.persuaded_by["guard"] = {"wolf"}
