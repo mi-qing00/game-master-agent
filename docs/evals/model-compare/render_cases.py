@@ -5,11 +5,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from gm.core.storage import WORLDS
-from gm.models.social_protocol import InterpreterReply, NpcReply
-from gm.social.evals import Moment, Reaction, Situation, _reaction_round, _setup, _situation_round, play_reason
-from gm.social.prompts.interpreter import INTERPRETER_VERSION, interpreter_system, interpreter_user
-from gm.social.prompts.npc import NPC_VERSION, npc_system, npc_user
-from gm.social.storage import load_social_world
+from gm.engine.evals.evals import Moment, Reaction, Situation, _reaction_round, _setup, _situation_round, play_reason
+from gm.engine.models.protocol import InterpreterReply, NpcReply
+from gm.engine.prompts.interpreter import INTERPRETER_VERSION, interpreter_system, interpreter_user
+from gm.engine.prompts.npc import NPC_VERSION, npc_system, npc_user
+from gm.engine.session.storage import load_social_world
 
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
