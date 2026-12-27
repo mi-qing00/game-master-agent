@@ -91,6 +91,9 @@ def test_the_engine_line_shows_refusals_bold_and_skips_talk_and_beliefs(demo):
     text, color, bold = demo.entry(engine(kind="verdict", ok=False, actor="hunter", command="shoot",
                                           message="not held at gunpoint"))
     assert "✗ refused The Hunter: shoot, not held at gunpoint" in text and bold and color is None
+    hers = demo.line(engine(kind="verdict", ok=False, actor="player", command="take", message="it is in the drawer",
+                            told="you cannot see it"))
+    assert "you cannot see it" in hers and "drawer" not in hers  # D64
     assert demo.entry(engine(kind="verdict", ok=True, actor="hunter", command="talk")) is None
     assert demo.entry(engine(kind="belief", who="hunter")) is None
     assert "The Hunter's Night" in demo.line(engine(kind="ending", ending="hunters_night"))

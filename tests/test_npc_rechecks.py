@@ -51,6 +51,13 @@ def test_a_refused_deed_takes_its_words_and_gesture_but_not_the_verdicts():
     assert state.characters["guard"].beliefs["a_wolf"].stance == "believed"
 
 
+def test_someone_who_died_before_their_turn_does_nothing():
+    state, rnd = guard_round()
+    state.characters["guard"].alive = False
+    assert apply_npc_turn(rnd, "guard", NpcReply(words="Stay.", to=["keeper"], gesture="He waves."), None) == []
+    assert rnd.lines == [] and seen(rnd, "keeper") == []
+
+
 def test_a_listener_who_walks_out_earlier_in_the_same_wave_is_dropped_from_the_line():
     """Both answer her shout at once; the keeper's reply is applied first and takes him out of the room."""
     world = rules_world()

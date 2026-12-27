@@ -33,6 +33,8 @@ class Outcome:
     command: str | None = None
     out: dict[str, Any] = field(default_factory=dict)
     reach: str | None = None  # D49: refused for want of standing next to this person or fixture
+    about: list[str] | None = None  # D64: what a failed requirement is a fact about; None: no requirement failed
+    plain: str | None = None  # D64: that failure's message without its remedy
 
     def summary(self) -> dict[str, Any]:
         data = {"ok": self.ok, "actor": self.actor, "command": self.verb, "params": self.params,
@@ -103,8 +105,8 @@ def shape_failure(rnd: Round, cid: str, verb: str, params: dict[str, Any]) -> tu
 
 def check(rnd: Round, actor: str, verb: str, params: dict[str, Any]) -> Outcome:
     """Read-only legality check. Never changes state and never rolls dice."""
-    def refuse(reason: str, message: str, reach: str | None = None) -> Outcome:
-        return Outcome(False, actor, verb, params, message, reason=reason, reach=reach)
+    def refuse(reason: str, message: str) -> Outcome:
+        return Outcome(False, actor, verb, params, message, reason=reason)
 
     if rnd.state.ending is not None:
         return refuse("game_over", "the night is over.")
@@ -121,7 +123,8 @@ def check(rnd: Round, actor: str, verb: str, params: dict[str, Any]) -> Outcome:
     ctx = Ctx(rnd=rnd, actor=actor, params=params)
     failure = first_failure(ctx, definition.requires)
     if failure:
-        return refuse(*failure, reach=ctx.out.get("reach"))
+        return Outcome(False, actor, verb, params, failure[1], reason=failure[0], reach=ctx.out.get("reach"),
+                       about=ctx.out["about"], plain=ctx.out["plain"])
     return Outcome(True, actor, verb, params, f"{verb} is possible.", command=cid)
 
 
@@ -130,6 +133,11 @@ def aimed_at(rnd: Round, actor: str, verb: str | None, params: dict[str, Any]) -
     definition = menu(rnd, actor).get(verb) if verb else None
     targets = _targets(params, definition) if definition else []
     return targets[0] if targets else None
+
+
+def named_in(params: dict[str, Any]) -> list[str]:
+    """Every name given in a command's params."""
+    return [x for v in params.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
 
 
 def _targets(params: dict[str, Any], definition: CommandDef) -> list[str]:

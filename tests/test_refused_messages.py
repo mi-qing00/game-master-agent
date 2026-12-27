@@ -100,18 +100,107 @@ def test_a_refusal_never_says_where_a_hidden_item_lies():
     world, state = hidden_lantern()
     take = act("take", move="hearth", params={"item": "lantern"})
     refused = refusal(make_round(world, state), InterpreterReply.model_validate(take))
-    assert refused.told == "the hero cannot see the lantern from there."
+    assert refused.told == "the hero cannot see the lantern from here."
     world.items["lantern"].visible = True
     refused = refusal(make_round(world, state), InterpreterReply.model_validate(take))
-    assert refused.told == "the hero cannot see the lantern from there."  # in the open, but in another room
+    assert refused.told == "the hero cannot see the lantern from here."  # in the open, but in another room
 
 
-def test_a_walk_the_engine_chose_is_not_named_when_it_is_blocked():
+def told_in(world, state, reading):
+    refused = refusal(make_round(world, state), InterpreterReply.model_validate(reading))
+    return refused and refused.told
+
+
+def test_a_walk_the_engine_chose_is_not_named_when_it_is_blocked(monkeypatch):
     world, state = hidden_lantern()
+    monkeypatch.setattr("gm.engine.rules.primitives.path_to", lambda *a: None)
+    assert told_in(world, state, act("take", params={"item": "lantern"})) \
+        == "the hero cannot get close enough to take right now."
+
+
+@pytest.mark.parametrize("move", [None, "guard"])
+def test_a_reason_about_herself_is_always_told(move):
+    world, state = fresh_rules()
     state.characters["player"].statuses = [Status(name="detained", since=0)]
-    refused = refusal(make_round(world, state),
-                      InterpreterReply.model_validate(act("take", params={"item": "lantern"})))
-    assert refused.told == "the hero cannot get close enough to take right now."
+    give = act("give", move=move, params={"item": "medicine", "target": "guard"})
+    assert told_in(world, state, give) == "the hero is detained."
+
+
+@pytest.mark.parametrize("move", [None, "cook"])
+def test_a_death_she_has_not_seen_is_not_told(move):
+    world, state = fresh_rules()
+    state.characters["cook"].alive = False
+    give = act("give", move=move, params={"item": "medicine", "target": "cook"})
+    assert told_in(world, state, give) == "the hero cannot see the cook from here."
+    place(state, "player", (3, 2))
+    assert told_in(world, state, give) == "the cook is dead."
+
+
+def test_what_someone_holds_in_another_room_is_not_told():
+    world, state = hidden_lantern()
+    place(state, "player", (3, 1))  # in the back; the guard and his rifle are in the front
+    take = act("take", move="front", params={"item": "rifle"})
+    assert told_in(world, state, take) == "the hero cannot see the rifle from here."
+    give = act("give", move="front", params={"item": "rifle", "target": "keeper"})
+    assert told_in(world, state, give) == "the hero is not holding the rifle."  # and not whose hands it is in
+    place(state, "player", (8, 2))
+    assert told_in(world, state, act("take", params={"item": "rifle"})).endswith("It is in the guard's hands.")
+
+
+@pytest.mark.parametrize("move", [None, "cellar"])
+def test_the_state_of_a_door_in_another_room_is_not_told(move):
+    world, state = fresh_rules()
+    world.characters["player"].commands.append("unlock")
+    state.fixtures["cellar"] = "unlocked"
+    place(state, "player", (3, 1))
+    unlock = act("unlock", move=move, params={"fixture": "cellar"})
+    assert "locked" not in told_in(world, state, unlock).replace("unlock", "")
+
+
+def test_the_reason_names_the_listener_she_walks_away_from():
+    world, state = fresh_rules()
+    place(state, "player", (3, 2))  # with the cook; the wolf is in the front
+    line = [{"to": ["cook", "wolf"], "volume": "shout", "words": "Look!"}]
+    assert told_in(world, state, act(move="front", lines=line)) == "the cook is not in the front with the hero."
+
+
+def test_a_dead_listener_is_not_called_out_of_earshot():
+    world, state = fresh_rules()
+    state.characters["wolf"].alive = False
+    assert told_in(world, state, act(lines=[{"to": ["wolf"], "words": "Hello?"}])) == "the wolf cannot hear anyone."
+
+
+# ====================================================================== what is and is not refused (D64)
+
+
+def test_a_line_to_no_one_named_needs_only_someone_who_can_hear_it():
+    world, state = fresh_rules()
+    place(state, "player", (8, 3))
+    loop = SocialLoop(world, state, Script([act(lines=[{"to": ["keeper", "guard"], "words": "Good evening."}])]),
+                      dice=Dice(scripted=[]))
+    assert loop.run_round("Good evening").time_passed
+    state = loop.state
+    place(state, "player", (7, 4))
+    place(state, "keeper", (8, 4))
+    place(state, "guard", (4, 1))
+    world.rules.hearing["talk"].tiles = 2
+    more = {"words": "And another thing."}
+    assert told_in(world, state, act(lines=[more])) is None
+    place(state, "keeper", (4, 2))
+    assert "would not hear" in told_in(world, state, act(lines=[more]))
+
+
+@pytest.mark.parametrize("reading", [
+    act("move"), act("move", params={"to": ["hearth"]}), act("move", move="hearth", params={"to": "stove"}),
+    act("talk", params={"words": 5}), act("talk", params={"words": ["a"]}),
+    act("talk", params={"words": "hi", "to": {"a": 1}})])
+def test_a_reading_that_cannot_be_carried_out_whole_goes_back_and_never_costs_the_round(reading):
+    world, state = fresh_rules()
+    script = Script([reading])
+    loop = SocialLoop(world, state, script, dice=Dice(scripted=[]))
+    outcome = loop.run_round("hm")
+    assert not outcome.time_passed and outcome.narration.startswith("Nothing happened: it is not clear")
+    assert outcome.calls[0].attempts == 2
 
 
 def test_a_rehearsed_walk_does_not_tell_her_who_is_missing_from_a_room_she_has_not_entered():

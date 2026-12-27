@@ -194,9 +194,9 @@ def walk_problem(rnd: Round, reply, refused: Refusal) -> Problem | None:
     stay = {"move": None, **({"command": None, "params": {}} if reply.command == "move" else {})}
     if refusal(rnd, reply.model_copy(update=stay)) is not None:
         return None
-    hint = (f"For {reply.command}, move is {outcome.reach!r}, the one she must be next to, or empty to let the engine "
-            "walk her there" if outcome.reach else "Without that walk it is possible: change or drop move")
-    return Problem(f"after walking to {walk}, {outcome.message} {hint}", refused.told)
+    hint = (f"For {reply.command}, move is {refused.reach!r}, the one she must be next to, or empty to let the engine "
+            "walk her there" if refused.reach else "Without that walk it is possible: change or drop move")
+    return Problem(f"after walking to {walk}, {refused.told} {hint}", refused.told)
 
 
 def earshot_problem(rnd: Round, refused: Refusal) -> Problem | None:
@@ -252,9 +252,26 @@ class ReadingCheck:
             if shape:  # D49: a slip of the reading, not a fact of the world
                 found.append(Problem(f"params: {shape[1]}",
                                      f"it is not clear who or what you mean to {reply.command.replace('_', ' ')}"))
-        if reply.move and world.handle_type(reply.move) is None:
-            found.append(Problem(f"move target {reply.move!r} is not in HANDLES",
-                                 "it is not clear where you want to go"))
+        elif reply.command == world.rules.speech_command and not reply.lines and reply.params.get("words"):
+            said = {"to": reply.params.get("to") or EVERYONE, "words": reply.params["words"]}
+            shape = commands.shape_failure(rnd, commands.command_id(rnd, player, reply.command), reply.command, said)
+            if shape:
+                found.append(Problem(f"params: {shape[1]}", "it is not clear what you want to say, or to whom"))
+        found += self._walk_slips(reply)
+        return found
+
+    def _walk_slips(self, reply) -> list[Problem]:
+        """A walk to nowhere, or to two places: she makes one walk, to a place that exists (D8)."""
+        walk, where = walk_target(reply), "it is not clear where you want to go"
+        found = []
+        if walk and self.rnd.world.handle_type(walk) is None:
+            found.append(Problem(f"move target {walk!r} is not in HANDLES", where))
+        if reply.command == "move":
+            to = reply.params.get("to")
+            if not walk:
+                found.append(Problem("command move needs a destination: put it in move", where))
+            elif to and to != walk:
+                found.append(Problem(f"two walks, to {walk} and to {to}: a message holds one", where))
         return found
 
     def _line_slips(self, reply) -> list[Problem]:

@@ -172,8 +172,8 @@ class DemoPrinter:
     def _engine(self, r: dict[str, Any]) -> tuple[str, str | None, bool] | None:
         kind = r.get("kind")
         if kind == "verdict" and not r.get("ok"):
-            return (f"  engine  ✗ refused {self._name(r['actor'])}: {r['command']}, {_flat(r.get('message'))}",
-                    None, True)
+            why = _flat(r.get("told") or r.get("message"))  # D64: her refusals, only in terms she could perceive
+            return f"  engine  ✗ refused {self._name(r['actor'])}: {r['command']}, {why}", None, True
         if kind == "verdict" and r.get("command") not in QUIET_COMMANDS:
             return f"  engine  ✓ {self._name(r['actor'])}: {r['command']}", None, False
         if kind == "rule" and "who" not in r:

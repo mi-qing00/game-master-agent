@@ -1678,10 +1678,13 @@ once for real. The engine names no world, command or person, so every world gets
   log prints as the turn runs, so she would read events that never happened.
 - **Dice.** Persuasion is left out of the rehearsal; any other roll there raises. A roll that fails in the turn is
   "possible, but it did not work": time passes and it is rolled once. Limit: a world where a landed persuasion makes
-  a later deed in the same message legal would see that deed refused. None does today; M2's requests must settle it.
-- **The reason is in her terms.** The verdict in the log is exact. What she is told never rests on who is missing from
-  a room she has not entered, nor names a place the engine chose to walk her to. `within_reach` now follows D53 as
-  well: where a thing lies is said only when it is in plain view.
+  a later deed in the same message legal would see that deed refused, and one where it makes the deed illegal would
+  play the words and then refuse the deed. None does either today; M2's requests must settle it.
+- **The reason is in her terms.** The verdict in the log is exact. A failed requirement says which people and things it
+  is a fact about (`about`), and she is told it only if she can see them all from where she really stands; otherwise,
+  that she cannot see them. A reason about herself is always told. A place the engine chose to walk her to is not
+  named. `within_reach` now follows D53 as well: where a thing lies is said only when it is in plain view.
+- **A line to no one in particular** goes to whoever she is talking with; it is refused only when none of them can hear.
 - **Contradictions go back once.** A reading refused with its walk and allowed without it contradicts itself
   (generalises D41's reach check).
 - **Refused messages are kept apart.** Only the latest is kept, in `state.last_refused`: the interpreter reads a

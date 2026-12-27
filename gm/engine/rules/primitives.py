@@ -136,14 +136,29 @@ def _status_sight(node: Node, world: "SocialWorld") -> Seen:
 
 
 def first_failure(ctx: Ctx, nodes: list[Node]) -> Failure | None:
-    """The first requirement that fails, its message followed by what would make it hold, when that is known."""
+    """The first requirement that fails, its message followed by what would make it hold, when that is known.
+
+    `ctx.out["about"]` names the people and things the failure is a fact about, so whoever is told of it can be
+    told only what they could perceive (D64), and `ctx.out["plain"]` is the message without the remedy. A
+    requirement sets `about` itself when its arguments do not say it."""
     for node in nodes:
+        for key in ("about", "plain"):
+            ctx.out.pop(key, None)
         fn, _ = REQUIREMENTS[node["op"]]
         failure = fn(ctx, node)
         if failure is not None:
+            ctx.out.setdefault("about", _handles_in(ctx, node))
+            ctx.out.setdefault("plain", failure[1])
             way = REMEDIES[node["op"]](ctx, node) if node["op"] in REMEDIES else None
             return (failure[0], f"{failure[1]} {way}") if way else failure
     return None
+
+
+def _handles_in(ctx: Ctx, node: Node) -> list[str]:
+    values = [ctx.get(v) for k, v in node.items() if k != "op"]
+    flat = [x for v in values for x in (v if isinstance(v, list) else [v])]
+    known = {*ctx.rnd.world.characters, *ctx.rnd.world.items, *ctx.rnd.world.fixtures}
+    return [x for x in flat if isinstance(x, str) and x in known]
 
 
 def requirements_hold(ctx: Ctx, nodes: list[Node]) -> bool:
@@ -170,6 +185,7 @@ def _name(ctx: Ctx, who: str | None) -> str:
 def _holds(ctx: Ctx, node: Node) -> Failure | None:
     item, who = ctx.get(node["item"]), ctx.get(node.get("who", "actor"))
     if ctx.rnd.state.holders.get(item) != who:
+        ctx.out["about"] = [who] if who == ctx.actor else [who, item]
         if who == ctx.actor:
             return "item_not_in_inventory", f"{_name(ctx, who)} is not holding the {_name(ctx, item)}."
         return "target_lacks_item", f"{_name(ctx, who)} is not holding the {_name(ctx, item)}."
@@ -193,6 +209,16 @@ def in_plain_view(rnd: Round, actor: str, item: str) -> bool:
     holder = state.holders.get(item)
     return holder is not None and world.items[item].visible and area_of(world, state, holder) == area_of(
         world, state, actor)
+
+
+def can_perceive(rnd: Round, actor: str, thing: str) -> bool:
+    """`actor` can see this person, fixture or item from where it stands; what it holds and itself, always."""
+    world, state = rnd.world, rnd.state
+    if thing == actor or state.holders.get(thing) == actor:
+        return True
+    if thing in world.items:
+        return in_plain_view(rnd, actor, thing)
+    return area_of(world, state, thing) == area_of(world, state, actor)
 
 
 def holding_remedy(rnd: Round, actor: str, item: str) -> str:
@@ -228,6 +254,7 @@ def _same_area(ctx: Ctx, node: Node) -> Failure | None:
         if target == "everyone":
             continue
         if area_of(world, state, target) != here:
+            ctx.out["about"] = [target]
             return "not_same_area", f"{_name(ctx, target)} is not in the {here} with {_name(ctx, ctx.actor)}."
     return None
 
@@ -284,7 +311,7 @@ def _fixture_state(ctx: Ctx, node: Node) -> Failure | None:
     fixture = ctx.get(node["fixture"])
     wanted = node["state"]
     if ctx.rnd.state.fixtures.get(fixture) != wanted:
-        return "fixture_state", f"the {_name(ctx, fixture)} is not {wanted}."
+        return "fixture_state", f"{_name(ctx, fixture)} is not {wanted}."
     return None
 
 
@@ -439,6 +466,7 @@ def _reachable(ctx: Ctx, node: Node) -> Failure | None:
     world, state = ctx.rnd.world, ctx.rnd.state
     place = ctx.get(node["to"])
     goals = goals_for(world, state, ctx.actor, place)
+    ctx.out["about"] = []  # the way there, not the place: she named where she wants to go
     if not goals:
         return "no_place", f"there is no way to stand at {_name(ctx, place)}."
     if path_to(world, state, ctx.actor, goals) is None:
@@ -449,8 +477,14 @@ def _reachable(ctx: Ctx, node: Node) -> Failure | None:
 
 @requirement("any", "any")
 def _any(ctx: Ctx, node: Node) -> Failure | None:
-    failures = [first_failure(ctx, [child]) for child in node["any"]]
-    return None if any(f is None for f in failures) else failures[0]
+    failures = []
+    for child in node["any"]:
+        failure = first_failure(ctx, [child])
+        if failure is None:
+            return None
+        failures.append((failure, ctx.out["about"], ctx.out["plain"]))
+    first, ctx.out["about"], ctx.out["plain"] = failures[0]
+    return first
 
 
 @requirement("none", "none")

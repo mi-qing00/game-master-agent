@@ -358,15 +358,15 @@ def test_a_third_clue_makes_the_hunter_sure_without_silver():
 
 def test_taking_the_knife_walks_her_to_the_dresser_and_a_walk_to_the_room_is_sent_back():
     """Sample run (D49): "go into the kitchen and take the knife" read as move kitchen + take, which left her
-    out of reach of the drawer. A refusal for want of reach names the place, so the reach check sends such a
-    reading back, and with no walk at all the engine walks her there first."""
+    out of reach of the drawer. The reading contradicts itself, so it goes back; the hint drops the walk and does
+    not name the drawer she cannot see into (D53, D64). With no walk the engine walks her there first."""
     from gm.engine.models.protocol import InterpreterReply
     from gm.engine.prompts.interpreter import check_interpreter
 
     world, state = fresh()
     problem = check_interpreter(make_round(world, state))(
         InterpreterReply(kind="act", move="kitchen", command="take", params={"item": "silver_knife"}))
-    assert problem and "'dresser'" in problem
+    assert problem and "change or drop move" in problem and "dresser" not in problem
     loop = play(Script([act("take", params={"item": "silver_knife"})]))
     assert loop.state.holders["silver_knife"] == "player"
 

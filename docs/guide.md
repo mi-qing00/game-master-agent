@@ -312,7 +312,7 @@ ruff check . && python -m pytest -q
 ```
 
 About 2 seconds, offline: `tests/conftest.py` clears every `ZAI_` variable, ignores `.env` and blocks network
-connections for every test, so nothing can reach a real model. Expected: `540 passed`. The inn's engine tests run on a small world built in code
+connections for every test, so nothing can reach a real model. Expected: `557 passed`. The inn's engine tests run on a small world built in code
 (`tests/rules_world.py`: a guard, a keeper, a cook and a wolf in two rooms), so rewriting the story cannot
 break them. Only `test_inn_world.py` reads the shipped story.
 

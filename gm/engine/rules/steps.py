@@ -28,7 +28,7 @@ from gm.engine.rules.chronicle import sentence
 from gm.engine.rules.grid import area_of
 from gm.engine.rules.hearing import Heard, audience, is_everyone, talking_with, volume_of
 from gm.engine.rules.minds import appraise, judge_claim, pending_claims
-from gm.engine.rules.primitives import Ctx, requirements_hold, run_effects
+from gm.engine.rules.primitives import Ctx, can_perceive, requirements_hold, run_effects
 from gm.engine.rules.round import Round
 from gm.engine.rules.speech import speak
 
@@ -175,10 +175,12 @@ def merged_move(rnd: Round, actor: str, move: str | None, command: str | None, p
 
 @dataclass(frozen=True)
 class Refusal:
-    """Why a message cannot be carried out: the engine's verdict, and the reason in terms she can perceive."""
+    """Why a message cannot be carried out: the engine's verdict, the reason in terms she can perceive, and where
+    she would have to stand, when that gives nothing away."""
 
     outcome: commands.Outcome
     told: str
+    reach: str | None = None
 
 
 OUT_OF_EARSHOT = "out_of_earshot"
@@ -188,47 +190,61 @@ def refusal(rnd: Round, reading: InterpreterReply) -> Refusal | None:
     """The first part of the message the world would refuse, None when all of it can happen (D64).
 
     The whole message is carried out by `player_action` on a scratch copy, so the walk, the words and the deed
-    each meet the state the ones before them left, and the check can never disagree with the turn. Persuasion
-    is left out: whether it lands is the dice's to say, once, in the turn itself."""
+    each meet the state the ones before them left. Persuasion is left out: whether it lands is the dice's to
+    say, once, in the turn itself (D64 records the limit)."""
     scratch = Round(world=rnd.world, state=rnd.state.model_copy(deep=True), dice=Dice(scripted=[]), number=rnd.number)
     unrolled = reading.model_copy(update={
         "persuade": False, "lines": [line.model_copy(update={"persuade": False}) for line in reading.lines]})
     outcomes = player_action(scratch, unrolled)
-    lines = iter(scratch.lines)
+    speech = rnd.world.rules.speech_command
+    said = iter(zip(spoken_lines(unrolled, speech), scratch.lines, strict=False))
     for outcome in outcomes:
-        if outcome.ok and outcome.verb == rnd.world.rules.speech_command:
-            outcome = _heard_by_all_named(rnd, outcome, next(lines))
+        if outcome.ok and outcome.verb == speech:
+            outcome = _heard(rnd, outcome, *next(said))
         if not outcome.ok:
-            return Refusal(outcome, _in_her_terms(rnd, scratch, reading, outcome))
+            return _refused(rnd, scratch, reading, outcome)
     return None
 
 
-def _heard_by_all_named(rnd: Round, spoken: commands.Outcome, line: dict[str, Any]) -> commands.Outcome:
-    """A line one of its named listeners could not hear counts as refused (D64)."""
-    if not line["unheard"]:
+def _heard(rnd: Round, spoken: commands.Outcome, line: SpokenLine, said: dict[str, Any]) -> commands.Outcome:
+    """A line one of its named listeners could not hear counts as refused (D64). When she named no one, it goes
+    to whoever of those she is talking with can hear it, and is refused only when none can."""
+    unheard = said["unheard"]
+    if not unheard or (not line.to and len(unheard) < len(said["to"])):
         return spoken
-    who = " and ".join(rnd.name(p) for p in line["unheard"])
-    return commands.Outcome(False, spoken.actor, spoken.verb, spoken.params,
-                            f"{who} would not hear a {line['volume']} from there.", reason=OUT_OF_EARSHOT,
-                            out={"unheard": line["unheard"]})
+    who = " and ".join(rnd.name(p) for p in unheard)
+    dead = [p for p in unheard if not rnd.state.characters[p].alive]
+    reason, message = OUT_OF_EARSHOT, f"{who} would not hear a {said['volume']} from there."
+    if dead:
+        unheard, reason, message = dead, "target_dead", f"{' and '.join(rnd.name(p) for p in dead)} cannot hear anyone."
+    return commands.Outcome(False, spoken.actor, spoken.verb, spoken.params, message, reason=reason,
+                            out={"unheard": unheard}, about=unheard, plain=message)
 
 
-def _in_her_terms(rnd: Round, scratch: Round, reading: InterpreterReply, refused: commands.Outcome) -> str:
-    """The reason with nothing in it she could not perceive from where she really stands. A rehearsal walks
-    into rooms she has not entered, so its verdict may rest on who is not there, or on where a thing lies."""
-    player = refused.actor
-    if refused.verb == "move" and refused.params.get("to") != walk_target(reading):
+def _refused(rnd: Round, scratch: Round, reading: InterpreterReply, outcome: commands.Outcome) -> Refusal:
+    """The refusal with nothing in its reason she could not perceive from where she really stands: a rehearsal
+    walks into rooms she has not entered, and meets things she cannot see (D53, D64)."""
+    player, name = outcome.actor, rnd.name(outcome.actor)
+    asked_for = set(commands.named_in(reading.params))
+    reach = outcome.reach
+    if reach not in asked_for and not all(can_perceive(rnd, player, x) for x in outcome.about or []):
+        reach = None
+    if outcome.about is None:
+        return Refusal(outcome, outcome.message, reach)
+    if outcome.verb == "move" and outcome.params.get("to") not in {walk_target(reading), *asked_for} \
+            and outcome.about != [player]:
         # The engine chose this walk (D18): naming where it leads would give the place away.
-        return f"{rnd.name(player)} cannot get close enough to {str(reading.command).replace('_', ' ')} right now."
-    here, there = (area_of(r.world, r.state, player) for r in (rnd, scratch))
-    if here == there or commands.check(rnd, player, refused.verb, refused.params).message == refused.message:
-        return refused.message
-    named = [n for v in refused.params.values() for n in (v if isinstance(v, list) else [v])
-             if n in rnd.state.characters and n != player]
-    unseen = [n for n in named if area_of(rnd.world, rnd.state, n) != here]
-    if refused.verb == "move" or not unseen:
-        return refused.message
-    return f"{rnd.name(player)} cannot see {' or '.join(rnd.name(n) for n in unseen)} from here."
+        deed = str(reading.command).replace("_", " ")
+        return Refusal(outcome, f"{name} cannot get close enough to {deed} right now.")
+    unseen = [x for x in outcome.about if not can_perceive(rnd, player, x)]
+    if unseen:
+        things = " or ".join(f"the {rnd.name(x)}" if x in rnd.world.items else rnd.name(x) for x in unseen)
+        return Refusal(outcome, f"{name} cannot see {things} from here.", reach)
+    if area_of(rnd.world, rnd.state, player) == area_of(scratch.world, scratch.state, player):
+        return Refusal(outcome, outcome.message, reach)
+    if not outcome.about:
+        return Refusal(outcome, f"{name} cannot tell from here whether that would work.", reach)
+    return Refusal(outcome, outcome.plain or outcome.message, reach)  # a remedy describes the room she never entered
 
 
 # ====================================================================== NPC turns
@@ -417,6 +433,9 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
     since this one was checked (D65): its words go to the named people still here, and a deed refused now takes
     the words and the gesture that went with it. Verdicts on what it heard stand."""
     rnd.state.characters[npc].acted_round = rnd.number
+    if not rnd.state.characters[npc].alive:
+        rnd.log("dropped", npc=npc, what="its reply: it died before its turn came")
+        return []
     if rnd.state.ending is not None:
         # Its call was built before the night ended, so the reply answers a world that no longer is: logged,
         # not applied.
