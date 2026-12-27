@@ -1,7 +1,7 @@
 """Play a world in the terminal.
 
     python cli.py                          # the Blood Moon Inn, session "demo" (resumed if it exists)
-    python cli.py --session inn --new      # delete that session and start over
+    python cli.py --session inn --new      # archive that session and start over
     python cli.py --show debug             # story | demo (one line per agent call) | debug (everything)
     python cli.py --quiet                  # the story only (same as --show story)
 
@@ -12,7 +12,6 @@ from another terminal with python scripts/tail_live.py); the finished round goes
 """
 
 import argparse
-import shutil
 import sys
 
 from gm.agents.profiles import AgentSettings
@@ -29,7 +28,7 @@ from gm.frontends.cli.screens import how_to_play, name_styles, player_card, resu
 def main() -> None:
     parser = argparse.ArgumentParser(description="Game Master Agent")
     parser.add_argument("--session", default="demo")
-    parser.add_argument("--new", action="store_true", help="delete this session and start over")
+    parser.add_argument("--new", action="store_true", help="archive this session's folder and start over")
     parser.add_argument("--quiet", action="store_true", help="the story only (same as --show story)")
     parser.add_argument("--world", default=DEFAULT_WORLD, choices=sorted(WORLDS))
     parser.add_argument("--show", choices=LEVELS, default="demo",
@@ -70,8 +69,9 @@ def play(args: argparse.Namespace, settings: AgentSettings) -> None:
     world = load_social_world(WORLDS[args.world])
     term.set_names(name_styles(world))  # D48: every name spelled and colored the same, model prose included
     files = SessionFiles(args.session)
-    if args.new and files.folder.exists():
-        shutil.rmtree(files.folder)
+    archived = files.archive() if args.new else None
+    if archived:
+        print(term.log(f"Earlier session kept in {archived}"))
     try:
         state, resumed = open_social(files, world)
     except WorldMismatchError as exc:

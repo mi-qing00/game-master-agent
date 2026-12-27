@@ -3,6 +3,7 @@
 saves/<session_id>/state.json    current truth, rewritten atomically after every step
 saves/<session_id>/events.jsonl  append-only history, one line per player input
 saves/<session_id>/live.jsonl    the live system log
+saves/<session_id>-archived-<UTC time>/  an earlier session, moved aside whole
 
 Loading a world or a save belongs to the engine (social/storage.py).
 """
@@ -10,6 +11,7 @@ Loading a world or a save belongs to the engine (social/storage.py).
 import json
 import os
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,3 +78,19 @@ class SessionFiles:
             return 0
         with open(self.events_path, encoding="utf-8") as f:
             return sum(1 for line in f if line.strip())
+
+    def archive(self) -> Path | None:
+        """Move the session's folder aside, unread, so any format can be archived. None if there is no folder.
+
+        The archive sits beside the session, not in a shared archive folder: no session name can then collide with
+        that folder or be moved into itself.
+        """
+        if not self.folder.exists():
+            return None
+        name = f"{self.folder.name}-archived-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
+        target = self.folder.with_name(name)
+        copy = 2
+        while target.exists():
+            target = self.folder.with_name(f"{name}-{copy}")
+            copy += 1
+        return self.folder.rename(target)

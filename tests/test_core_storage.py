@@ -1,9 +1,11 @@
 """Shared storage: saves are atomic, events round-trip, and a session resumes exactly where it stopped."""
 
 import os
+from datetime import datetime
 
 import pytest
 
+from gm.core import storage
 from gm.core.dice import Dice
 from gm.core.storage import SessionFiles, WorldMismatchError, append_event, read_json, save_state
 from gm.engine.models.world import SOCIAL_SCHEMA_VERSION, SocialState
@@ -87,3 +89,39 @@ def test_a_save_in_an_older_format_is_refused_by_name(tmp_path):
     save_state(state.model_copy(update={"schema_version": SOCIAL_SCHEMA_VERSION - 1}), files.state_path)
     with pytest.raises(WorldMismatchError, match="--new"):
         open_social(files, rules_world())
+
+
+@pytest.mark.parametrize("session_id", ["demo", "archive"])
+def test_archive_keeps_every_file_and_the_new_session_starts_clean(tmp_path, session_id):
+    files = SessionFiles(session_id, saves_dir=tmp_path)
+    _play_one_round(files)
+    before = {p.name: p.read_bytes() for p in files.folder.iterdir()}
+
+    archived = files.archive()
+
+    assert archived is not None
+    assert {p.name: p.read_bytes() for p in archived.iterdir()} == before
+    state, resumed = open_social(files, rules_world())
+    assert (resumed, state.round, files.next_event_index()) == (False, 0, 0)
+
+
+def test_archives_made_in_the_same_second_all_survive(tmp_path, monkeypatch):
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 2, 3, 4, 5, tzinfo=tz)
+
+    monkeypatch.setattr(storage, "datetime", FrozenClock)
+    files = SessionFiles("demo", saves_dir=tmp_path)
+    archives = []
+    for content in ("first", "second", "third"):
+        files.folder.mkdir()
+        files.state_path.write_text(content)  # not a readable save: archiving never parses it
+        archives.append(files.archive())
+
+    assert [(a / "state.json").read_text() for a in archives] == ["first", "second", "third"]
+
+
+def test_archive_with_no_session_does_nothing(tmp_path):
+    assert SessionFiles("demo", saves_dir=tmp_path).archive() is None
+    assert list(tmp_path.iterdir()) == []

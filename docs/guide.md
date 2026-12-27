@@ -55,7 +55,7 @@ python cli.py                       # session "demo" (resume or start)
 | --- | --- | --- |
 | `--world` | `blood_moon` | Which world (the shipped worlds are listed in `gm/core/storage.py`) |
 | `--session` | `demo` | The save folder's name, under `saves/` |
-| `--new` | off | Delete this session and start over |
+| `--new` | off | Start over; the old session is kept in `saves/<session>-archived-<time>/` |
 | `--show` | `demo` | How much of the agents' work you see while a round runs: `story`, `demo` or `debug` |
 | `--quiet` | off | The same as `--show story` |
 
