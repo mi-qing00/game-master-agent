@@ -177,7 +177,8 @@ def test_words_said_with_a_deed_go_to_its_target_when_no_one_asked():
 def test_reply_saying_a_kept_fact_is_sent_back():
     world, state = guard_with_keeper()
     rnd = make_round(world, state)
-    listed = NpcReply(words="It is too quick to hit unless it is held still.", facts=["f_fast"])
+    listed = NpcReply(words="It is too quick to hit unless it is held still.",
+                      facts=[{"id": "f_fast", "quote": "too quick to hit"}])
     assert "keep to yourself" in check_npc(rnd, "guard")(listed)
     unlisted = NpcReply(command="talk", params={"to": ["player"]}, words="Too fast to hit unless you hold it.")
     assert "guarded" in check_npc(rnd, "guard", "player")(unlisted)
@@ -252,7 +253,7 @@ def test_speaking_up_to_the_room_and_a_shout_go_together():
     _, _, rnd = rules_round()
     check = check_interpreter(rnd)
     assert check(_line("everyone", "room")) is None
-    assert 'goes with "to": "everyone"' in check(_line(["guard"], "room"))
+    assert check(_line(["wolf"], "room")) is None  # the names stand; the basis is cleared
     assert 'its basis is "room"' in check(_line("everyone", "answer"))
 
 

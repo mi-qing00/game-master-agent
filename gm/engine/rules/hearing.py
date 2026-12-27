@@ -23,13 +23,13 @@ so it cannot drift from what was said, and two exchanges never merge into one gr
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from gm.engine.models.protocol import EVERYONE
 from gm.engine.models.world import SocialState, SocialWorld, Volume
 from gm.engine.rules.grid import area_of
 
 if TYPE_CHECKING:
     from gm.engine.rules.round import Round
 
-EVERYONE = "everyone"
 
 
 def is_everyone(to: object) -> bool:

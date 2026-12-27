@@ -98,11 +98,11 @@ class DemoPrinter:
         color = "interpreter" if source == "planner" else _color_of(self.world, actor) if source == "npc" else None
         if outcome not in ("ok", "retried"):
             # D53: each refused attempt was shown as it happened; a timeout or error had none.
-            shown = "" if data.get("errors") else f"{outcome}: {_short(data.get('error'))}; "
+            shown = "" if data.get("errors") else f"{outcome}: {_flat(data.get('error'))}; "
             return head + f"{shown}nothing was done", color, True
         text = head + self._decision(source, actor, why, data.get("decision") or {}, data.get("summary", ""))
         if outcome == "retried" and not data.get("errors"):
-            text += f"\n{COLUMN}(sent back once: {_short(data.get('error'))})"  # a record from before D53
+            text += f"\n{COLUMN}(sent back once: {_flat(data.get('error'))})"  # a record from before D53
         return text, color, False
 
     def _attempt(self, data: dict[str, Any]) -> tuple[str, str | None, bool]:
@@ -111,7 +111,7 @@ class DemoPrinter:
         who = ROLES.get(source, source) if source != "npc" else self._name(actor)
         color = "interpreter" if source == "planner" else _color_of(self.world, actor) if source == "npc" else None
         then = "refused again" if data.get("final") else "sent back"
-        return (f"↺ {who[:WHO_W]:<{WHO_W}} {then:<{WHY_W}}       {_short(data.get('problem'), 200)}",
+        return (f"↺ {who[:WHO_W]:<{WHO_W}} {then:<{WHY_W}}       {_flat(data.get('problem'))}",
                 color, bool(data.get("final")))
 
     def _decision(self, source: str, actor: str, why: str, d: dict[str, Any], summary: str) -> str:
@@ -172,7 +172,7 @@ class DemoPrinter:
     def _engine(self, r: dict[str, Any]) -> tuple[str, str | None, bool] | None:
         kind = r.get("kind")
         if kind == "verdict" and not r.get("ok"):
-            return (f"  engine  ✗ refused {self._name(r['actor'])}: {r['command']}, {_short(r.get('message'))}",
+            return (f"  engine  ✗ refused {self._name(r['actor'])}: {r['command']}, {_flat(r.get('message'))}",
                     None, True)
         if kind == "verdict" and r.get("command") not in QUIET_COMMANDS:
             return f"  engine  ✓ {self._name(r['actor'])}: {r['command']}", None, False
@@ -196,9 +196,9 @@ def _color_of(world: SocialWorld | None, actor: str | None) -> str | None:
     return world.characters[actor].color
 
 
-def _short(text: Any, limit: int = 90) -> str:
-    text = " ".join(str(text or "").split())
-    return text if len(text) <= limit else text[:limit - 1] + "…"
+def _flat(text: Any) -> str:
+    """A reason in full on one line; the printer wraps it."""
+    return " ".join(str(text or "").split())
 
 
 def printer(level: str, world: SocialWorld | None = None) -> Any:

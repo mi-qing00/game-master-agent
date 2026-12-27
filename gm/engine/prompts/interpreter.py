@@ -2,6 +2,7 @@
 
 import json
 import re
+from typing import NamedTuple
 
 from gm.engine.models.world import HandleType
 from gm.engine.prompts.views import (
@@ -173,7 +174,14 @@ def basis_problem(rnd: Round, line) -> str | None:
             if others else None)
 
 
-def reach_problem(rnd: Round, reply) -> str | None:
+class Problem(NamedTuple):
+    """One fault in a reading: what the model is told, and what the player is told if it is never mended."""
+
+    for_model: str
+    for_player: str
+
+
+def reach_problem(rnd: Round, reply) -> Problem | None:
     """D41: the reading walks her somewhere and the deed's target is then out of her reach, so the two halves
     of one reading contradict each other (seen: "walk to the innkeeper and pay him" read as a walk to the
     counter). Sent back once, as NPC plans are (D37). Other refusals stay: a missing rope or a blocked walk
@@ -185,82 +193,105 @@ def reach_problem(rnd: Round, reply) -> str | None:
     refused = dry_run(rnd, rnd.world.player_id, reply)
     if refused is None or refused.verb == "move" or refused.reach is None:
         return None
-    return (f"after walking to {walk}, {refused.message} For {reply.command}, move is {refused.reach!r}, the "
-            "one she must be next to, or empty to let the engine walk her there")
+    return Problem(f"after walking to {walk}, {refused.message} For {reply.command}, move is {refused.reach!r}, the "
+                   "one she must be next to, or empty to let the engine walk her there", refused.message)
 
 
-def earshot_problem(rnd: Round, reply) -> str | None:
+def earshot_problem(rnd: Round, reply) -> Problem | None:
     """D45: a line named to someone who would not hear it from where she stands after her walk, at the
-    volume read. Sent back once, like the reach check; if it comes back the same, the line is said and she
-    is told it did not carry."""
+    volume read. Sent back once, like the reach check; if it comes back the same, she is told why."""
     player = rnd.world.player_id
     for line in reply.lines:
         if not line.to or is_everyone(line.to):
             continue
         heard = heard_after_walk(rnd, player, walk_target(reply), line.to, line.volume)
         if heard.unheard:
-            return (f"line {line.words!r}: {heard.unheard} would not hear a {line.volume or 'talk'} from where she "
-                    f"will stand ({voice_docs(rnd.world)}). If she means them to hear, walk her to them (move) or "
-                    "read the volume she used")
+            who = " and ".join(rnd.name(p) for p in heard.unheard)
+            return Problem(f"line {line.words!r}: {heard.unheard} would not hear a {line.volume or 'talk'} from where "
+                           f"she will stand ({voice_docs(rnd.world)}). If she means them to hear, walk her to them "
+                           "(move) or read the volume she used",
+                           f"{who} would not hear a {line.volume or 'talk'} from there")
     return None
 
 
-def check_interpreter(rnd: Round):
-    world = rnd.world
-    player = world.player_id
-    verbs = set(menu(rnd, player))
-    held = {f["id"] for f in facts_held(rnd, player)} | {a["id"] for a in accusations(world)}
+class ReadingCheck:
+    """Every problem with a reading at once (D53), so one retry can fix them all. `player_reason` keeps the
+    last refused reading's first problem in the player's words, for when the retry is refused too."""
 
-    def check(reply) -> str | None:
-        """Every problem with the reading at once (D53), so one retry can fix them all."""
-        return joined(problems(reply)) if reply.kind == "act" else None
+    def __init__(self, rnd: Round) -> None:
+        self.rnd = rnd
+        self.verbs = set(menu(rnd, rnd.world.player_id))
+        self.held = {f["id"] for f in facts_held(rnd, rnd.world.player_id)} | {a["id"] for a in accusations(rnd.world)}
+        self.player_reason: str | None = None
 
-    def problems(reply) -> list[str]:
-        found: list[str] = []
-        structural = False
-        if reply.command is not None and reply.command not in verbs:
-            found.append(f"command {reply.command!r} is not on the menu ({sorted(verbs)})")
-            structural = True
+    def __call__(self, reply) -> str | None:
+        found = self.problems(reply) if reply.kind == "act" else []
+        self.player_reason = found[0].for_player if found else None
+        return joined([p.for_model for p in found])
+
+    def problems(self, reply) -> list[Problem]:
+        slips = [*self._deed_slips(reply), *self._line_slips(reply)]
+        found = slips + self._statement_problems(reply, audiences_named=not slips)
+        if reply.command == self.rnd.world.rules.speech_command and not reply.lines and not reply.params.get("words"):
+            found.append(Problem("put what she says in lines", "it is not clear what you want to say"))
+        if reply.command is None and reply.move is None and not reply.lines:
+            found.append(Problem("kind act needs a move, lines or a command", "it is not clear what you want to do"))
+        if not slips:
+            contradiction = reach_problem(self.rnd, reply) or earshot_problem(self.rnd, reply)
+            if contradiction:
+                found.append(contradiction)
+        return found
+
+    def _deed_slips(self, reply) -> list[Problem]:
+        """A deed or a walk that names what does not exist: the plan cannot be worked out from it."""
+        rnd, world, player = self.rnd, self.rnd.world, self.rnd.world.player_id
+        found = []
+        if reply.command is not None and reply.command not in self.verbs:
+            found.append(Problem(f"command {reply.command!r} is not on the menu ({sorted(self.verbs)})",
+                                 "that is not something you can do here"))
         elif reply.command not in (None, "move", world.rules.speech_command):
             shape = commands.shape_failure(rnd, commands.command_id(rnd, player, reply.command), reply.command,
                                            reply.params)
-            if shape:
-                found.append(f"params: {shape[1]}")  # D49: a slip of the reading, not a fact of the world
-                structural = True
+            if shape:  # D49: a slip of the reading, not a fact of the world
+                found.append(Problem(f"params: {shape[1]}",
+                                     f"it is not clear who or what you mean to {reply.command.replace('_', ' ')}"))
+        if reply.move and world.handle_type(reply.move) is None:
+            found.append(Problem(f"move target {reply.move!r} is not in HANDLES",
+                                 "it is not clear where you want to go"))
+        return found
+
+    def _line_slips(self, reply) -> list[Problem]:
+        """A line addressed to no real listener."""
+        world, whom = self.rnd.world, "it is not clear whom you are speaking to"
+        found = []
         for line in reply.lines:
             names = [n for n in (line.to if isinstance(line.to, list) else [line.to]) if n]
             if is_everyone(line.to):
                 continue
-            if player in names:
-                found.append("lines: 'to' must not include the player herself")
-                structural = True
+            if world.player_id in names:
+                found.append(Problem("lines: 'to' must not include the player herself", whom))
             elif any(world.handle_type(n) != HandleType.CHARACTER for n in names):
-                found.append(f"lines: 'to' {line.to!r} must be character ids or \"{EVERYONE}\"")
-                structural = True
-        listed = [f.id for f in reply.facts] + [f.id for line in reply.lines for f in line.facts]
-        unknown = [f for f in listed if f not in held]
-        if unknown:
-            found.append(f"facts {unknown} are not in FACTS YOU HOLD or ACCUSATIONS")
-        for line in reply.lines:
-            unsaid = [f.id for f in line.facts if not says_it(world, f)]
-            if unsaid:
-                found.append(f"line {line.words!r}: the quote for {unsaid} does not say what that fact says; list "
-                             "a fact only when the line states it")
-            if not structural:
-                problem = basis_problem(rnd, line)
-                if problem:
-                    found.append(f"line {line.words!r}: {problem}")
-        if reply.move and world.handle_type(reply.move) is None:
-            found.append(f"move target {reply.move!r} is not in HANDLES")
-            structural = True
-        if reply.command == world.rules.speech_command and not reply.lines and not reply.params.get("words"):
-            found.append("put what she says in lines")
-        if reply.command is None and reply.move is None and not reply.lines:
-            found.append("kind act needs a move, lines or a command")
-        if not structural:
-            problem = reach_problem(rnd, reply) or earshot_problem(rnd, reply)
-            if problem:
-                found.append(problem)
+                found.append(Problem(f"lines: 'to' {line.to!r} must be character ids or \"{EVERYONE}\"", whom))
         return found
 
-    return check
+    def _statement_problems(self, reply, audiences_named: bool) -> list[Problem]:
+        """Facts and audiences the words do not bear out."""
+        telling = "it is not clear what you mean to tell them"
+        found = []
+        listed = [f.id for f in reply.facts] + [f.id for line in reply.lines for f in line.facts]
+        unknown = [f for f in listed if f not in self.held]
+        if unknown:
+            found.append(Problem(f"facts {unknown} are not in FACTS YOU HOLD or ACCUSATIONS", telling))
+        for line in reply.lines:
+            unsaid = [f.id for f in line.facts if not says_it(self.rnd.world, f)]
+            if unsaid:
+                found.append(Problem(f"line {line.words!r}: the quote for {unsaid} does not say what that fact says; "
+                                     "list a fact only when the line states it", telling))
+            problem = basis_problem(self.rnd, line) if audiences_named else None
+            if problem:
+                found.append(Problem(f"line {line.words!r}: {problem}", "it is not clear whom you are speaking to"))
+        return found
+
+
+def check_interpreter(rnd: Round) -> ReadingCheck:
+    return ReadingCheck(rnd)

@@ -264,9 +264,7 @@ def test_the_npc_menu_does_not_offer_speech_as_a_command():
 
 
 def test_the_npc_check_reports_every_problem_at_once():
-    from gm.engine.models.protocol import Judgment
-
     _, _, rnd = rules_round()
     problem = check_npc(rnd, "wolf", "player")(NpcReply(words="Hi.", facts=[{"id": "f_nope", "quote": "Hi"}],
-                                                        judgments=[Judgment(category="grudge", toward="player")]))
-    assert problem.startswith("2 problems") and "f_nope" in problem and "grudge" in problem
+                                                        to=["wolf"]))
+    assert problem.startswith("2 problems") and "f_nope" in problem and "yourself" in problem

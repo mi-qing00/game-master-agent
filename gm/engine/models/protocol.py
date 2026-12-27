@@ -4,11 +4,13 @@ Every name in a reply must come from the closed lists in that model's briefing; 
 that and sends one retry with the problem, then falls back to the role's safe default.
 """
 
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from gm.engine.models.world import Manner, Volume
+
+EVERYONE = "everyone"  # the "to" of a line for the whole room
 
 
 class ReplyModel(BaseModel):
@@ -62,7 +64,20 @@ class SaidFact(ReplyModel):
     @model_validator(mode="before")
     @classmethod
     def _bare_id(cls, data: Any) -> Any:
-        return {"id": data} if isinstance(data, str) else data
+        """A bare id, or a null quote, is a fact with no quote."""
+        if isinstance(data, str):
+            return {"id": data}
+        if isinstance(data, dict) and data.get("quote", "") is None:
+            return {**data, "quote": ""}
+        return data
+
+
+def _quoted(facts: list[SaidFact]) -> list[SaidFact]:
+    """A fact listed with no quote states nothing (D23), so it is dropped, not sent back."""
+    return [f for f in facts if f.quote.strip()]
+
+
+SaidFacts = Annotated[list[SaidFact], AfterValidator(_quoted)]
 
 
 def fact_ids(facts: list[SaidFact]) -> list[str]:
@@ -78,13 +93,21 @@ class SpokenLine(ReplyModel):
     volume: Volume | None = Field(default=None, description=(
         "whisper, talk or shout (D45); null: talk, or shout when it goes to everyone."))
     words: str
-    facts: list[SaidFact] = Field(default_factory=list)
+    facts: SaidFacts = Field(default_factory=list)
     persuade: bool = False
     manner: Manner | None = Field(default=None, description="The tone of this line; null: the message's manner.")
     basis: Literal["named", "answer", "continues", "room"] | None = Field(default=None, description=(
         "Why the line goes to `to` (D39): she names them; it answers what they just said to her; she goes on "
         "talking with whom she last spoke to; or she speaks up to the whole room. Checked against what she "
         "heard and said; null: not checked."))
+
+    @model_validator(mode="after")
+    def _room_is_everyone(self) -> "SpokenLine":
+        """Named people are not the whole room: the names stand and the basis goes, with no retry."""
+        names = [n for n in (self.to if isinstance(self.to, list) else [self.to]) if n]
+        if self.basis == "room" and names and names != [EVERYONE]:
+            self.basis = None
+        return self
 
 
 class InterpreterReply(ReplyModel):
@@ -99,7 +122,7 @@ class InterpreterReply(ReplyModel):
     move: str | None = Field(default=None, description="Where to walk first: a person, fixture or room.")
     command: str | None = Field(default=None, description="A command from the menu, or null.")
     params: dict[str, Any] = Field(default_factory=dict)
-    facts: list[SaidFact] = Field(default_factory=list, description="Facts the words convey, from FACTS YOU HOLD.")
+    facts: SaidFacts = Field(default_factory=list, description="Facts the words convey, from FACTS YOU HOLD.")
     persuade: bool = False
     lines: list[SpokenLine] = Field(default_factory=list, description=(
         "Everything she says aloud, one entry per person or group addressed, in order; with or without a deed."))
@@ -133,7 +156,7 @@ class NpcReply(ReplyModel):
         "the engine's default listener, which the briefing names."))
     volume: Volume | None = Field(default=None, description="How loudly the words are said (D45); null: talk.")
     gesture: str | None = Field(default=None, description="Cut to 160 characters when longer (D53).")
-    facts: list[SaidFact] = Field(default_factory=list)
+    facts: SaidFacts = Field(default_factory=list)
     persuade: bool = False
     manner: Manner = Manner.CALM
     beliefs: dict[str, Literal["believe", "doubt"]] = Field(default_factory=dict)

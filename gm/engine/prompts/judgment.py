@@ -7,7 +7,7 @@ knowledge, memory and claims wherever it is made:
     JudgmentView(rnd, npc)
         .mind_lines()     attitudes, feelings, what it knows (with how it learned it), doubts, claims to judge
         .memory_lines()   what it perceived this round and earlier tonight (its own view of the chronicle)
-        .problems(reply)  a verdict for every claim, judgments only from its own table
+        .problems(reply)  a verdict for every claim
     JUDGING_RULES, judgment_table(), card_lines()   the same words in both system prompts
 
 A claim that would make the character believe two different accusations says so in its row ("conflicts
@@ -126,14 +126,8 @@ class JudgmentView:
     # ------------------------------------------------------------------ the reply check
 
     def problems(self, reply) -> list[str]:
-        """A verdict for every pending claim; judgments only from the character's own table."""
-        rnd, npc = self.rnd, self.npc
-        found = []
-        unjudged = [c.id for c in pending_claims(rnd.state, npc) if c.id not in reply.beliefs]
-        if unjudged:
-            found.append(f"beliefs must give a verdict (believe or doubt) for every claim; missing {unjudged}")
-        categories = {a.category for a in rnd.world.characters[npc].appraisal if a.detector.value == "judgment"}
-        bad = [j.category for j in reply.judgments if j.category not in categories]
-        if bad:
-            found.append(f"judgments {bad} are not yours ({sorted(categories) or 'none'})")
-        return found
+        """A verdict for every pending claim. A judgment outside the character's table costs no retry:
+        `apply_verdicts` drops and logs it."""
+        unjudged = [c.id for c in pending_claims(self.rnd.state, self.npc) if c.id not in reply.beliefs]
+        return ([f"beliefs must give a verdict (believe or doubt) for every claim; missing {unjudged}"]
+                if unjudged else [])

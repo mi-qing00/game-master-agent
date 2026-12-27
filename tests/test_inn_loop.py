@@ -177,7 +177,7 @@ def test_witness_calls_have_their_own_budget():
     assert any(r["kind"] == "queue" and r.get("skipped_witnesses") == ["keeper"] for r in outcome.event.records)
 
 
-def test_a_witness_reply_missing_a_verdict_or_naming_a_foreign_judgment_is_sent_back():
+def test_a_witness_reply_missing_a_verdict_is_sent_back_and_a_foreign_judgment_is_not():
     from gm.engine.models.protocol import WitnessReply
     from gm.engine.prompts.npc import check_witness
     from gm.engine.rules.minds import add_claim
@@ -186,9 +186,10 @@ def test_a_witness_reply_missing_a_verdict_or_naming_a_foreign_judgment_is_sent_
     rnd = make_round(world, state)
     claim = add_claim(rnd, "keeper", "a_wolf", "player")
     check = check_witness(rnd, "keeper")
-    problem = check(WitnessReply(judgments=[{"category": "no_such_judgment", "toward": "wolf"}]))
-    assert "2 problems" in problem and claim.id in problem and "no_such_judgment" in problem
-    assert check(WitnessReply(beliefs={claim.id: "doubt"})) is None
+    foreign = [{"category": "no_such_judgment", "toward": "wolf"}]  # the engine drops and logs it
+    problem = check(WitnessReply(judgments=foreign))
+    assert claim.id in problem and "no_such_judgment" not in problem
+    assert check(WitnessReply(beliefs={claim.id: "doubt"}, judgments=foreign)) is None
 
 
 def test_a_deed_done_in_anger_reads_so_in_the_chronicle():

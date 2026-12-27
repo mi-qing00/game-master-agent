@@ -28,6 +28,8 @@ from gm.agents.client import ModelReply
 T = TypeVar("T", bound=BaseModel)
 CALL_TIMEOUT_S = 15.0
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
+# A whole JSON string (kept as it is), or a comma with nothing after it but the closing bracket.
+_STRING_OR_TRAILING_COMMA = re.compile(r'("(?:[^"\\]|\\.)*")|,(?=\s*[}\]])', re.DOTALL)
 _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="model")
 
 
@@ -64,7 +66,14 @@ def parse_json(text: str) -> dict[str, Any]:
     start, end = cleaned.find("{"), cleaned.rfind("}")
     if start == -1 or end <= start:
         raise ValueError("the reply holds no JSON object")
-    value = json.loads(cleaned[start:end + 1])
+    body = cleaned[start:end + 1]
+    try:
+        value = json.loads(body)
+    except json.JSONDecodeError as strict:
+        try:
+            value = json.loads(_STRING_OR_TRAILING_COMMA.sub(lambda m: m.group(1) or "", body))
+        except json.JSONDecodeError:
+            raise strict from None  # the model hears about its own text, not the repaired one
     if not isinstance(value, dict):
         raise ValueError("the reply must be one JSON object")
     return value

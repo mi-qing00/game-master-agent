@@ -28,6 +28,7 @@ from gm.engine.rules.steps import (
     after_walk,
     default_audience,
     dry_run,
+    plan_reply,
     reply_heard,
     unheard_words,
     walk_target,
@@ -160,6 +161,13 @@ def standoff_lines(rnd: Round, npc: str) -> list[str]:
     return lines
 
 
+def possible_deed(rnd: Round, npc: str, reply, addressed_by: str | None) -> str | None:
+    """The reply's deed, if the engine would allow it on its own from where the walk ends."""
+    walked = after_walk(rnd, npc, walk_target(reply))
+    plan = plan_reply(walked, npc, reply, addressed_by)
+    return plan.deed if plan.deed and check(walked, npc, plan.deed, plan.deed_params).ok else None
+
+
 def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
     world = rnd.world
     verbs = set(menu(rnd, npc))
@@ -209,7 +217,8 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
             found.append(handover)
         if found and any(p.startswith(('command ', '"to"', "move target")) for p in found):
             return found  # the plan cannot be worked out from a reply that names what is not there
-        if unheard_words(rnd, npc, reply, addressed_by) and not warned:
+        unspoken = unheard_words(rnd, npc, reply, addressed_by) and not warned
+        if unspoken:
             warned.append(True)
             here = people_here(after_walk(rnd, npc, walk_target(reply)), npc)  # D49: where the words are said
             found.append("your words go to no one: no one addressed you and you are talking with no one. Name "
@@ -232,6 +241,10 @@ def check_npc(rnd: Round, npc: str, addressed_by: str | None = None):
         if heard and heard.unheard:
             found.append(f"{heard.unheard} would not hear a {reply.volume or 'talk'} from where you will stand "
                          f"({voice_docs(world)}): walk closer, raise your voice, or speak to someone else")
+        if unspoken or refused is not None or (heard and heard.unheard):
+            deed = possible_deed(rnd, npc, reply, addressed_by)
+            if deed:
+                found[-1] = f"{found[-1].rstrip('.')}. {deed} is still possible"
         return found
 
     return check

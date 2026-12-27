@@ -125,12 +125,14 @@ class SocialLoop:
         calls: list[CallRecord] = []
         self.live.emit("turn", self._header(rnd))
 
+        check = check_interpreter(rnd)
         reading, record = call_model(
             self.llm, key=f"r{rnd.number}:interpreter:player", role="planner", actor="player", why="read message",
             version=INTERPRETER_VERSION, system=interpreter_system(rnd), user=interpreter_user(rnd, player_input),
-            schema=InterpreterReply, default=CLARIFY_DEFAULT, check=check_interpreter(rnd),
+            schema=InterpreterReply, default=CLARIFY_DEFAULT, check=check,
             timeout_s=self.timeout_s, on_attempt=self._attempt)
         self._call(calls, record)
+        unread = check.player_reason if record.outcome == "default" else None
         rnd.log("interpreter", reading=reading.kind, move=reading.move, command=reading.command, params=reading.params,
                 facts=[f.model_dump() for f in reading.facts], persuade=reading.persuade, manner=str(reading.manner),
                 **({"lines": [_logged(line) for line in reading.lines]} if reading.lines else {}))
@@ -153,7 +155,7 @@ class SocialLoop:
         for problem in problems:
             rnd.log("invariant_failed", problem=problem)
 
-        narration, source, passage = self._narrate(rnd, player_input, reading, calls, time_passed)
+        narration, source, passage = self._narrate(rnd, player_input, reading, calls, time_passed, unread)
         self._remember(rnd, player_input, reading, time_passed)
         new_events = list(rnd.chronicle.pending) if time_passed else []
         if time_passed:
@@ -290,8 +292,12 @@ class SocialLoop:
         return job
 
     def _narrate(self, rnd: Round, player_input: str, reading: InterpreterReply, calls: list[CallRecord],
-                 time_passed: bool) -> tuple[str, str, list[tuple[str, Any]]]:
-        """(narration as text, source, the passage as printable parts in order)."""
+                 time_passed: bool, unread: str | None) -> tuple[str, str, list[tuple[str, Any]]]:
+        """(narration as text, source, the passage as printable parts in order). `unread`: why a reading that
+        was refused twice was refused, in the player's words."""
+        if unread:
+            text = f"Nothing happened: {unread.rstrip('.')}."
+            return text, "clarify", [("prose", text)]
         if reading.kind == "clarify":
             text = reading.question or CLARIFY_DEFAULT.question or ""
             return text, "clarify", [("prose", text)]
