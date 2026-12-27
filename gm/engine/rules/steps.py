@@ -385,7 +385,7 @@ def dry_run(rnd: Round, actor: str, reply: NpcReply, addressed_by: str | None = 
     return None
 
 
-def turn_result(rnd: Round, npc: str, outcomes: list[commands.Outcome], unheard: bool = False) -> str:
+def turn_result(rnd: Round, npc: str, outcomes: list[commands.Outcome], unsaid: str | None = None) -> str:
     """What came of an NPC's turn, in words for its next briefing (D53): each deed done or refused and why."""
     world = rnd.world
     parts = []
@@ -395,14 +395,27 @@ def turn_result(rnd: Round, npc: str, outcomes: list[commands.Outcome], unheard:
         elif outcome.command is not None:
             parts.append(commands.describe(world, world.commands[outcome.command], npc,
                                            {k: v for k, v in outcome.params.items() if k != "words"}))
-    if unheard:
-        parts.append("your words reached no one")
+    if unsaid:
+        parts.append(unsaid)
     return "; ".join(parts) or "you did nothing"
+
+
+def still_here(rnd: Round, speaker: str, to: list[str] | str | None) -> list[str] | str | None:
+    """The people named in `to` who are in the speaker's room now; None when no one is left (D65)."""
+    if to is None or is_everyone(to):
+        return to
+    here = area_of(rnd.world, rnd.state, speaker)
+    named = to if isinstance(to, list) else [to]
+    return [p for p in named if rnd.state.characters[p].alive and area_of(rnd.world, rnd.state, p) == here] or None
 
 
 def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> list[commands.Outcome]:
     """Apply one NPC's validated reply in queue order. Words without a command become talk; words with
-    another command are said right after it (D27)."""
+    another command are said right after it (D27).
+
+    Replies of one wave are written at the same moment and applied one by one, so the world may have moved on
+    since this one was checked (D65): its words go to the named people still here, and a deed refused now takes
+    the words and the gesture that went with it. Verdicts on what it heard stand."""
     rnd.state.characters[npc].acted_round = rnd.number
     if rnd.state.ending is not None:
         # Its call was built before the night ended, so the reply answers a world that no longer is: logged,
@@ -417,27 +430,34 @@ def apply_npc_turn(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | No
         outcomes.append(commands.run(rnd, npc, "move", {"to": move}, manner=Manner.CALM if acts else reply.manner))
     plan = plan_reply(rnd, npc, reply, addressed_by)
     speech = rnd.world.rules.speech_command
-    if plan.words is not None and plan.to is None:
-        # D32: the reply check sends this back; if it still arrives (retries spent), the words go unsaid.
-        rnd.log("no_audience", npc=npc, words=plan.words)
     facts = grounded(rnd, npc, reply.facts, reply.words or "") if reply.words else []
-    ended_here = False
+    ended_here = deed_refused = False
     if plan.deed and rnd.state.ending is None:
         outcomes.append(commands.run(rnd, npc, plan.deed, plan.deed_params, manner=reply.manner))
         ended_here = rnd.state.ending is not None
-    if plan.words is not None and plan.to is not None:
+        deed_refused = not outcomes[-1].ok
+    to = plan.to if ended_here else still_here(rnd, npc, plan.to)
+    unsaid = None
+    if deed_refused:
+        if plan.words or reply.gesture:
+            rnd.log("dropped", npc=npc, what=f"the words and gesture that went with a refused {plan.deed}")
+            unsaid = "you said nothing" if plan.words else None
+    elif plan.words is not None and to is None:
+        rnd.log("no_audience", npc=npc, words=plan.words)  # D32, D65: named no one, or everyone named has left
+        unsaid = "your words reached no one"
+    elif plan.words is not None:
         if ended_here:
-            last_words(rnd, npc, plan.to, plan.words, reply.manner)
+            last_words(rnd, npc, to, plan.words, reply.manner)
         elif rnd.state.ending is None:
             # D27: an NPC may act and speak in one reply (detain someone and answer the girl); both happen. Only
             # talk reads facts and persuasion, so nothing counts twice.
-            outcomes.append(commands.run(rnd, npc, speech, {"to": plan.to, "words": plan.words,
+            outcomes.append(commands.run(rnd, npc, speech, {"to": to, "words": plan.words,
                                                             "volume": plan.volume},
                                          facts=facts, persuade=reply.persuade, manner=reply.manner))
     rnd.state.characters[npc].last_turn = LastTurn(
         round=rnd.number, intent=reply.intent,
-        result=turn_result(rnd, npc, outcomes, unheard=plan.words is not None and plan.to is None))
-    if reply.gesture:
+        result=turn_result(rnd, npc, outcomes, unsaid))
+    if reply.gesture and not deed_refused:
         rnd.log("gesture", npc=npc, gesture=reply.gesture)
         for line in rnd.lines[::-1]:
             if line["speaker"] == npc:

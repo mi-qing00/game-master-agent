@@ -15,7 +15,7 @@ EVENTS = read_social_events(FIXTURES / "events.jsonl")
 
 # When a rule change alters a recorded message on purpose, move its index out of here into a test of its own that
 # states the new result and why.
-REPLAYS_IDENTICALLY = (1, 2)
+REPLAYS_IDENTICALLY = (1,)
 
 
 @pytest.mark.parametrize("index", REPLAYS_IDENTICALLY)
@@ -23,11 +23,12 @@ def test_recorded_message_replays_identically(index):
     assert replay_round(WORLD, EVENTS[index]) == []
 
 
-def rerun(index):
-    """The recorded message played again by today's engine: the new event."""
+def rerun(index, extra_dice=()):
+    """The recorded message played again by today's engine: the new event. `extra_dice` are for rolls the
+    recording never needed."""
     old = EVENTS[index]
     loop = SocialLoop(WORLD, old.state_before.model_copy(deep=True), RecordedClient(recorded_replies(old)),
-                      dice=Dice(scripted=old.dice))
+                      dice=Dice(scripted=[*old.dice, *extra_dice]))
     return loop.run_round(old.player_input).event
 
 
@@ -42,6 +43,15 @@ def test_message_0_tells_her_who_could_not_hear():
     assert new.narration == "Nothing happened: the Hunter would not hear a talk from there."
     assert not new.time_passed
     assert (new.state_after.recent, new.state_after.last_refused.told) == ([], new.narration)  # D64
+
+
+def test_message_2_the_woodcutters_answer_reaches_the_hunter_who_is_still_there():
+    """He spoke to the Hunter and the Innkeeper, who had just left, and lost every word (D65). Heard now, the
+    words also try to persuade the Hunter: one roll the recording never needed."""
+    new = rerun(2, extra_dice=[1])
+    line = next(li for li in new.lines if li["speaker"] == "woodcutter")
+    assert line["to"] == ["hunter"] and "Cut on my own axe" in line["words"]
+    assert new.dice == [*EVENTS[2].dice, 1]
 
 
 def assert_never_happened(index, told):
@@ -77,9 +87,11 @@ def test_message_4_keeps_the_witness_reply_and_drops_the_foreign_judgment():
 
 
 def test_message_5_needs_no_retry_for_a_room_basis_or_a_trailing_comma():
-    """The first reading named two people with basis "room"; it is used as it was, with no basis."""
-    assert replay_round(WORLD, EVENTS[5]) == ["engine records differ"]
+    """The first reading named two people with basis "room"; it is used as it was, with no basis. The Woodcutter's
+    words to the Hunter, who had left, are still unsaid; he is now told so plainly (D65)."""
+    assert replay_round(WORLD, EVENTS[5]) == ["state_after differs", "engine records differ"]
     new = rerun(5)
     for key in ("r5:interpreter:player", "r5:npc:woodcutter"):
         assert (attempts(EVENTS[5], key), attempts(new, key)) == (2, 1)
     assert new.reading["lines"][0]["to"] == ["chef", "innkeeper"] and new.reading["lines"][0]["basis"] is None
+    assert new.state_after.characters["woodcutter"].last_turn.result == "your words reached no one"

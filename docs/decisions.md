@@ -456,7 +456,7 @@ first-hand knowledge or her own deduction); with none, the world goal.
 
 ## D27. An NPC may act and speak in one reply
 
-**Status:** Accepted.
+**Status:** Accepted; a deed refused when it applies now takes its words with it (D65).
 
 **Scenario.** Re-recording, round 4: she asked the hunter where he shot the beast. He detained the woodcutter
 and answered her in the same reply; the engine ran the detain and dropped the words, so her question went
@@ -1691,3 +1691,24 @@ once for real. The engine names no world, command or person, so every world gets
 **What it costs.** Threats must be spoken to count, so the Wrongful Ghost ending comes in round 7 at the earliest seen,
 not round 4. In the inn (world version 6) the rope lies in plain sight by the stairs and is taken there, with no key:
 handing it over on arrival made "go up and take the rope" impossible as one message.
+
+## D65. An NPC's reply is checked again just before it applies (2026-12-27, roadmap M1b)
+
+**Status:** Accepted.
+
+Replies of one wave are written in parallel and applied one by one, so a reply can be stale by the time it applies.
+Two of the 16 NPC turns in the playtest of 2026-12-27 were.
+
+**Scenarios.**
+1. The Woodcutter answers the Hunter and the Innkeeper; the Innkeeper has just walked out. The whole line was
+   refused, so the Hunter, standing there, heard nothing.
+2. Someone hands over an item and says "Here, take it"; she has stepped away. The deed was refused and the words were
+   still heard, so she thought she had it.
+
+**Decision.** In `apply_npc_turn`, words go to the named people still in the room; with no one left they go unsaid. A
+refused deed takes its words and its gesture with it. Verdicts on what the character heard stand, since it did hear it.
+What came of the turn is in its next briefing (LAST TURN).
+
+- **All or nothing, as for the player (D64), was rejected**: she can type again, a character has lost its turn.
+- **A second model call was rejected** for now: it runs after the others, so the round gets longer. Reconsider when
+  evals show the need.

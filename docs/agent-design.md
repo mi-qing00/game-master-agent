@@ -150,7 +150,9 @@ its own last turn: what it meant and what came of it, refusals with the engine's
 - the person it addresses would not hear it from where it will stand (D45).
 
 All of them are reported together. A second miss falls back to the safe default, except for words that reach no
-one: then the walk and deed still happen and only the words go unsaid (D32).
+one: then the walk and deed still happen and only the words go unsaid (D32). The world can still move on between this
+check and the moment the reply applies, so the engine checks once more then: words go to the named people still
+present, and a refused deed takes its words and gesture with it (D65).
 
 **Refusals say what would work.** A requirement may carry a remedy, worked out from world data and the actor's
 own commands, so "the Chef is not holding the silver knife" goes on "he has no way to pick things up; only

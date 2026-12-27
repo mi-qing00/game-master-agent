@@ -312,7 +312,7 @@ ruff check . && python -m pytest -q
 ```
 
 About 2 seconds, offline: `tests/conftest.py` clears every `ZAI_` variable, ignores `.env` and blocks network
-connections for every test, so nothing can reach a real model. Expected: `472 passed`. The inn's engine tests run on a small world built in code
+connections for every test, so nothing can reach a real model. Expected: `540 passed`. The inn's engine tests run on a small world built in code
 (`tests/rules_world.py`: a guard, a keeper, a cook and a wolf in two rooms), so rewriting the story cannot
 break them. Only `test_inn_world.py` reads the shipped story.
 
@@ -323,6 +323,10 @@ break them. Only `test_inn_world.py` reads the shipped story.
 | `test_rules_minds.py` | Scores and labels, detectors, claims, beliefs and evidence, suspicion and proof, guarded facts, persuasion rolls, moods |
 | `test_rules_speech.py` | Her deed and the tone of her lines, NPC words with a deed, words that reach no one, facts counted only with their quote |
 | `test_rules_hearing.py` | Hearing by distance and volume, who overhears, who one is talking with, and the reply checks judged from where the walk ends |
+| `test_send_backs.py` | Small slips in a model's reply are repaired or explained instead of costing the turn |
+| `test_refused_messages.py` | All of a player's message happens or none of it, the reason gives nothing away, the refused message has its own slot (D64) |
+| `test_npc_rechecks.py` | An NPC's reply is checked again just before it applies (D65) |
+| `test_playtest_replay.py` | The playtest of 2026-12-27, message by message: which replay unchanged, and why the others differ |
 | `test_rules_shooting.py` | Holding at gunpoint, detaining with a helper, the silver test, each shoot case's ending, round-end rules |
 | `test_rules_invariants.py` | What must always hold, and the checks that catch a state changed outside the log |
 | `test_chronicle.py` | The chronicle: one ordered event list, witnesses stamped when an event happens, a view per observer, turns from subscriptions, the narrator's passage |
