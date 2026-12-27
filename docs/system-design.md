@@ -160,8 +160,9 @@ A round makes 3 to 5 model calls on the critical path: one interpreter, one per 
 wave), the witness calls (in parallel, one per character who perceived something but got no turn), and one
 narrator. p50 is about 12 to 17 s.
 
-A message that passes no time (a question, a clarify, a decline, every deed refused) commits nothing and runs
-no NPC turns (D12, D31).
+A message that passes no time (a question, a clarify, a decline, any part refused) commits nothing and runs no NPC
+turns (D12, D31, D64). The engine finds a refusal by carrying the whole message out on a scratch copy first
+(`refusal` in `steps.py`).
 
 ## 4. The world file
 
@@ -216,7 +217,7 @@ A command is data:
   (D46).
 - **`cases`** runs the first case whose `when` holds; an empty `when` always holds. The shoot command's ending
   ladder and the leave command's warn-then-go are both cases (D42, D51).
-- **`on_arrive`** on a fixture runs effects on whoever walks up to it (the stairs and the rope, D40).
+- **`on_arrive`** on a fixture runs effects on whoever walks up to it (the stairs check the room key, D40).
 - **`heard_afar`** says what the other rooms hear ("A gunshot cracks from the hall.", D37).
 - **`describe`** is the command's own sentence. The chronicle, the demo display and the narrator's events use
   it with the world's names, never ids (D50).

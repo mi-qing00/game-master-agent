@@ -198,7 +198,10 @@ def layout(world: SocialWorld, state: SocialState, viewer: str) -> list[str]:
     scans it like the people in sight, and the prompts read it as data (D47)."""
     here = state.characters[viewer].pos
     room = area_of(world, state, viewer)
+    lying = {name: [world.name_of(i) for i, h in state.holders.items() if h == name and world.items[i].visible]
+             for name in world.fixtures}
     parts = [f"{direction(world, here, f.pos)}, {fixture_name(world, name)}, {_distance_words(here, f.pos)}"
+             + (f", with the {' and the '.join(lying[name])} in plain sight" if lying[name] else "")
              for name, f in world.fixtures.items() if world.room_of_fixture(name) == room and f.pos != here]
     for other, area in world.areas.items():
         if other == room:

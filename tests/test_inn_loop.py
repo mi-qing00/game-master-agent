@@ -193,7 +193,7 @@ def test_a_witness_reply_missing_a_verdict_is_sent_back_and_a_foreign_judgment_i
 
 
 def test_a_deed_done_in_anger_reads_so_in_the_chronicle():
-    loop = _play(Script([{"kind": "decline", "reason": "punch the guard", "manner": "violent"}]))
+    loop = _play(Script([act(move="guard", manner="violent")]))
     assert any("(violent)" in line for line in perceived(loop.state.chronicle, "guard"))
 
 
@@ -313,13 +313,14 @@ def test_refused_message_passes_no_time():
     loop = _loop(Script([act("give", params={"item": "silver", "target": "cook"})]), rolls=[])
     outcome = loop.run_round("give the cook the silver")
     assert loop.state.round == 0 and not outcome.event.time_passed
-    assert outcome.notices[0]["kind"] == "refusal"
+    assert "You can't do that" in outcome.narration and "not holding" in outcome.narration
 
 
-def test_violent_attempt_is_declined_but_witnesses_react():
+def test_a_violent_attempt_no_rule_allows_never_happened():
+    """D64: nobody saw it, so nobody reacts; only what can happen is appraised."""
     loop = _play(Script([{"kind": "decline", "reason": "punch the guard", "manner": "violent"}]))
-    assert loop.state.round == 1
-    assert loop.state.characters["guard"].scores["player"] == 70  # provocation +30
+    assert loop.state.round == 0
+    assert loop.state.characters["guard"].scores["player"] == 40
 
 
 def test_engine_walks_the_player_up_to_a_far_target():

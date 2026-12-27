@@ -170,7 +170,8 @@ only the roll and the word ("hard"). Current build shows the label word only, no
 
 ## D12. Does a fully refused message use up a round?
 
-**Status:** Accepted.
+**Status:** Accepted, extended by D64: a message with *any* refused part changes nothing and passes no time, and a
+violent attempt no rule allows no longer passes a round either.
 
 Scenarios
 - A. Player: "give the woodcutter the silver" while she does not hold it. Refused. If the round passes,
@@ -789,7 +790,7 @@ world file is now `world_version` 3, so saves from v2 are refused rather than ha
 
 ## D41. A place is on the map; next to counts diagonals; a reading must not contradict itself (2026-12-16)
 
-**Status:** Accepted. Every eval number in this entry predates D60 and is rough reference only.
+**Status:** Accepted; the reach check is generalised by D64 (refused with the walk, allowed without it). Every eval number in this entry predates D60 and is rough reference only.
 
 The good route kept failing after D40 for three reasons, each a rule rather than a model slip.
 - **No "home".** "home" was a walk target for the routines removed in D38, and stayed listed among the
@@ -981,7 +982,7 @@ now only "You are holding someone at rifle point.", with no preferred command; g
 
 ## D45. Hearing by distance and volume; talking with someone is read from the chronicle (D43.7) (2026-12-17)
 
-**Status:** Accepted.
+**Status:** Accepted, except the player's line that a named listener cannot hear: it is now refused (D64), not said.
 
 **The fault.** A `Conversation` was a stored group that merged with any group it touched, and everyone in
 it heard every line. Who was *talked to* and who could *hear* were one thing, so groups snowballed (3.7
@@ -1655,3 +1656,38 @@ latency, and sessions, not rounds, are what scale out. The boundaries above are 
 perception, speech, minds, items, scheduling), each owning its slice of the state and offering strategies a
 world selects by name and version; the record stores the composition, so an old session replays with the
 strategies it was played with.
+
+## D64. All of a message happens, or none of it (2026-12-27, roadmap M1b)
+
+**Status:** Accepted.
+
+**Scenarios** (the playtest of 2026-12-27).
+1. She types "fetch the knife, go out, stab the innkeeper". No rule allows the stabbing. Before, the attempt still
+   counted: a round passed, people reacted, and nothing she asked for was done.
+2. She walks to the hall and speaks to three people who are in the kitchen with her. The walk happened, the words
+   did not, and the round was gone.
+3. A plea and a deed: "Help me!" and she ties him down. The words must be said before the deed is judged, because
+   they may change who will help.
+
+**Decision.** `refusal(rnd, reading)` carries the whole message out with the turn's own `player_action`, on a scratch
+copy. The first refused part refuses it all: no state change, nothing in the chronicle, no round, no character or
+narrator call. A line that one of its named listeners cannot hear counts as refused. An accepted message then runs
+once for real. The engine names no world, command or person, so every world gets the rule.
+
+- **A second checker was rejected**: it would drift from what the turn does. **Rolling back was rejected**: the live
+  log prints as the turn runs, so she would read events that never happened.
+- **Dice.** Persuasion is left out of the rehearsal; any other roll there raises. A roll that fails in the turn is
+  "possible, but it did not work": time passes and it is rolled once. Limit: a world where a landed persuasion makes
+  a later deed in the same message legal would see that deed refused. None does today; M2's requests must settle it.
+- **The reason is in her terms.** The verdict in the log is exact. What she is told never rests on who is missing from
+  a room she has not entered, nor names a place the engine chose to walk her to. `within_reach` now follows D53 as
+  well: where a thing lies is said only when it is in plain view.
+- **Contradictions go back once.** A reading refused with its walk and allowed without it contradicts itself
+  (generalises D41's reach check).
+- **Refused messages are kept apart.** Only the latest is kept, in `state.last_refused`: the interpreter reads a
+  rephrasing against it, and an accepted message clears it. `state.recent` holds what really happened. A question
+  back ("to whom?") waits in the same slot. A replay now compares `recent` too.
+
+**What it costs.** Threats must be spoken to count, so the Wrongful Ghost ending comes in round 7 at the earliest seen,
+not round 4. In the inn (world version 6) the rope lies in plain sight by the stairs and is taken there, with no key:
+handing it over on arrival made "go up and take the rope" impossible as one message.

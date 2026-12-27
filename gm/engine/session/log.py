@@ -48,7 +48,7 @@ def format_engine_record(r: dict[str, Any]) -> str:
         return (f"  persuasion {r['speaker']} -> {r['listener']}: d20 {r['roll']} {r['bonus']:+d} vs {r['dc']} "
                 f"({r['attitude']}): {'success' if r['success'] else 'fail'}")
     if kind in ("contradiction", "clue", "rule", "standoff", "ending", "one_werewolf", "claim_skipped",
-                "schedule", "conversation", "queue", "queue_done", "attempt", "invariant_failed", "dropped",
+                "schedule", "conversation", "queue", "queue_done", "invariant_failed", "dropped",
                 "facts_dropped", "status_ended", "gesture", "ignored", "manner_repeat", "words_withheld",
                 "addressed_absent", "move_merged", "no_audience"):
         body = {k: v for k, v in r.items() if k not in ("kind", "round")}

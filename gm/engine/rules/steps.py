@@ -29,7 +29,7 @@ from gm.engine.rules.grid import area_of
 from gm.engine.rules.hearing import Heard, audience, is_everyone, talking_with, volume_of
 from gm.engine.rules.minds import appraise, judge_claim, pending_claims
 from gm.engine.rules.primitives import Ctx, requirements_hold, run_effects
-from gm.engine.rules.round import Action, Round
+from gm.engine.rules.round import Round
 from gm.engine.rules.speech import speak
 
 WHY_PRIORITY = {"addressed": 0, "reaction": 1, "schedule": 2, "aim": 3}
@@ -121,14 +121,9 @@ def spoken_lines(reading: InterpreterReply, speech: str) -> list[SpokenLine]:
 
 
 def player_action(rnd: Round, reading: InterpreterReply) -> list[commands.Outcome]:
-    """At most one move, what she says, then at most one deed (C1, D28). A non-calm declined attempt is
-    still perceived."""
+    """At most one move, what she says, then at most one deed (C1, D28)."""
     player = rnd.world.player_id
     outcomes = []
-    if reading.kind == "decline":
-        if reading.manner != Manner.CALM:
-            attempt(rnd, player, reading.manner, reading.reason or "an attempt")
-        return outcomes
     speech = rnd.world.rules.speech_command
     lines = spoken_lines(reading, speech)
     move = merged_move(rnd, player, reading.move, reading.command, reading.params)
@@ -178,21 +173,62 @@ def merged_move(rnd: Round, actor: str, move: str | None, command: str | None, p
     return move
 
 
-def attempt(rnd: Round, actor: str, manner: Manner, what: str) -> None:
-    """A refused attempt that still happened in the world: witnesses appraise its manner."""
-    world, state = rnd.world, rnd.state
-    here = area_of(world, state, actor)
-    action = Action(actor=actor, verb="attempt", params={}, area=here, manner=manner)
-    rnd.log("attempt", actor=actor, manner=str(manner), what=what)
-    text = commands.with_manner(f"{rnd.name(actor)} tried something that could not be done: {what}", manner)
-    rnd.chronicle.record("refused", text,
-                         witnesses=rnd.chronicle.policy.room(rnd, here), actor=actor, area=here, manner=str(manner))
-    for witness, me in state.characters.items():
-        if witness == actor or not me.alive or area_of(world, state, witness) != here:
-            continue
-        if witness != world.player_id:
-            appraise(rnd, witness, Detector.MANNER, actor, action=action)
-            rnd.witnesses.add(witness)
+@dataclass(frozen=True)
+class Refusal:
+    """Why a message cannot be carried out: the engine's verdict, and the reason in terms she can perceive."""
+
+    outcome: commands.Outcome
+    told: str
+
+
+OUT_OF_EARSHOT = "out_of_earshot"
+
+
+def refusal(rnd: Round, reading: InterpreterReply) -> Refusal | None:
+    """The first part of the message the world would refuse, None when all of it can happen (D64).
+
+    The whole message is carried out by `player_action` on a scratch copy, so the walk, the words and the deed
+    each meet the state the ones before them left, and the check can never disagree with the turn. Persuasion
+    is left out: whether it lands is the dice's to say, once, in the turn itself."""
+    scratch = Round(world=rnd.world, state=rnd.state.model_copy(deep=True), dice=Dice(scripted=[]), number=rnd.number)
+    unrolled = reading.model_copy(update={
+        "persuade": False, "lines": [line.model_copy(update={"persuade": False}) for line in reading.lines]})
+    outcomes = player_action(scratch, unrolled)
+    lines = iter(scratch.lines)
+    for outcome in outcomes:
+        if outcome.ok and outcome.verb == rnd.world.rules.speech_command:
+            outcome = _heard_by_all_named(rnd, outcome, next(lines))
+        if not outcome.ok:
+            return Refusal(outcome, _in_her_terms(rnd, scratch, reading, outcome))
+    return None
+
+
+def _heard_by_all_named(rnd: Round, spoken: commands.Outcome, line: dict[str, Any]) -> commands.Outcome:
+    """A line one of its named listeners could not hear counts as refused (D64)."""
+    if not line["unheard"]:
+        return spoken
+    who = " and ".join(rnd.name(p) for p in line["unheard"])
+    return commands.Outcome(False, spoken.actor, spoken.verb, spoken.params,
+                            f"{who} would not hear a {line['volume']} from there.", reason=OUT_OF_EARSHOT,
+                            out={"unheard": line["unheard"]})
+
+
+def _in_her_terms(rnd: Round, scratch: Round, reading: InterpreterReply, refused: commands.Outcome) -> str:
+    """The reason with nothing in it she could not perceive from where she really stands. A rehearsal walks
+    into rooms she has not entered, so its verdict may rest on who is not there, or on where a thing lies."""
+    player = refused.actor
+    if refused.verb == "move" and refused.params.get("to") != walk_target(reading):
+        # The engine chose this walk (D18): naming where it leads would give the place away.
+        return f"{rnd.name(player)} cannot get close enough to {str(reading.command).replace('_', ' ')} right now."
+    here, there = (area_of(r.world, r.state, player) for r in (rnd, scratch))
+    if here == there or commands.check(rnd, player, refused.verb, refused.params).message == refused.message:
+        return refused.message
+    named = [n for v in refused.params.values() for n in (v if isinstance(v, list) else [v])
+             if n in rnd.state.characters and n != player]
+    unseen = [n for n in named if area_of(rnd.world, rnd.state, n) != here]
+    if refused.verb == "move" or not unseen:
+        return refused.message
+    return f"{rnd.name(player)} cannot see {' or '.join(rnd.name(n) for n in unseen)} from here."
 
 
 # ====================================================================== NPC turns
@@ -303,15 +339,6 @@ def after_walk(rnd: Round, actor: str, move: str | None) -> Round:
     return scratch if commands.run(scratch, actor, "move", {"to": move}).ok else rnd
 
 
-def heard_after_walk(rnd: Round, actor: str, move: str | None, to: Any, volume: Any) -> Heard:
-    """Who would hear a line said after the planned walk, worked out exactly as speech will (D45), so a reply
-    check can send back words their addressee could not hear."""
-    walked = after_walk(rnd, actor, move)
-    everyone = is_everyone(to)
-    named = [] if everyone else [t for t in (to if isinstance(to, list) else [to]) if t]
-    return audience(rnd.world, walked.state, actor, volume_of(volume, to), named, everyone)
-
-
 def reply_heard(rnd: Round, npc: str, reply: NpcReply, addressed_by: str | None) -> Heard | None:
     """Who an NPC reply's words would reach, by its plan; None without words or without anyone to hear."""
     walked = after_walk(rnd, npc, walk_target(reply))
@@ -338,12 +365,11 @@ def last_words(rnd: Round, speaker: str, listeners: list[str], words: str, manne
               out={"manner": manner, "last_words": True}))
 
 
-def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply,
-            addressed_by: str | None = None) -> commands.Outcome | None:
-    """The first refusal the engine would give this reply, found on a scratch copy of the state: the walk
+def dry_run(rnd: Round, actor: str, reply: NpcReply, addressed_by: str | None = None) -> commands.Outcome | None:
+    """The first refusal the engine would give this NPC reply, found on a scratch copy of the state: the walk
     first, then the deed checked from where the walk ends. None when both would happen. Model proposes,
-    engine decides; this lets a reply check send a refused plan back instead of losing the turn. Used for
-    NPC replies and the player's reading alike (D37, D41)."""
+    engine decides; this lets a reply check send a refused plan back instead of losing the turn (D37). The
+    player's message has its own check, `refusal`, which carries every part out (D64)."""
     scratch = Round(world=rnd.world, state=rnd.state.model_copy(deep=True), dice=Dice(scripted=[]),
                     number=rnd.number)
     move = walk_target(reply)
@@ -351,19 +377,8 @@ def dry_run(rnd: Round, actor: str, reply: NpcReply | InterpreterReply,
         walked = commands.run(scratch, actor, "move", {"to": move})
         if not walked.ok:
             return walked
-    speech = rnd.world.rules.speech_command
-    if isinstance(reply, NpcReply):
-        # D49: the deed and the words exactly as apply_npc_turn will run them, defaults included.
-        steps = plan_reply(scratch, actor, reply, addressed_by).steps(speech)
-    else:
-        command = None if reply.command == "move" else reply.command
-        params = dict(reply.params)
-        if command is None or (command == speech and not params.get("to")):
-            return None  # her lines are checked one by one by the interpreter check
-        if command == speech:
-            params["words"] = params.get("words") or ""
-        steps = [(command, params)]
-    for command, params in steps:
+    # D49: the deed and the words exactly as apply_npc_turn will run them, defaults included.
+    for command, params in plan_reply(scratch, actor, reply, addressed_by).steps(rnd.world.rules.speech_command):
         verdict = commands.check(scratch, actor, command, params)
         if not verdict.ok:
             return verdict

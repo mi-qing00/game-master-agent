@@ -66,7 +66,9 @@ Updated 2026-12-19: world state storage and reproduction (D57) is the foundation
 - **The chronicle is the single record of what happened**, witnesses stamped when it happens, views built
   per reader; it closes at the ending (D43, D44).
 - Who is talking with whom is read from the chronicle, never stored (D45).
-- A fully refused message passes no time (D12).
+- All of a player's message happens, or none of it: any refused part means no change, no round and no narrator call,
+  and she is told why in terms she could perceive (D12, D64). Only the latest refused message is kept, apart from
+  the rounds, for the interpreter (D64).
 - **Proposed, the foundation for everything after it (D57):** the record (world id and version, seed, inputs,
   model replies, dice, format version) is the source of truth. A **moment** (this world, this record, up to
   round N) is rebuilt from it by today's engine; snapshots are only caches; old records are upgraded, never

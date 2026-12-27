@@ -15,7 +15,7 @@ EVENTS = read_social_events(FIXTURES / "events.jsonl")
 
 # When a rule change alters a recorded message on purpose, move its index out of here into a test of its own that
 # states the new result and why.
-REPLAYS_IDENTICALLY = (1, 2, 3, 6)
+REPLAYS_IDENTICALLY = (1, 2)
 
 
 @pytest.mark.parametrize("index", REPLAYS_IDENTICALLY)
@@ -37,10 +37,34 @@ def attempts(event, key):
 
 def test_message_0_tells_her_who_could_not_hear():
     """Refused twice for earshot, she saw only "I lost the thread there"; now she is told the real reason."""
-    assert replay_round(WORLD, EVENTS[0]) == ["narration differs"]
+    assert replay_round(WORLD, EVENTS[0]) == ["state_after differs", "narration differs"]
     new = rerun(0)
     assert new.narration == "Nothing happened: the Hunter would not hear a talk from there."
     assert not new.time_passed
+    assert (new.state_after.recent, new.state_after.last_refused.told) == ([], new.narration)  # D64
+
+
+def assert_never_happened(index, told):
+    """D64: the world is as it was before the message, she keeps the turn, and only the interpreter was called."""
+    new, before = rerun(index), EVENTS[index].state_before
+    slot = {"last_refused"}
+    assert new.state_after.model_dump(exclude=slot) == before.model_dump(exclude=slot)
+    assert not new.time_passed and new.narration == told
+    assert {call["role"] for call in new.calls} == {"planner"}
+
+
+def test_message_3_a_stabbing_no_rule_allows_leaves_no_trace():
+    """It was a declined violent attempt: a round passed, witnesses reacted, and nothing she asked for happened."""
+    assert EVENTS[3].time_passed
+    assert_never_happened(3, "You can't do that: Stabbing the Innkeeper in the heart is a killing, and no deed allows "
+                             "it; she may take the silver knife and shout, but not stab.")
+
+
+def test_message_6_words_to_people_she_walks_away_from_leave_her_where_she_was():
+    """Her walk to the hall happened, her words to the people behind her did not, and the round was gone. The
+    walk and the words contradict each other, so the reading is sent back; the recording holds no second reply."""
+    assert EVENTS[6].time_passed
+    assert_never_happened(6, "Nothing happened: the Hunter is not in the hall with Red Riding Hood.")
 
 
 def test_message_4_keeps_the_witness_reply_and_drops_the_foreign_judgment():

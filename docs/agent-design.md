@@ -109,7 +109,7 @@ the walk, the lines and the deed together (D8).
   is calm when the message has a deed (D20, D30).
 - **The volume is the model's choice**, with one generated sentence on how far each volume carries (D45).
 - **The reading is dry-run.** A reading whose walk leaves its deed out of reach, whose addressee would not hear
-  it, or whose params do not fit the command goes back once. A refusal that is true of the world (no rope,
+  it, or whose params do not fit the command goes back once; refused again, she is told why. A refusal that is true of the world (no rope,
   people in the way) still goes through, because she should hear it (D41, D45, D49).
 - **Clarify is a real answer.** When the words could go to different people, it asks "to whom?" (D39).
 

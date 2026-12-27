@@ -91,8 +91,8 @@ Hunter, stay where you are. Chef, bring the silver.
 ```
 
 A message may hold one walk, any number of spoken lines, and at most one deed. These pass no time: a slash
-command, a question to the game master, a message the game master has to ask about, and a message whose every
-deed was refused.
+command, a question to the game master, a message the game master has to ask about, and a message with any
+refused part.
 
 ### The map
 
@@ -185,14 +185,14 @@ secret shut. A calm request that lands, from someone they trust, ends the panic 
 not proof, find silver"; knowing where the knife is points at it; certainty says hold him for the shot.
 
 **The room key.** Renting a room gets you the key from the Innkeeper. The stairs check it: without a key, the
-guest rooms are locked. With it, the room says sleep will not come with a beast under the roof, and the rope
-is at the stairs.
+guest rooms are locked. With it, the room says this is no night for sleeping. The rope needs no key: it lies in
+plain sight at the stairs, and `/look` lists it until someone takes it.
 
 **Leaving.** The doors are barred against the wind, not locked. The first `leave` opens a door on the storm
 and shows what going on would mean. A second try is your choice, and it ends the night (Into the Storm).
 
-**Refusals.** A deed the world does not allow is refused with the reason ("Not done: Red Riding Hood is not
-holding the silver knife."). A message whose every deed was refused passes no time.
+**Refusals.** A deed the world does not allow is refused with the reason ("You can't do that: Red Riding Hood is not
+holding the silver knife."). A message with any refused part changes nothing and passes no time (D64).
 
 ## 5. Reading the screen
 
@@ -204,8 +204,8 @@ it through `gm/frontends/cli/terminal.py`, one style per role:
 | header | bold `── text ──` | intro, round headers, the ending screen |
 | story | plain, wrapped | narration, the scene |
 | speech | **Name (to you):** "words" [gesture] | dialogue, word for word, with the speaker's gesture |
-| game master | yellow `(Game master) ...` | clarifying questions, declines, a failed model call |
-| notice | magenta `  » text` | what you perceived plainly this round (items changing hands, sounds from afar, words that did not carry), your refusals with the reason, and dice rolls, in the order they happened |
+| game master | yellow `(Game master) ...` | clarifying questions, declines, refusals with the reason, a failed model call |
+| notice | magenta `  » text` | what you perceived plainly this round (items changing hands, sounds from afar, words that did not carry), and dice rolls, in the order they happened |
 | log | dim | the live system log; refusals in bold |
 
 Text wraps at word boundaries to the terminal width, at most 88 columns. Every role has a text marker, so
@@ -256,7 +256,7 @@ Everything is written as it happens under `saves/<session>/`, so a crash loses n
 | `python scripts/tail_live.py --session demo` | no | Follows a session's live log from another terminal; `--all` prints earlier records first |
 
 **Recorded sample runs.** [samples/inn/](samples/inn/) is a Blood Moon Inn game that reaches The
-Hunter's Night in 7 messages, recorded on world v4. The world is now v5, so the replay script refuses it until
+Hunter's Night in 7 messages, recorded on world v4. The world is now v6, so the replay script refuses it until
 it is recorded again.
 
 ## 8. Evaluations

@@ -350,6 +350,26 @@
       "title": "LastTurn",
       "type": "object"
     },
+    "RefusedMessage": {
+      "additionalProperties": false,
+      "description": "A message that was not carried out, and what the player was told (D64).",
+      "properties": {
+        "said": {
+          "title": "Said",
+          "type": "string"
+        },
+        "told": {
+          "title": "Told",
+          "type": "string"
+        }
+      },
+      "required": [
+        "said",
+        "told"
+      ],
+      "title": "RefusedMessage",
+      "type": "object"
+    },
     "ScoreChange": {
       "additionalProperties": false,
       "properties": {
@@ -522,6 +542,18 @@
       },
       "title": "Journal",
       "type": "array"
+    },
+    "last_refused": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RefusedMessage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The latest message that was not carried out, until one is: the interpreter reads a rephrasing or an answer against it (D64)."
     },
     "next_id": {
       "default": 1,

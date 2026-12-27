@@ -28,7 +28,7 @@ from gm.core.dice import Dice
 from gm.core.live import Listener, LiveLog
 from gm.core.storage import save_state
 from gm.engine.models.protocol import InterpreterReply, NpcReply, WitnessReply
-from gm.engine.models.world import ChronicleEvent, QueuedTurn, SocialEvent, SocialState, SocialWorld
+from gm.engine.models.world import ChronicleEvent, QueuedTurn, RefusedMessage, SocialEvent, SocialState, SocialWorld
 from gm.engine.prompts.interpreter import INTERPRETER_VERSION, check_interpreter, interpreter_system, interpreter_user
 from gm.engine.prompts.narrator import NARRATOR_VERSION, RoundPassage, as_text, narrator_system, narrator_user
 from gm.engine.prompts.npc import (
@@ -45,6 +45,7 @@ from gm.engine.rules.chronicle import NARRATOR_VIEW, ChronicleView, render
 from gm.engine.rules.grid import area_of
 from gm.engine.rules.round import Round
 from gm.engine.rules.steps import (
+    Refusal,
     aims_due,
     apply_npc_turn,
     apply_verdicts,
@@ -52,6 +53,7 @@ from gm.engine.rules.steps import (
     invariants,
     order_queue,
     player_action,
+    refusal,
     run_schedules,
     took_turn,
     witnesses_due,
@@ -132,31 +134,29 @@ class SocialLoop:
             schema=InterpreterReply, default=CLARIFY_DEFAULT, check=check,
             timeout_s=self.timeout_s, on_attempt=self._attempt)
         self._call(calls, record)
-        unread = check.player_reason if record.outcome == "default" else None
+        unread = check.player_reason if reading is CLARIFY_DEFAULT else None
         rnd.log("interpreter", reading=reading.kind, move=reading.move, command=reading.command, params=reading.params,
                 facts=[f.model_dump() for f in reading.facts], persuade=reading.persuade, manner=str(reading.manner),
                 **({"lines": [_logged(line) for line in reading.lines]} if reading.lines else {}))
 
         queue_info: dict[str, Any] = {}
-        time_passed = self._passes_time(reading)
-        if time_passed and self.state.ending is None:
+        playable = reading.kind == "act" and self.state.ending is None
+        refused = refusal(rnd, reading) if playable else None  # D64: all of the message happens, or none of it
+        time_passed = playable and refused is None
+        if refused is not None:
+            rnd.log("verdict", **refused.outcome.summary(), told=refused.told)
+        if time_passed:
             work.round = rnd.number
-            outcomes = player_action(rnd, reading)
-            if outcomes and not any(o.ok for o in outcomes) and reading.kind == "act":
-                time_passed = False  # D12: a fully refused message changes nothing and passes no time
-                rnd = self._rewind(rnd, before)
-            else:
-                queue_info = self._npc_phase(rnd, calls)
-                run_schedules(rnd)
-                end_round(rnd)
-        if not time_passed:
-            rnd.state = before.model_copy(deep=True) if rnd.state is work else rnd.state
+            player_action(rnd, reading)
+            queue_info = self._npc_phase(rnd, calls)
+            run_schedules(rnd)
+            end_round(rnd)
         problems = invariants(self.world, rnd.state, rnd, queue_info.get("acted"))
         for problem in problems:
             rnd.log("invariant_failed", problem=problem)
 
-        narration, source, passage = self._narrate(rnd, player_input, reading, calls, time_passed, unread)
-        self._remember(rnd, player_input, reading, time_passed)
+        narration, source, passage = self._narrate(rnd, player_input, reading, calls, unread, refused)
+        self._remember(rnd, player_input, reading, time_passed, told=narration)
         new_events = list(rnd.chronicle.pending) if time_passed else []
         if time_passed:
             rnd.chronicle.commit()
@@ -179,17 +179,6 @@ class SocialLoop:
                             source=source, passage=passage)
 
     # ------------------------------------------------------------------ phases
-
-    @staticmethod
-    def _passes_time(reading: InterpreterReply) -> bool:
-        if reading.kind == "act":
-            return True
-        return reading.kind == "decline" and reading.manner.value != "calm"
-
-    def _rewind(self, rnd: Round, before: SocialState) -> Round:
-        """Keep the refusal notices and log; drop any state change (there should be none)."""
-        rnd.state = before.model_copy(deep=True)
-        return rnd
 
     def _npc_phase(self, rnd: Round, calls: list[CallRecord]) -> dict[str, Any]:
         """Queue waves: addressed, reactions, then aims; once per NPC; within the call budget (C4)."""
@@ -292,7 +281,7 @@ class SocialLoop:
         return job
 
     def _narrate(self, rnd: Round, player_input: str, reading: InterpreterReply, calls: list[CallRecord],
-                 time_passed: bool, unread: str | None) -> tuple[str, str, list[tuple[str, Any]]]:
+                 unread: str | None, refused: Refusal | None) -> tuple[str, str, list[tuple[str, Any]]]:
         """(narration as text, source, the passage as printable parts in order). `unread`: why a reading that
         was refused twice was refused, in the player's words."""
         if unread:
@@ -301,8 +290,9 @@ class SocialLoop:
         if reading.kind == "clarify":
             text = reading.question or CLARIFY_DEFAULT.question or ""
             return text, "clarify", [("prose", text)]
-        if reading.kind == "decline" and not time_passed:
-            text = f"You can't do that: {reading.reason or 'nothing here can make it happen'}."
+        if refused is not None or reading.kind == "decline":
+            reason = refused.told if refused else reading.reason or "nothing here can make it happen"
+            text = f"You can't do that: {reason.rstrip('.')}."
             return text, "decline", [("prose", text)]
         passage = RoundPassage(rnd, self.world.player_id)
         intent = reading.intent if reading.kind == "question" else None
@@ -317,7 +307,13 @@ class SocialLoop:
 
     # ------------------------------------------------------------------ bookkeeping
 
-    def _remember(self, rnd: Round, said: str, reading: InterpreterReply, time_passed: bool) -> None:
+    def _remember(self, rnd: Round, said: str, reading: InterpreterReply, time_passed: bool, told: str) -> None:
+        if time_passed:
+            rnd.state.last_refused = None
+        elif reading.kind != "question":
+            # D64: kept apart from the rounds, so refusals never push what really happened out of the prompt.
+            rnd.state.last_refused = RefusedMessage(said=said, told=told)
+            return
         ok = [r for r in rnd.records if r["kind"] == "verdict" and r.get("actor") == self.world.player_id]
         outcome = "; ".join(("done: " if r["ok"] else "refused: ") + r["message"] for r in ok) or reading.kind
         spoke_to = [t for line in rnd.lines if line["speaker"] == self.world.player_id
@@ -405,8 +401,7 @@ def replay_round(world: SocialWorld, event: SocialEvent) -> list[str]:
     except Exception as exc:  # a replay must report, not crash
         return [f"replay raised {type(exc).__name__}: {exc}"]
     problems = []
-    strip = {"recent"}
-    if again.state_after.model_dump(exclude=strip) != event.state_after.model_dump(exclude=strip):
+    if again.state_after != event.state_after:
         problems.append("state_after differs")
     if again.notices != event.notices:
         problems.append("notices differ")

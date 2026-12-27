@@ -16,8 +16,8 @@ from gm.engine.rules import commands
 from gm.engine.rules.hearing import audience, steps, talking_with, volume_of
 from gm.engine.rules.steps import (
     default_audience,
-    heard_after_walk,
     player_action,
+    refusal,
 )
 from tests.rules_world import (
     BY_COOK,
@@ -264,10 +264,12 @@ def test_the_npc_check_judges_an_unnamed_audience_from_where_the_walk_ends():
     assert check_npc(rnd, "keeper", None)(named) is None
 
 
-def test_heard_after_walk_uses_the_walk():
+def test_a_line_is_judged_from_where_her_walk_ends():
     _, _, rnd = rules_round()
-    assert heard_after_walk(rnd, "player", None, ["guard"], None).unheard == ["guard"]
-    assert heard_after_walk(rnd, "player", "guard", ["guard"], None).unheard == []
+    line = [{"to": ["guard"], "words": "Sir?"}]
+    refused = refusal(rnd, InterpreterReply(kind="act", lines=line))
+    assert refused.told == "the guard would not hear a talk from there."
+    assert refusal(rnd, InterpreterReply(kind="act", move="guard", lines=line)) is None
     assert rnd.state.characters["player"].pos == (5, 3)  # the walk was on a scratch copy
 
 

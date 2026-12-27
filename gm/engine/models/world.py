@@ -20,8 +20,9 @@ CHARACTER_COLORS = ("red", "green", "yellow", "blue", "magenta", "cyan", "bright
                     "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan")
 
 SOCIAL_FORMAT = "social"
-# 2: the chronicle replaces character memory and carried turns (D44); 3: no stored conversations (D45)
-SOCIAL_SCHEMA_VERSION = 3
+# 2: the chronicle replaces character memory and carried turns (D44); 3: no stored conversations (D45);
+# 4: the latest refused message has its own slot (D64)
+SOCIAL_SCHEMA_VERSION = 4
 """A place every character can walk to: its own starting tile."""
 
 
@@ -709,6 +710,13 @@ class JournalLine(StrictModel):
     text: str
 
 
+class RefusedMessage(StrictModel):
+    """A message that was not carried out, and what the player was told (D64)."""
+
+    said: str
+    told: str
+
+
 class SocialState(StrictModel):
     format: Literal["social"] = "social"
     schema_version: int
@@ -725,6 +733,9 @@ class SocialState(StrictModel):
     ending: str | None = None
     next_id: int = Field(default=1, description="Counter for claim ids.")
     recent: list[dict[str, Any]] = Field(default_factory=list, description="Last player messages and readings.")
+    last_refused: RefusedMessage | None = Field(default=None, description=(
+        "The latest message that was not carried out, until one is: the interpreter reads a rephrasing or an "
+        "answer against it (D64)."))
     chronicle: list[ChronicleEvent] = Field(default_factory=list, description=(
         "Everything that happened, in order, with who perceived it (D44). Rounds already played; the current "
         "round's events are added when the round is kept."))

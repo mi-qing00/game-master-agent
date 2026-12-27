@@ -13,6 +13,7 @@ from gm.engine.rules import commands
 from gm.engine.rules.chronicle import perceived
 from gm.engine.rules.minds import believe, believes, change_score, label
 from gm.engine.rules.steps import invariants
+from gm.frontends.cli.screens import scene_text
 from tests.social_support import Script, act, believe_all, fresh, inn, make_round, play, seen
 
 NOTHING = act("inspect", params={"target": "fireplace"})
@@ -75,10 +76,10 @@ def _clue_rounds():
 
 
 def _proof_rounds(rope=True):
-    """The clue, then the proof: the rope from her room, the chef's silver knife from the dresser, and a cut
+    """The clue, then the proof: the rope by the stairs, the chef's silver knife from the dresser, and a cut
     on the woodcutter's skin in front of the hunter (round 5)."""
     player, npcs = _clue_rounds()
-    player += [act(move="stairs")] if rope else [NOTHING]
+    player += [act("take", move="stairs", params={"item": "rope"})] if rope else [NOTHING]
     player += [act("take", move="dresser", params={"item": "silver_knife"}),
                act("use", move="woodcutter", params={"item": "silver_knife", "target": "woodcutter"})]
     return player, npcs
@@ -148,10 +149,15 @@ def test_ending_wrong_man_an_innocent_shot():
 
 
 def test_ending_wrongful_ghost():
-    punch = {"kind": "decline", "reason": "punch the hunter", "manner": "violent"}
-    loop = play(Script([punch, punch, punch, NOTHING], {(3, "hunter"): {"command": "detain", "params": {"target": "player"}},
-                                                         (4, "hunter"): {"command": "shoot", "params": {"target": "player"}}}))
-    assert loop.state.ending == "wrongful_ghost"
+    """Words alone turn the rifle on her (D64: a punch no rule allows never happens). A repeated threat counts
+    once in three rounds, so his patience runs out in round 7."""
+    def threaten(move=None):
+        return act(move=move, lines=[{"to": ["hunter"], "words": "Drop it or I cut your throat.", "manner": "threatening"}])
+
+    loop = play(Script([threaten("hunter")] + [threaten()] * 6,
+                       {(6, "hunter"): {"command": "detain", "params": {"target": "player"}},
+                        (7, "hunter"): {"command": "shoot", "params": {"target": "player"}}}))
+    assert loop.state.ending == "wrongful_ghost" and loop.state.round == 7
     assert_narrated_to_the_end(loop)
 
 
@@ -170,13 +176,21 @@ def test_ending_moon_peak():
 # ====================================================================== the story's levers (world v3, D40)
 
 
-def test_a_room_makes_the_innkeeper_trustful_and_the_rope_waits_at_the_stairs():
+def test_the_rope_hangs_in_plain_sight_and_is_taken_with_no_key():
+    world, state = fresh()
+    assert "with the rope in plain sight" in scene_text(world, state, "player")
+    loop = play(Script([act(move="stairs"), act("take", params={"item": "rope"})]))
+    assert loop.state.holders["rope"] == "player" and loop.state.holders["room_key"] == "innkeeper"
+    assert "rope" not in scene_text(loop.world, loop.state, "player")
+
+
+def test_a_room_makes_the_innkeeper_trustful_and_the_stairs_hand_her_nothing():
     loop = play(Script([act(move="stairs"), act("rent_room", move="innkeeper", params={"target": "innkeeper"}),
                         act(move="stairs")]))
     state = loop.state
-    assert state.holders["rope"] == "player"  # not on the first visit: she had no room then
+    assert state.holders["rope"] == "stairs"
     assert label(loop.world, state, "innkeeper", "player") == "trustful"  # D47: a room buys gossip, not his bribe
-    assert any("rope" in t and "sleep" in t for t in perceived(state.chronicle, "player"))
+    assert any("no night for sleeping" in t for t in perceived(state.chronicle, "player"))
 
 
 def test_a_paid_room_is_a_key_she_holds_and_he_sees():

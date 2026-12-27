@@ -23,9 +23,9 @@ from gm.engine.rules.grid import area_of, people_in
 from gm.engine.rules.hearing import talking_with
 from gm.engine.rules.round import Round
 from gm.engine.rules.speech import EVERYONE, is_everyone
-from gm.engine.rules.steps import dry_run, heard_after_walk, says_it, walk_target
+from gm.engine.rules.steps import OUT_OF_EARSHOT, Refusal, refusal, says_it, walk_target
 
-INTERPRETER_VERSION = "interpreter-13.2"
+INTERPRETER_VERSION = "interpreter-13.3"
 
 QUOTED = re.compile(r'"([^"]+)"|\u201c([^\u201d]+)\u201d')
 
@@ -131,6 +131,9 @@ def interpreter_user(rnd: Round, player_input: str) -> str:
               "ACCUSATIONS (always shareable): " + json.dumps(accusations(world)),
               "HANDLES: " + json.dumps(handles(rnd)),
               "RECENT ROUNDS (her messages, and what she heard and saw): " + json.dumps(state.recent[-3:])]
+    if state.last_refused is not None:
+        parts.append("HER LAST MESSAGE, WHICH WAS NOT CARRIED OUT (nothing in it happened): "
+                     + state.last_refused.model_dump_json())
     return "\n".join(parts)
 
 
@@ -181,37 +184,30 @@ class Problem(NamedTuple):
     for_player: str
 
 
-def reach_problem(rnd: Round, reply) -> Problem | None:
-    """D41: the reading walks her somewhere and the deed's target is then out of her reach, so the two halves
-    of one reading contradict each other (seen: "walk to the innkeeper and pay him" read as a walk to the
-    counter). Sent back once, as NPC plans are (D37). Other refusals stay: a missing rope or a blocked walk
-    is true of the world and she should hear it. With no move at all the engine walks her up itself (D18)."""
-    speech = rnd.world.rules.speech_command
-    walk = walk_target(reply)
-    if not walk or reply.command in (None, "move", speech):
+def walk_problem(rnd: Round, reply, refused: Refusal) -> Problem | None:
+    """D41, D64: refused with the reading's walk and allowed without it, so the two halves of one reading
+    contradict each other (seen: "walk to the innkeeper and pay him" read as a walk to the counter). Sent back
+    once. Other refusals are true of the world, and she should hear them."""
+    walk, outcome = walk_target(reply), refused.outcome
+    if not walk or outcome.verb == "move":
         return None
-    refused = dry_run(rnd, rnd.world.player_id, reply)
-    if refused is None or refused.verb == "move" or refused.reach is None:
+    stay = {"move": None, **({"command": None, "params": {}} if reply.command == "move" else {})}
+    if refusal(rnd, reply.model_copy(update=stay)) is not None:
         return None
-    return Problem(f"after walking to {walk}, {refused.message} For {reply.command}, move is {refused.reach!r}, the "
-                   "one she must be next to, or empty to let the engine walk her there", refused.message)
+    hint = (f"For {reply.command}, move is {outcome.reach!r}, the one she must be next to, or empty to let the engine "
+            "walk her there" if outcome.reach else "Without that walk it is possible: change or drop move")
+    return Problem(f"after walking to {walk}, {outcome.message} {hint}", refused.told)
 
 
-def earshot_problem(rnd: Round, reply) -> Problem | None:
+def earshot_problem(rnd: Round, refused: Refusal) -> Problem | None:
     """D45: a line named to someone who would not hear it from where she stands after her walk, at the
-    volume read. Sent back once, like the reach check; if it comes back the same, she is told why."""
-    player = rnd.world.player_id
-    for line in reply.lines:
-        if not line.to or is_everyone(line.to):
-            continue
-        heard = heard_after_walk(rnd, player, walk_target(reply), line.to, line.volume)
-        if heard.unheard:
-            who = " and ".join(rnd.name(p) for p in heard.unheard)
-            return Problem(f"line {line.words!r}: {heard.unheard} would not hear a {line.volume or 'talk'} from where "
-                           f"she will stand ({voice_docs(rnd.world)}). If she means them to hear, walk her to them "
-                           "(move) or read the volume she used",
-                           f"{who} would not hear a {line.volume or 'talk'} from there")
-    return None
+    volume read. Sent back once, like the walk; if it comes back the same, she is told why."""
+    if refused.outcome.reason != OUT_OF_EARSHOT:
+        return None
+    line = refused.outcome.params
+    return Problem(f"line {line['words']!r}: {refused.outcome.out['unheard']} would not hear a {line['volume']} from "
+                   f"where she will stand ({voice_docs(rnd.world)}). If she means them to hear, walk her to them "
+                   "(move) or read the volume she used", refused.told)
 
 
 class ReadingCheck:
@@ -237,7 +233,8 @@ class ReadingCheck:
         if reply.command is None and reply.move is None and not reply.lines:
             found.append(Problem("kind act needs a move, lines or a command", "it is not clear what you want to do"))
         if not slips:
-            contradiction = reach_problem(self.rnd, reply) or earshot_problem(self.rnd, reply)
+            refused = refusal(self.rnd, reply)
+            contradiction = refused and (walk_problem(self.rnd, reply, refused) or earshot_problem(self.rnd, refused))
             if contradiction:
                 found.append(contradiction)
         return found

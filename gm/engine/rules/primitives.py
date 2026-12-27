@@ -187,14 +187,20 @@ def pick_up_verbs(rnd: Round, actor: str) -> list[str]:
     return verbs
 
 
+def in_plain_view(rnd: Round, actor: str, item: str) -> bool:
+    """`actor` can see the item: someone in the room holds it openly, or it lies in the open there."""
+    world, state = rnd.world, rnd.state
+    holder = state.holders.get(item)
+    return holder is not None and world.items[item].visible and area_of(world, state, holder) == area_of(
+        world, state, actor)
+
+
 def holding_remedy(rnd: Round, actor: str, item: str) -> str:
     """What it would take for `actor` to hold `item`, in words that give away nothing it cannot see (D53):
     whose hands it is in only when that is in plain view; where a hidden item lies, never."""
-    world, state = rnd.world, rnd.state
-    holder = state.holders.get(item)
+    holder, state = rnd.state.holders.get(item), rnd.state
     name = rnd.name(actor)
-    if holder in state.characters and holder != actor and world.items[item].visible and area_of(
-            world, state, holder) == area_of(world, state, actor):
+    if holder in state.characters and holder != actor and in_plain_view(rnd, actor, item):
         return f"The {rnd.name(item)} is in {rnd.name(holder)}'s hands."
     verbs = pick_up_verbs(rnd, actor)
     if verbs:
@@ -396,8 +402,7 @@ def _can_see(ctx: Ctx, node: Node) -> Failure | None:
     what = ctx.get(node["what"])
     here = area_of(world, state, ctx.actor)
     if what in world.items:
-        holder = state.holders[what]
-        if holder == ctx.actor or (world.items[what].visible and area_of(world, state, holder) == here):
+        if state.holders[what] == ctx.actor or in_plain_view(ctx.rnd, ctx.actor, what):
             return None
         return "not_visible", f"{_name(ctx, ctx.actor)} cannot see the {_name(ctx, what)}."
     if area_of(world, state, what) != here:
@@ -459,26 +464,29 @@ def _none(ctx: Ctx, node: Node) -> Failure | None:
 
 @requirement("within_reach", "item")
 def _within_reach(ctx: Ctx, node: Node) -> Failure | None:
-    """The item lies at a fixture the actor stands at or next to (a drawer, a shelf), not in anyone's hands."""
+    """The item lies at a fixture the actor stands at or next to (a drawer, a shelf), not in anyone's hands.
+    The refusal says where it lies only when that is in plain view (D53)."""
     world, state = ctx.rnd.world, ctx.rnd.state
     item = ctx.get(node["item"])
     holder = state.holders.get(item)
-    if holder not in world.fixtures:
-        return "not_within_reach", f"the {_name(ctx, item)} is not lying anywhere to be taken."
-    if not next_to(world, position(world, state, ctx.actor), world.fixtures[holder].pos):
+    near = holder in world.fixtures and next_to(world, position(world, state, ctx.actor), world.fixtures[holder].pos)
+    if near:
+        return None
+    if holder in world.fixtures:
         ctx.out["reach"] = holder
+    if holder != ctx.actor and not in_plain_view(ctx.rnd, ctx.actor, item):
+        return "not_within_reach", f"{_name(ctx, ctx.actor)} cannot see the {_name(ctx, item)} from there."
+    if holder in world.fixtures:
         return "not_within_reach", f"{_name(ctx, ctx.actor)} is not next to {_name(ctx, holder)}."
-    return None
+    return "not_within_reach", f"the {_name(ctx, item)} is not lying anywhere to be taken."
 
 
 @remedy("within_reach")
 def _within_reach_remedy(ctx: Ctx, node: Node) -> str | None:
     """An item in someone's hands is not lying anywhere; say whose, when that is in plain view (D53)."""
-    world, state = ctx.rnd.world, ctx.rnd.state
     item = ctx.get(node["item"])
-    holder = state.holders.get(item)
-    if holder in state.characters and world.items[item].visible and area_of(world, state, holder) == area_of(
-            world, state, ctx.actor):
+    holder = ctx.rnd.state.holders.get(item)
+    if holder in ctx.rnd.state.characters and in_plain_view(ctx.rnd, ctx.actor, item):
         return f"It is in {_name(ctx, holder)}'s hands."
     return None
 

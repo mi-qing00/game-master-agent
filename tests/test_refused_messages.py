@@ -3,10 +3,14 @@
 import pytest
 
 from gm.core.dice import Dice
-from gm.engine.rules.steps import new_social_state
-from gm.engine.session.loop import SocialLoop
-from tests.rules_world import rules_world
-from tests.social_support import Script, act
+from gm.core.storage import SessionFiles
+from gm.engine.models.protocol import InterpreterReply
+from gm.engine.models.world import SocialWorld, Status
+from gm.engine.rules.steps import new_social_state, refusal
+from gm.engine.session.loop import SocialLoop, replay_round
+from gm.engine.session.storage import open_social, read_social_events
+from tests.rules_world import BY_KEEPER, fresh_rules, rules_world, rules_world_data
+from tests.social_support import Script, act, make_round, place
 
 
 def send(reading, retry=None):
@@ -38,3 +42,157 @@ def test_a_listener_out_of_earshot_is_named_in_the_reason():
 def test_a_reply_that_is_no_reading_at_all_keeps_the_plain_apology():
     _, outcome = send("not json")
     assert "I lost the thread" in outcome.narration
+
+
+# ====================================================================== all of a message, or none of it (D64)
+
+
+def told(reading, state=None):
+    """Why the world refuses this reading, in the words she is given; None when all of it can happen."""
+    world, start = fresh_rules()
+    refused = refusal(make_round(world, state or start), InterpreterReply.model_validate(reading))
+    return refused and refused.told
+
+
+def test_a_refused_deed_takes_the_walk_and_the_words_with_it():
+    world, state = fresh_rules()
+    script = Script([act("give", move="keeper", params={"item": "rifle", "target": "keeper"},
+                         lines=[{"to": ["keeper"], "words": "For you."}])])
+    loop = SocialLoop(world, state, script, dice=Dice(scripted=[]))
+    outcome = loop.run_round("I walk over, greet him and hand him the rifle")
+    assert loop.state.model_dump(exclude={"last_refused"}) == state.model_dump(exclude={"last_refused"})
+    assert outcome.narration.startswith("You can't do that: the hero is not holding the rifle.")
+    assert script.keys == ["r1:interpreter:player"]  # no character and no narrator was asked
+
+
+def test_a_line_one_named_listener_cannot_hear_refuses_the_message():
+    world, state = fresh_rules()
+    place(state, "player", BY_KEEPER)
+    both = act(lines=[{"to": ["keeper", "wolf"], "volume": "whisper", "words": "Psst."}])
+    assert told(both, state) == "the wolf would not hear a whisper from there."
+
+
+def test_persuasion_that_fails_to_land_still_takes_the_round_and_rolls_once():
+    world, state = fresh_rules()
+    place(state, "player", BY_KEEPER)
+    plea = act(lines=[{"to": ["keeper"], "words": "Please, help me.", "persuade": True}])
+    loop = SocialLoop(world, state, Script([plea]), dice=Dice(scripted=[1]))
+    outcome = loop.run_round("Please, help me.")
+    assert outcome.time_passed and outcome.event.dice == [1]
+
+
+# ====================================================================== the reason gives nothing away (D53, D64)
+
+
+def hidden_lantern():
+    """A world whose lantern is out of sight, in the stove in the back room, and gives itself to no one."""
+    world, state = fresh_rules()
+    world.items["lantern"].visible = False
+    world.fixtures["stove"].on_arrive = []
+    world.commands["take"] = world.commands["give"].model_copy(update={
+        "name": "take", "params": {"item": "item"}, "aimed": None, "requires": [{"op": "within_reach", "item": "$item"}],
+        "effects": [{"op": "transfer_item", "item": "$item", "to": "actor"}]})
+    world.characters["player"].commands.append("take")
+    return world, state
+
+
+def test_a_refusal_never_says_where_a_hidden_item_lies():
+    world, state = hidden_lantern()
+    take = act("take", move="hearth", params={"item": "lantern"})
+    refused = refusal(make_round(world, state), InterpreterReply.model_validate(take))
+    assert refused.told == "the hero cannot see the lantern from there."
+    world.items["lantern"].visible = True
+    refused = refusal(make_round(world, state), InterpreterReply.model_validate(take))
+    assert refused.told == "the hero cannot see the lantern from there."  # in the open, but in another room
+
+
+def test_a_walk_the_engine_chose_is_not_named_when_it_is_blocked():
+    world, state = hidden_lantern()
+    state.characters["player"].statuses = [Status(name="detained", since=0)]
+    refused = refusal(make_round(world, state),
+                      InterpreterReply.model_validate(act("take", params={"item": "lantern"})))
+    assert refused.told == "the hero cannot get close enough to take right now."
+
+
+def test_a_rehearsed_walk_does_not_tell_her_who_is_missing_from_a_room_she_has_not_entered():
+    data = rules_world_data()
+    data["areas"]["front"]["x"] = [4, 6]
+    data["areas"]["nook"] = {"x": [7, 9], "y": [1, 4], "description": "A nook."}
+    world = SocialWorld.model_validate(data)
+    state = new_social_state(world, "test")  # she is in the front with the wolf; the keeper is in the nook
+
+    def told(to):
+        reading = act(move="back", lines=[{"to": [to], "words": "Hello?"}])
+        return refusal(make_round(world, state), InterpreterReply.model_validate(reading)).told
+
+    assert told("keeper") == "the hero cannot see the keeper from here."
+    assert told("wolf") == "the wolf is not in the back with the hero."  # he is in front of her eyes
+
+
+# ====================================================================== what the interpreter remembers (D64)
+
+
+class Listening(Script):
+    """A script that keeps each briefing the interpreter was given."""
+
+    def __init__(self, player):
+        super().__init__(player)
+        self.briefings = []
+
+    def reply_for(self, key, messages, role):
+        if ":interpreter:" in key:
+            self.briefings.append(messages[-1]["content"])
+        return super().reply_for(key, messages, role)
+
+
+def test_refusals_never_push_the_real_rounds_out_and_a_session_resumes_and_replays(tmp_path):
+    world, files = rules_world(), SessionFiles("s", saves_dir=tmp_path)
+    greet = act(move="keeper", lines=[{"to": ["keeper"], "words": "Good evening, keeper."}])
+    no = act("give", params={"item": "rifle", "target": "keeper"})
+
+    def sit_down(script):
+        state, _ = open_social(files, world)
+        return SocialLoop(world, state, script, files=files, dice=Dice(scripted=[]))
+
+    first = Listening([greet, no, no])
+    loop = sit_down(first)
+    for said in ("I greet the keeper", "refused one", "refused two"):
+        loop.run_round(said)
+    assert "I greet the keeper" in first.briefings[2] and "refused one" in first.briefings[2]
+
+    second = Listening([no, greet, greet])
+    resumed = sit_down(second)
+    assert resumed.state == loop.state
+    resumed.run_round("refused three")
+    assert [m["said"] for m in resumed.state.recent] == ["I greet the keeper"]
+    assert resumed.state.last_refused.said == "refused three"
+    resumed.run_round("I greet him again")
+    assert "I greet the keeper" in second.briefings[1] and "refused three" in second.briefings[1]
+    assert "refused two" not in second.briefings[1]  # only the latest one is kept
+    resumed.run_round("and once more")
+    assert "refused" not in second.briefings[2].split("RECENT ROUNDS")[1]
+    assert [m["said"] for m in resumed.state.recent] == ["I greet the keeper", "I greet him again", "and once more"]
+    assert resumed.state.round == 3 and resumed.state.last_refused is None
+
+    events = read_social_events(files.events_path)
+    assert [e.time_passed for e in events] == [True, False, False, False, True, True]
+    assert [replay_round(world, e) for e in events] == [[]] * 6
+    assert open_social(files, world) == (resumed.state, True)
+
+
+def test_a_replay_notices_a_change_in_what_the_interpreter_remembers(tmp_path):
+    world, files = rules_world(), SessionFiles("s", saves_dir=tmp_path)
+    state, _ = open_social(files, world)
+    event = SocialLoop(world, state, Script([act(move="keeper")]), files=files,
+                       dice=Dice(scripted=[])).run_round("I walk over").event
+    event.state_after.recent[0]["said"] = "something else"
+    assert replay_round(world, event) == ["state_after differs"]
+
+
+def test_a_question_back_waits_beside_the_rounds_for_its_answer():
+    world, state = fresh_rules()
+    script = Listening([{"kind": "clarify", "question": "To whom: the guard or the keeper?"}, act(move="keeper")])
+    loop = SocialLoop(world, state, script, dice=Dice(scripted=[]))
+    loop.run_round("Good evening")
+    loop.run_round("the keeper")
+    assert "Good evening" in script.briefings[1] and "To whom: the guard or the keeper?" in script.briefings[1]
